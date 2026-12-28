@@ -28,6 +28,7 @@ const PROFILE: &str = "mobile-profile";
 const STORAGE: &str = "storage";
 static CONNECT: Mutex<()> = Mutex::const_new(());
 static ACTIVE: RwLock<Option<Session>> = RwLock::new(None);
+static UPLOAD: Mutex<()> = Mutex::const_new(());
 static DOWNLOADS: Semaphore = Semaphore::const_new(4);
 
 struct Session {

@@ -1,8 +1,8 @@
 use super::{
-    super::{super::uploads::file_time, library_file, save},
-    AppHandle, Asset, Channel, ImageMetadata, Mutex, Original, Photo, Result, STORAGE, Serialize,
-    Value, active_session, conflict, files, fs, get_primary_sidecar_path, is_supported_image_file,
-    json, lock_sidecar, offline, original_for, read_edits, request_error, sync, timeline,
+    super::{super::uploads::file_time, UPLOAD, library_file, save},
+    AppHandle, Asset, Channel, ImageMetadata, Original, Photo, Result, STORAGE, Serialize, Value,
+    active_session, conflict, files, fs, get_primary_sidecar_path, is_supported_image_file, json,
+    lock_sidecar, offline, original_for, read_edits, request_error, sync, timeline,
     write_file_atomic,
 };
 use crate::adjustments::mobile_resources;
@@ -104,7 +104,6 @@ async fn upload_original(
     source: &Path,
     progress: impl Fn(u64, u64) + Send + 'static,
 ) -> Result<(Asset, [u8; 20], bool)> {
-    static UPLOAD: Mutex<()> = Mutex::const_new(());
     let _guard = UPLOAD.lock().await;
     let client = active_session(scope)?.ok_or("offline")?;
     let path = source.to_owned();

@@ -16,6 +16,7 @@ import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
 import MobileEditor from './MobileEditor';
 import { ImportResults, type ImportBatch } from './ImportResults';
+import { originalUploads, UploadButton, UploadList } from './OriginalUploads';
 import { importPhotos } from './photoImport';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
@@ -90,7 +91,26 @@ export default function LocalLibrary({
   const [linked, setLinked] = useState<boolean>();
   const [exported, setExported] = useState<boolean>();
 
+  const [uploads, setUploads] = useState<ReturnType<typeof originalUploads>>();
+  const [showUploads, setShowUploads] = useState(false);
+  if (uploads && uploads.scope !== localTarget?.scope) {
+    setUploads(undefined);
+    setShowUploads(false);
+  }
+  useEffect(() => uploads?.clear, [uploads]);
+
+  function enqueue(paths: string[]) {
+    if (!localTarget) return;
+    const queue = uploads ?? originalUploads(localTarget);
+    setBatch(undefined);
+    setUploads(queue);
+    void queue.add(paths);
+    setSelection(undefined);
+    setShowUploads(true);
+  }
+
   function closePicker() {
+    setShowUploads(false);
     setBatch(undefined);
     setFiles(undefined);
     setSingle(undefined);
@@ -98,14 +118,14 @@ export default function LocalLibrary({
   }
 
   useEffect(() => {
-    if (!visible || (!files && !single && !showingBatch)) return;
+    if (!visible || (!files && !single && !showingBatch && !showUploads)) return;
     function back(event: Event) {
       event.preventDefault();
       if (!importing) closePicker();
     }
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [visible, files, single, showingBatch, importing]);
+  }, [visible, files, single, showingBatch, showUploads, importing]);
 
   async function pick(action: () => Promise<void>) {
     setImporting(true);
@@ -259,6 +279,7 @@ export default function LocalLibrary({
   const photo = selected ? thumbnails[selected] : undefined;
   const action = (
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
+      {uploads && <UploadButton queue={uploads} open={() => setShowUploads(true)} />}
       {!!images?.length && (
         <button
           aria-label={t('library.header.selectItems')}
@@ -282,7 +303,7 @@ export default function LocalLibrary({
       </button>
     </div>
   );
-  const picker = !!(batch || (importing && !selected) || files || single);
+  const picker = !!(showUploads || batch || (importing && !selected) || files || single);
   return (
     <>
       <div hidden={!picker} className="h-full overflow-y-auto">
@@ -291,8 +312,10 @@ export default function LocalLibrary({
             {t('mobile.importFailed')}
           </p>
         )}
-        {batch ? (
-          <ImportResults batch={batch} close={closePicker} />
+        {showUploads && uploads ? (
+          <UploadList queue={uploads} close={closePicker} />
+        ) : batch ? (
+          <ImportResults batch={batch} close={closePicker} upload={localTarget && enqueue} />
         ) : importing ? (
           <LoaderCircle className="mx-auto mt-12 animate-spin" />
         ) : files || single ? (
@@ -372,6 +395,15 @@ export default function LocalLibrary({
                     <button className="min-h-touch" onClick={() => setSelection(undefined)}>
                       {t('library.header.cancel')}
                     </button>
+                    {localTarget && (
+                      <button
+                        className="min-h-touch text-accent disabled:opacity-40"
+                        disabled={!selection.length || selection.some((path) => path.includes('?vc='))}
+                        onClick={() => enqueue(selection)}
+                      >
+                        {t('mobile.localUpload.originals')} · {selection.length}
+                      </button>
+                    )}
                     <button
                       className="min-h-touch text-accent disabled:opacity-40"
                       disabled={!selection.length}

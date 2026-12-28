@@ -3,7 +3,7 @@ use super::{
         client::{Stack, is_asset_id},
         files, sync,
     },
-    Asset, ImmichClient, Photo, STORAGE, active_session,
+    Asset, ImmichClient, Photo, STORAGE, UPLOAD, active_session,
     edits::{self, Original},
     request_error, timeline,
 };
@@ -338,6 +338,8 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
         return Err("forbidden");
     }
     let jpeg = job.jpeg(original);
+    let transfer = UPLOAD.lock().await;
+    active_session(scope)?.ok_or("offline")?;
     let output = match job.output.clone() {
         Some(id) => id,
         None => match client
@@ -365,6 +367,7 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
             }
         },
     };
+    drop(transfer);
     verify(&client, original, &output, &job.checksum, &source.owner_id).await?;
     active_session(scope)?;
     if job.output.is_none() {

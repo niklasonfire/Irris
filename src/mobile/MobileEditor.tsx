@@ -270,6 +270,7 @@ export default function MobileEditor(props: MobileEditorProps) {
 
 const fit = { x: 0, y: 0, scale: 1 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const parameterHeight = 44;
 const digits = (p: Parameter) => String(p.step).split('.')[1]?.length ?? 0;
 const display = (p: Parameter, a: Adjustments) =>
   (p.min < 0 && p.read(a) > 0 ? '+' : '') + p.read(a).toFixed(digits(p));
@@ -312,7 +313,7 @@ function Studio({
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<number>();
   const [original, setOriginal] = useState(false);
   const [view, setView] = useState(fit);
   const [scale, setScale] = useState(1);
@@ -379,7 +380,7 @@ function Studio({
     ready &&
     !details.message &&
     !dragging &&
-    !selecting &&
+    selection === undefined &&
     !original &&
     frame.adjustments === shown &&
     !frame.interactive;
@@ -400,7 +401,7 @@ function Studio({
     gesture.current?.stroke?.(0, 0, 'cancel');
     pointers.current.clear();
     gesture.current = null;
-    setSelecting(false);
+    setSelection(undefined);
     setDragging(false);
     setOriginal(false);
     setScale(view.scale);
@@ -509,7 +510,7 @@ function Studio({
     gesture.current?.stroke?.(0, 0, 'cancel');
     gesture.current = touch;
     if (points.size === 2) {
-      setSelecting(false);
+      setSelection(undefined);
       setDragging(false);
       setOriginal(false);
     } else if (stroke) {
@@ -550,8 +551,13 @@ function Studio({
         y: clamp(y + dy - (y - touch.view.y) * ratio, -limitY, limitY),
       });
     } else if (touch.axis === 'y') {
-      setSelecting(true);
-      setIndex(clamp(touch.index + Math.round(dy / 44), 0, parameters.length - 1));
+      const next = clamp(touch.index - dy / parameterHeight, 0, parameters.length - 1);
+      // Discard overscroll so reversing at either end moves the list immediately.
+      touch.y = point.y;
+      touch.index = next;
+      setSelection(next);
+      // Keep the highlight steady when the finger trembles near a row boundary.
+      setIndex((current) => (Math.abs(next - current) > 0.55 ? Math.round(next) : current));
     } else {
       const scale = param.scale?.toPosition ?? Number;
       const fromPosition = param.scale?.fromPosition ?? Number;
@@ -713,23 +719,31 @@ function Studio({
             )}
             {Overlay && !original && <Overlay {...props} />}
           </div>
-          {selecting && (
-            <div className={badge}>
-              {parameters.map(
-                (p, i) =>
-                  Math.abs(i - index) <= 2 && (
-                    <div
-                      key={p.label}
-                      className={
-                        'flex min-h-10 items-center justify-between gap-5 ' +
-                        (i === index ? 'font-semibold' : 'text-muted')
-                      }
-                    >
-                      <span>{t(p.label)}</span>
-                      <span dir="ltr">{display(p, draft)}</span>
-                    </div>
-                  ),
-              )}
+          {selection !== undefined && (
+            <div
+              className="pointer-events-none absolute w-[calc(100%-2rem)] max-h-full max-w-xs overflow-hidden rounded-control text-sm"
+              style={{ height: parameterHeight * 5 }}
+            >
+              <div
+                className="relative top-1/2 rounded-control bg-sheet/90 px-4"
+                style={{ transform: `translateY(${-(selection + 0.5) * parameterHeight}px)` }}
+              >
+                {parameters.map((p, i) => (
+                  <div
+                    key={p.label}
+                    className={
+                      'flex items-center justify-between gap-2 font-semibold ' +
+                      (i === index ? 'text-accent' : 'text-muted')
+                    }
+                    style={{ height: parameterHeight }}
+                  >
+                    <span className="truncate">{t(p.label)}</span>
+                    <span dir="ltr" className="w-[7ch] shrink-0 text-right tabular-nums">
+                      {display(p, draft)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           {original && before && <span className={badge + ' absolute top-3'}>{t('modals.collage.original')}</span>}

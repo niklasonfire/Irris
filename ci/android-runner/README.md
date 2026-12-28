@@ -38,7 +38,13 @@ On a trusted machine, configure GitHub CLI with repository runner administration
 ci/android-runner/register.sh
 ```
 
-Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. Leave the SSH session open during the job. Each job unregisters its runner and Docker removes the containers. When no runner is online, GitHub queues eligible jobs. Continuous operation requires a separately provisioned supervisor using the same single-runner limit.
+Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. Leave the SSH session open during the job. Each job unregisters its runner and Docker removes the containers. When no runner is online, GitHub queues eligible jobs.
+
+## Optional continuous registration
+
+The [user service template](irris-android-runner.service) is inactive by default. It requires ongoing access to GitHub CLI credentials and SSH on the trusted machine. Only deploy it with the machine owner's approval. Keep the reviewed script in `~/.local/share/irris-ci/register.sh` outside all working trees, with mode 0700, and the unit in the user's systemd configuration. Never load the script from a checked-out branch. Ensure the user manager can access the SSH agent, known host keys and GitHub CLI login.
+
+While the user manager runs, the service waits for one job to finish, then starts another registration after 45 seconds. Inspect it with `systemctl --user status irris-android-runner.service`. When pausing for maintenance, wait for the current job to finish, stop the service and check for a remaining idle runner on GitHub and containers on avb-1. Do not start a second supervisor.
 
 ## Capacity
 

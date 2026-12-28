@@ -1,0 +1,14 @@
+[Unit]
+Description=Register one ephemeral Irris Android runner on avb-1
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/irris-ci/register.sh
+Restart=always
+RestartSec=45
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

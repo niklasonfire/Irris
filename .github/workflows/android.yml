@@ -48,7 +48,9 @@ jobs:
 
       # Tauri runs npm run build via beforeBuildCommand.
       - name: Build web assets and Android ARM64
-        run: npm run android:build -- --debug
+        run: |
+          test ! -e src-tauri/target/aarch64-linux-android/debug/libirris_lib.so
+          IRRIS_CI_PREBUILT_ARM64=true npm run android:build -- --debug
 
       - name: Check packaged native libraries
         shell: bash

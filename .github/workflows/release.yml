@@ -104,7 +104,10 @@ jobs:
           echo "npm_config_cache=$RUNNER_TEMP/npm" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm run i18n:check && npm test
-      - run: npm run android:build
+      - name: Build unsigned ARM64 release
+        run: |
+          test ! -e src-tauri/target/aarch64-linux-android/release/libirris_lib.so
+          IRRIS_CI_PREBUILT_ARM64=true npm run android:build
       - name: Stage exactly one unsigned APK
         run: cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*-unsigned.apk unsigned.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

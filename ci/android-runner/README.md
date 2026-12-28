@@ -54,6 +54,8 @@ The container gets two CPUs, 5 GiB RAM and up to 1 GiB additional swap. The read
 
 Only the dedicated `irris-ci-*` npm, Cargo registry/git and Gradle volumes survive between jobs. The workspace, Rust target directory and debug key are disposable. Check disk use before image upgrades and clean only those dedicated caches while the runner is stopped. Recreate them after any suspected compromise.
 
+Both workflows reject an existing Irris library before invoking Tauri. With `IRRIS_CI_PREBUILT_ARM64=true`, the Gradle Rust task verifies that Tauri already linked this job's ARM64 library for the requested profile. This keeps the Rust compiler and Gradle JVM in separate phases. Leave the flag unset for normal IDE and local builds.
+
 ## Verify the installation
 
 1. Dispatch **Android CI** on a trusted branch. Confirm the pinned RapidRAW revision in the npm install log, all checks green and a downloadable `irris-arm64-debug-<sha>` artifact. The workflow checks both native libraries in the APK.

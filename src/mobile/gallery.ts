@@ -28,12 +28,18 @@ export function mergeGallery(
 ): GalleryItem[] {
   const items = new Map<string, GalleryItem>();
   const byChecksum = new Map<string, GalleryItem>();
+  const originals = new Set<string>();
   const confirmed = new Set(cached);
   for (const stack of new Set(stacks.values())) {
     for (const hash of stack.checksums ?? []) confirmed.add(hash);
   }
   for (const photo of photos) {
     const stack = stacks.get(photo.id);
+    // Keep the first matching asset in timeline or search order. Stacks have independent edits.
+    if (!stack && photo.checksum) {
+      if (originals.has(photo.checksum)) continue;
+      originals.add(photo.checksum);
+    }
     const remote = stack?.cover ?? photo;
     let item = items.get(remote.id);
     if (!item) {

@@ -71,3 +71,16 @@ test('reconnecting after a server deletion ignores historical matches, including
   assert.equal(gallery({ scope: 'different', offline: true })[0].cloud, false);
   assert.equal(gallery(undefined)[0].cloud, false);
 });
+
+test('two unstacked Immich assets with identical bytes share a tile before and after a local copy arrives', () => {
+  const duplicate = { ...sync, id: 'three', originalFileName: 'duplicate.jpg' };
+  const photos = [sync, duplicate, remote];
+  assert.deepEqual(sources(mergeGallery([], {}, photos)), [
+    [undefined, 'two'],
+    [undefined, 'one'],
+  ]);
+  assert.deepEqual(sources(mergeGallery([local], checksums, photos)), [
+    [local.path, 'two'],
+    [undefined, 'one'],
+  ]);
+});

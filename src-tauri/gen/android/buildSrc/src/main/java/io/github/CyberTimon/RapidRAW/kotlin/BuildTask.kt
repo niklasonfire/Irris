@@ -16,6 +16,20 @@ open class BuildTask : DefaultTask() {
 
     @TaskAction
     fun assemble() {
+        // On a fresh CI checkout, tauri android build already built and linked
+        // the ARM64 library before starting Gradle. Don't run rustc beside the JVM.
+        if (System.getenv("IRRIS_CI_PREBUILT_ARM64") == "true") {
+            check(target == "aarch64")
+            val profile = if (requireNotNull(release)) "release" else "debug"
+            val root = File(project.projectDir, requireNotNull(rootDirRel))
+            val built = File(root, "target/aarch64-linux-android/$profile/libirris_lib.so")
+            val packaged = File(project.projectDir, "src/main/jniLibs/arm64-v8a/libirris_lib.so")
+            check(built.isFile && built.length() > 0 && packaged.canonicalFile == built.canonicalFile) {
+                "Missing or mismatched Tauri ARM64 library for $profile"
+            }
+            logger.lifecycle("Using the ARM64 $profile library from this Tauri build")
+            return
+        }
         val executable = """npm""";
         try {
             runTauriCli(executable)

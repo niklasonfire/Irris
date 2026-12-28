@@ -38,15 +38,23 @@ On a trusted machine, configure GitHub CLI with repository runner administration
 ci/android-runner/register.sh
 ```
 
-Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. Leave the SSH session open during the job. Each job unregisters its runner and Docker removes the containers. When no runner is online, GitHub queues eligible jobs. Continuous operation requires a separately provisioned supervisor using the same single-runner limit.
+Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. Leave the SSH session open during the job. Each job unregisters its runner and Docker removes the containers. When no runner is online, GitHub queues eligible jobs.
+
+## Optional continuous registration
+
+The [user service template](irris-android-runner.service) is inactive by default. It requires ongoing access to GitHub CLI credentials and SSH on the trusted machine. Only deploy it with the machine owner's approval. Keep the reviewed script in `~/.local/share/irris-ci/register.sh` outside all working trees, with mode 0700, and the unit in the user's systemd configuration. Never load the script from a checked-out branch. Ensure the user manager can access the SSH agent, known host keys and GitHub CLI login.
+
+While the user manager runs, the service waits for one job to finish, then starts another registration after 45 seconds. Inspect it with `systemctl --user status irris-android-runner.service`. When pausing for maintenance, wait for the current job to finish, stop the service and check for a remaining idle runner on GitHub and containers on avb-1. Do not start a second supervisor.
 
 ## Capacity
 
 Use one Docker daemon. Reserve the container name `irris-android-ci` for **all** Irris builds on avb-1, including releases. The same runner may build unsigned release packages via a manual dispatch of `release.yml` on `main`. Sign them elsewhere. Docker rejects a second live container with the same name. Never parallelize cold builds on this host.
 
-The container gets two CPUs, 5 GiB RAM and up to 1 GiB additional swap. CI checks for at least 5 GiB available memory and 12 GiB free disk at job start. These are starting thresholds. Measure peak usage during the first clean build with `docker stats irris-android-ci`, `df -h` and `docker system df -v`. Pause other workloads if necessary. Cargo and Gradle each use one worker, Gradle parallel builds and persistent daemons are disabled, and Rust dev builds omit debug information and incremental files.
+The container gets two CPUs, 5 GiB RAM and up to 1 GiB additional swap. The read-only job hook checks for at least 5 GiB available memory and 12 GiB free disk before checkout for both workflows. These are starting thresholds. Measure peak usage during the first clean build with `docker stats irris-android-ci`, `df -h` and `docker system df -v`. Pause other workloads if necessary. Cargo and Gradle each use one worker, Gradle parallel builds and persistent daemons are disabled, and Rust dev builds omit debug information and incremental files.
 
 Only the dedicated `irris-ci-*` npm, Cargo registry/git and Gradle volumes survive between jobs. The workspace, Rust target directory and debug key are disposable. Check disk use before image upgrades and clean only those dedicated caches while the runner is stopped. Recreate them after any suspected compromise.
+
+Both workflows reject an existing Irris library before invoking Tauri. With `IRRIS_CI_PREBUILT_ARM64=true`, the Gradle Rust task verifies that Tauri already linked this job's ARM64 library for the requested profile. This keeps the Rust compiler and Gradle JVM in separate phases. Leave the flag unset for normal IDE and local builds.
 
 ## Verify the installation
 

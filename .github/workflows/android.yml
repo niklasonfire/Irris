@@ -33,11 +33,7 @@ jobs:
       GRADLE_OPTS: -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false
       RUSTUP_TOOLCHAIN: '1.100'
     steps:
-      - name: Check host capacity
-        shell: bash
-        run: |
-          awk '/^MemAvailable:/ {print; available=$2} END {exit available < 5*1024*1024}' /proc/meminfo
-          df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print; free=$4} END {exit free < 12*1024*1024}'
+      # The trusted job hook checks host memory and disk before checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
@@ -52,7 +48,9 @@ jobs:
 
       # Tauri runs npm run build via beforeBuildCommand.
       - name: Build web assets and Android ARM64
-        run: npm run android:build -- --debug
+        run: |
+          test ! -e src-tauri/target/aarch64-linux-android/debug/libirris_lib.so
+          IRRIS_CI_PREBUILT_ARM64=true npm run android:build -- --debug
 
       - name: Check packaged native libraries
         shell: bash

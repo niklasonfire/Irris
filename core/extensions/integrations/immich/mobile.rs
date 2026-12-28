@@ -238,7 +238,7 @@ pub async fn mobile_immich_connect(
 async fn connect(
     app: &AppHandle,
     server_url: &str,
-    client: &ImmichClient,
+    client: &Arc<ImmichClient>,
 ) -> Result<(Account, timeline::Page), &'static str> {
     let version = client.version_numbers().await.map_err(request_error)?;
     if version < MIN_VERSION {

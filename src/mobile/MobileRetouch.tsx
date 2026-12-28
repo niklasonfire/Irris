@@ -18,6 +18,7 @@ import { forgetSentPatches } from '@rapidraw/utils/backendPayload';
 import { formatMaskTypeName, getSubMaskName } from '@rapidraw/utils/maskNames';
 import { newPatchName, isAiSubMask } from '@rapidraw/utils/maskUtils';
 import { MobileAiMask } from './MobileAiMask';
+import { MaskTypePicker } from './ToolControls';
 import { button, row, ManualComponent, maskBounds, MaskOverlay, MaskSlider, newComponent } from './MobileMasks';
 import { ModelDownload, useModel } from './MobileModels';
 import type { MobileTool, ToolProps } from './MobileTools';
@@ -224,18 +225,7 @@ function Retouch(props: ToolProps) {
         </p>
       )}
       {adding || !patch ? (
-        <div className="grid grid-cols-3 gap-1 [overflow-wrap:anywhere]">
-          {types.map(({ type, icon: Icon }) => (
-            <button
-              key={type}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-white/10 p-1 text-xs"
-              onClick={() => add(type)}
-            >
-              <Icon size={20} />
-              {formatMaskTypeName(type)}
-            </button>
-          ))}
-        </div>
+        <MaskTypePicker types={types} add={add} />
       ) : (
         <>
           {stamp && (

@@ -53,6 +53,28 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags"
           node scripts/release.mjs "$CHANNEL" "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/tags" | tee "$GITHUB_OUTPUT"
 
+  notes:
+    needs: plan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      body: ${{ steps.generate.outputs.body }}
+    steps:
+      # The generate-notes endpoint requires write permission. Do not check out or run project code here.
+      - id: generate
+        name: Prepare the exact release notes for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          printf 'Irris %s · Android ARM64\n\n' "$VERSION" > notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          echo "body=$(base64 -w0 notes.md)" >> "$GITHUB_OUTPUT"
+
   build:
     needs: plan
     if: github.run_attempt == 1
@@ -67,22 +89,25 @@ jobs:
       IRRIS_VERSION_CODE: ${{ needs.plan.outputs.code }}
       IRRIS_VERSION_NAME: ${{ needs.plan.outputs.version }}
     steps:
-      - name: Check host capacity
-        run: |
-          awk '/^MemAvailable:/ {print; available=$2} END {exit available < 5*1024*1024}' /proc/meminfo
-          df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print; free=$4} END {exit free < 12*1024*1024}'
+      # The trusted job hook checks host memory and disk before checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - name: Isolate from writable CI caches
         run: |
+          mkdir -p "$RUNNER_TEMP/gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx1280m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8' \
+            'kotlin.compiler.execution.strategy=in-process' > "$RUNNER_TEMP/gradle/gradle.properties"
           echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
           echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
           echo "npm_config_cache=$RUNNER_TEMP/npm" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm run i18n:check && npm test
-      - run: npm run android:build
+      - name: Build unsigned ARM64 release
+        run: |
+          test ! -e src-tauri/target/aarch64-linux-android/release/libirris_lib.so
+          IRRIS_CI_PREBUILT_ARM64=true npm run android:build
       - name: Stage exactly one unsigned APK
         run: cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*-unsigned.apk unsigned.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -94,7 +119,7 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [plan, build]
+    needs: [plan, notes, build]
     if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
     environment: android-release
     runs-on: ubuntu-24.04
@@ -169,16 +194,13 @@ jobs:
         run: |
           aapt2 dump badging "$ASSET" > signed-badging
           cmp badging signed-badging
-      - name: Generate release notes
+      - name: Restore reviewed notes
         env:
-          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ needs.notes.outputs.body }}
         run: |
-          echo "Irris $VERSION · Android ARM64" > notes.md
-          echo >> notes.md
-          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" \
-            -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
+          test -n "$NOTES"
+          printf '%s' "$NOTES" | base64 --decode > notes.md
           echo "Verified $ASSET (prerelease=$PREVIEW)" >> "$GITHUB_STEP_SUMMARY"
-          cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the verified APK
         if: inputs.publish
         env:

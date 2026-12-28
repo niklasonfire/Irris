@@ -2,6 +2,15 @@ import type { ImageFile } from '@rapidraw/types/library';
 import type { Photo } from './ImmichThumbnail';
 import type { Saved } from './ImmichViewer';
 
+export interface CachedMatches {
+  scope: string;
+  matches: Set<string>;
+}
+
+export function offlineMatches(session?: { offline: boolean; scope: string }, cached?: CachedMatches) {
+  return session?.offline && session.scope === cached?.scope ? cached.matches : undefined;
+}
+
 export interface GalleryItem {
   key: string;
   cloud: boolean;

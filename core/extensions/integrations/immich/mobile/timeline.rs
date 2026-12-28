@@ -4,6 +4,7 @@ use chrono::{Months, NaiveDate};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::sync::{Arc, Mutex, Weak};
 use tauri::{AppHandle, Manager};
 
 const PAGE_SIZE: u32 = 48;
@@ -186,9 +187,64 @@ fn cached_photos(
     Ok(Page { items, more })
 }
 
+// Only a contiguous traversal from the first page of the same connection can
+// invalidate earlier sightings. Month jumps and partial syncs keep their cache.
+struct Scan {
+    client: Weak<ImmichClient>,
+    next: u32,
+    cutoff: i64,
+}
+
+static SCAN: Mutex<Option<Scan>> = Mutex::new(None);
+
+fn remember_page(
+    app: &AppHandle,
+    client: &Arc<ImmichClient>,
+    scope: &str,
+    page: u32,
+    result: &Page,
+) -> Result<(), &'static str> {
+    let mut scan = SCAN.lock().map_err(|_| STORAGE)?;
+    if page == 1 {
+        // INSERT OR REPLACE gives refreshed entries new rowids. Concurrent uploads
+        // and pins added during traversal are also newer than this boundary.
+        let cutoff = index(app)?
+            .query_row("SELECT COALESCE(MAX(rowid),0) FROM timeline", [], |row| {
+                row.get(0)
+            })
+            .map_err(|_| STORAGE)?;
+        *scan = Some(Scan {
+            client: Arc::downgrade(client),
+            next: 1,
+            cutoff,
+        });
+    }
+    remember(app, scope, &result.items, None)?;
+    let Some(current) = scan
+        .as_mut()
+        .filter(|s| s.next == page && s.client.ptr_eq(&Arc::downgrade(client)))
+    else {
+        return Ok(());
+    };
+    if result.more {
+        current.next = page.saturating_add(1);
+    } else {
+        index(app)?
+            .execute(
+                "DELETE FROM timeline WHERE scope=?1 AND rowid<=?2
+             AND NOT EXISTS (SELECT 1 FROM offline_photos WHERE scope=?1 AND cover=timeline.id)
+             AND NOT EXISTS (SELECT 1 FROM originals WHERE scope=?1 AND cover=timeline.id)",
+                params![scope, current.cutoff],
+            )
+            .map_err(|_| STORAGE)?;
+        *scan = None;
+    }
+    Ok(())
+}
+
 pub(super) async fn fetch_page(
     app: &AppHandle,
-    client: &ImmichClient,
+    client: &Arc<ImmichClient>,
     scope: &str,
     before: Option<&str>,
     page: u32,
@@ -200,7 +256,11 @@ pub(super) async fn fetch_page(
     let result = search_photos(client, query, page)
         .await
         .map_err(request_error)?;
-    remember(app, scope, &result.items, None)?;
+    if before.is_none() {
+        remember_page(app, client, scope, page, &result)?;
+    } else {
+        remember(app, scope, &result.items, None)?;
+    }
     Ok(result)
 }
 

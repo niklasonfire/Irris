@@ -5,6 +5,8 @@ import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import {
   Layers,
+  Cloud,
+  CloudOff,
   CloudDownload,
   CloudCheck,
   Pencil,
@@ -298,7 +300,13 @@ function PhotoView({
   }, [autoStack]);
   const [original, setOriginal] = useState<Original>();
   const [choices, setChoices] = useState<Choice[]>();
-  const [pinned, setPinned] = useState<string[] | null>();
+  // A null status means the original can be pinned. Pending and failed lookups
+  // must never offer that action, even when revisiting a previously pinned photo.
+  const [pinStatus, setPinStatus] = useState<string[] | null | 'loading' | 'unavailable'>('loading');
+  const pinLoading = loadingStack || pinStatus === 'loading';
+  const unavailable = pinStatus === 'unavailable';
+  const pinned = Array.isArray(pinStatus) ? pinStatus : null;
+  const PinIcon = pinLoading ? Cloud : unavailable ? CloudOff : pinned ? CloudCheck : CloudDownload;
   const [pinRevision, refreshPin] = useState(0);
   const [planning, setPlanning] = useState(false);
   const [plan, setPlan] = useState<PinPlan>();
@@ -307,10 +315,12 @@ function PhotoView({
     let active = true;
     void invoke<string[] | null>('mobile_immich_pin_status', { scope, photo })
       .then((value) => {
-        if (active) setPinned(value);
+        if (active) setPinStatus(value);
       })
       .catch(() => {
-        if (active) setMessage(t('mobile.libraryFailed'));
+        if (!active) return;
+        setPinStatus('unavailable');
+        setMessage(t('mobile.libraryFailed'));
       });
     return () => {
       active = false;
@@ -368,7 +378,7 @@ function PhotoView({
       }
       if (action === 'unpin') {
         await invoke('mobile_immich_unpin', { scope, assetId: photo.id });
-        setPinned(null);
+        setPinStatus(null);
         await invoke('mobile_immich_cache', { scope });
         return;
       }
@@ -380,8 +390,11 @@ function PhotoView({
       });
       if (request.current !== requestId) return;
       if ('choices' in result) setChoices(result.choices);
-      else if (action === 'pin') refreshPin((n) => n + 1);
-      else {
+      else if (action === 'pin') {
+        setPinStatus('loading');
+        refreshPin((n) => n + 1);
+      } else {
+        setPinStatus('loading');
         setOriginal(result);
         if (restore) void persist(result.assetId);
         if (result.offline) setMessage(t('immich.sync.offline'));
@@ -665,21 +678,27 @@ function PhotoView({
           ) : (
             <>
               {!!pinned?.length && (
-                <p role="alert" className="max-w-xs px-4 py-2 text-sm text-accent [overflow-wrap:anywhere]">
+                <p role="alert" className="max-w-xs overflow-y-auto px-4 py-2 text-sm [overflow-wrap:anywhere]">
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-center">
-                {!loadingStack && pinned !== undefined && (
-                  <button
-                    className={button + ' text-accent'}
-                    aria-label={t(pinned ? 'mobile.offline.unpin' : 'mobile.offline.pin')}
-                    aria-pressed={!!pinned}
-                    onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
-                  >
-                    {pinned ? <CloudCheck size={21} /> : <CloudDownload size={21} />}
-                  </button>
-                )}
+              <div className="flex shrink-0 flex-wrap items-center justify-center">
+                <button
+                  className={button}
+                  disabled={pinLoading || unavailable}
+                  aria-busy={pinLoading}
+                  aria-label={
+                    pinLoading
+                      ? t('immich.settings.working')
+                      : unavailable
+                        ? t('mobile.libraryFailed')
+                        : t(pinned ? 'mobile.offline.unpin' : 'mobile.offline.pin')
+                  }
+                  aria-pressed={pinLoading || unavailable ? undefined : !!pinned}
+                  onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
+                >
+                  <PinIcon size={21} />
+                </button>
                 <button className="primary-button" disabled={loadingStack} onClick={() => void edit()}>
                   <Pencil size={17} />
                   {t('contextMenus.editor.editImage')}

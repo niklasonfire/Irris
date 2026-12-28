@@ -61,3 +61,10 @@ Both workflows reject an existing Irris library before invoking Tauri. With `IRR
 1. Dispatch **Android CI** on a trusted branch. Confirm the pinned RapidRAW revision in the npm install log, all checks green and a downloadable `irris-arm64-debug-<sha>` artifact. The workflow checks both native libraries in the APK.
 2. On a disposable trusted branch add `export const ciProbe: number = "broken";` to `src/ci-probe.ts` and push. Expect TS2322 in the typecheck, skipped build and no artifact.
 3. Remove the probe, push and open a PR. Confirm the new push and PR checks succeed. Record the green and red run URLs and artifact name in the issue. Verify external contributors require approval and fork PRs cannot reach the runner.
+
+### Validation on 28 December 2026 (UTC)
+
+- [Deliberate failure on avb-1](https://github.com/niklasonfire/Irris/actions/runs/52396109344) caught TS2322 in `src/ci-probe.ts`. GitHub skipped the build and upload and recorded no artifacts. [Removing the probe](https://github.com/niklasonfire/Irris/actions/runs/52397241524) restored a green build.
+- [Push to main](https://github.com/niklasonfire/Irris/actions/runs/52406082886) checked out and prepared RapidRAW at `19c99d4c3200311f829bd44574f2631c22cfdc7c` on `avb-1-301d16751e54`. Checks, ARM64 build and native library verification passed. The [debug artifact](https://github.com/niklasonfire/Irris/actions/runs/52406082886/artifacts/18098555183) was `irris-arm64-debug-a49d5ba927792d71747f928cfaf21f4b369355e0` (391,098,613 bytes, seven-day retention).
+
+These runs cover pushes. Confirm the pull request trigger separately on the next trusted same-repository PR using step 3 above.

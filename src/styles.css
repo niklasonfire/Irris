@@ -64,4 +64,16 @@
   .mode-button {
     @apply min-h-touch rounded-control bg-control px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-ink;
   }
+
+  .tool-row {
+    @apply flex flex-wrap items-center gap-2 [overflow-wrap:anywhere];
+  }
+
+  .tool-row > * {
+    max-width: 100%;
+  }
+
+  .tool-row > button.mode-button:not([aria-pressed]) {
+    @apply bg-transparent text-accent ring-1 ring-control ring-inset;
+  }
 }

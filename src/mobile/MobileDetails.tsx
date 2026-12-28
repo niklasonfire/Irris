@@ -62,7 +62,7 @@ function ModelSwitch({
   const { t } = useTranslation();
   const status = useModel(model);
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="tool-row gap-1">
       <button className={button} aria-pressed={active} disabled={!active && !status.ready} onClick={toggle}>
         {t(label)}
       </button>
@@ -103,7 +103,7 @@ function Noise({ draft, setDraft, setParameters, refreshResources }: ToolProps) 
     setParameters(on ? denoise : reduction);
   }
   return (
-    <div className="flex flex-wrap gap-2 p-2">
+    <div className="tool-row p-2">
       <button
         className={button}
         aria-pressed={current === DenoiseMethod.Bm3d}
@@ -128,7 +128,7 @@ function Enhance({ draft, setDraft, setParameters, refreshResources }: ToolProps
   const shake = draft.shakeReductionEnabled && draft.activeTools.shakeReduction !== false;
   const scale = draft.aiUpscaleEnabled && draft.activeTools.superResolution !== false;
   return (
-    <div className="flex flex-wrap gap-2 p-2">
+    <div className="tool-row p-2">
       <ModelSwitch
         model="shake"
         label="adjustments.details.shakeReduction"

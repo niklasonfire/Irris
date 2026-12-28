@@ -43,7 +43,7 @@ import {
 import { useImageCoordinates } from './useImageCoordinates';
 import { slider, type MobileTool, type ToolProps } from './MobileTools';
 
-const strip = 'flex items-center gap-1 overflow-x-auto p-2 text-sm';
+const strip = 'tool-row gap-1 p-2 text-sm';
 const button = 'mode-button grid min-w-touch shrink-0 place-items-center';
 const percent = (value: number) => value * 100 + '%';
 
@@ -401,6 +401,8 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
             {t(mode === 'auto' ? 'modals.lensCorrection.modeAuto' : 'modals.lensCorrection.modeManual')}
           </button>
         ))}
+      </div>
+      <div className={strip}>
         <ImportResource
           lens
           refresh={() => {
@@ -412,7 +414,7 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
         {manual ? (
           <>
             <select
-              className={button + ' max-w-48 bg-control'}
+              className="mode-button min-w-0 grow basis-48"
               aria-label={t('modals.lensCorrection.selectManufacturer')}
               value={lensMaker ?? ''}
               onChange={(e) => {
@@ -427,7 +429,7 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
             </select>
             {lensMaker && (
               <select
-                className={button + ' max-w-60 bg-control'}
+                className="mode-button min-w-0 grow basis-60"
                 aria-label={t('modals.lensCorrection.selectLensModel')}
                 value={lensModel ?? ''}
                 onChange={(e) => select({ lensModel: e.target.value || null })}

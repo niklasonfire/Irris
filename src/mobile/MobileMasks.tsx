@@ -42,7 +42,7 @@ import type { MobileTool, Parameter, ToolProps } from './MobileTools';
 
 const types = [...MASK_BASIC_TYPES, ...MASK_RANGE_TYPES];
 export const button = 'mode-button inline-flex shrink-0 items-center justify-center gap-1';
-export const row = 'flex items-center gap-2 overflow-x-auto';
+export const row = 'tool-row';
 const isRange = (type: Mask) => type === Mask.Color || type === Mask.Luminance;
 
 function localParameters(id: string): Parameter[] {
@@ -673,7 +673,7 @@ function Masks(props: ToolProps) {
       {mask && (
         <div className={row}>
           <select
-            className="min-h-touch min-w-0 flex-1 rounded-control bg-control px-2"
+            className="min-h-touch min-w-0 grow basis-32 rounded-control bg-control px-2"
             value={mask.id}
             onChange={(event) => select(event.target.value)}
             aria-label={t('editor.masks.masksTitle')}
@@ -738,7 +738,7 @@ function Masks(props: ToolProps) {
         </div>
       )}
       {picker ? (
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 [overflow-wrap:anywhere]">
           {(free ? types : [...types, ...MASK_AI_TYPES]).map(({ type, icon: Icon }) => (
             <button
               className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-white/10 p-1 text-xs"

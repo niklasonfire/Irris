@@ -11,7 +11,7 @@ import {
 } from '@rapidraw/utils/adjustments';
 import { CHANNEL_COLORS, getCurvePath, withCurveMode, withParametricSettings } from '../utils/curves';
 import { activate, enabled, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
-import { chip, row } from './MobileLight';
+import { chip, row } from './ToolControls';
 
 const ranges = ['whiteLevel', 'highlights', 'lights', 'darks', 'shadows', 'blackLevel'] as const;
 const splits = ['split1', 'split2', 'split3'] as const;
@@ -95,11 +95,11 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
     setDragging(false);
   }
   return (
-    <div className="landscape:flex landscape:items-center landscape:justify-center">
-      <div className={row + ' landscape:grid landscape:grid-cols-4'}>
+    <div className="landscape:flex landscape:flex-wrap landscape:items-center landscape:justify-center">
+      <div className={row + ' landscape:grow landscape:basis-72'}>
         <select
           aria-label={t('modals.copyPaste.groups.curves')}
-          className="h-12 max-w-36 shrink-0 rounded-control bg-control px-2 landscape:col-span-4 landscape:max-w-full"
+          className="min-h-touch w-full rounded-control bg-control px-2"
           value={parametric ? 'parametric' : 'point'}
           onChange={(event) => {
             const next = withCurveMode(draft, event.target.value === 'point' ? 'point' : 'parametric');
@@ -116,10 +116,10 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-center gap-3 px-1 pb-3 landscape:py-2">
+      <div className="flex flex-wrap items-center justify-center gap-3 px-1 pb-3 landscape:py-2">
         <svg
           viewBox="0 0 255 255"
-          className="size-[min(46vw,22dvh)] landscape:size-[30dvh] shrink-0 touch-none overflow-visible bg-control"
+          className="size-[min(40vw,22dvh)] landscape:size-[30dvh] shrink-0 touch-none overflow-visible bg-control"
           onPointerDown={start}
           onLostPointerCapture={stop}
           onPointerMove={(e) => {
@@ -155,7 +155,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
                 />
               ))}
         </svg>
-        <div className="flex flex-col gap-1 landscape:grid landscape:grid-cols-2">
+        <div className="flex flex-col gap-1">
           {(parametric ? (['x'] as const) : (['x', 'y'] as const)).map((axis) => (
             <div key={axis} className="flex items-center justify-between" dir="ltr">
               {[-1, 1].map((delta) => (
@@ -179,7 +179,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
               </output>
             </div>
           ))}
-          <div className="flex justify-around landscape:col-span-2">
+          <div className="tool-row justify-around">
             <button
               className={chip}
               aria-label={t('adjustments.basic.reset')}

@@ -1,3 +1,4 @@
+import { chip, row, ToolSwitch } from './ToolControls';
 import { mobileError } from './MobileDiagnostics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -70,26 +71,23 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
     let active = true;
     const urls: string[] = [];
     let queue = Promise.resolve();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          observer.unobserve(entry.target);
-          const item = items[Number(entry.target.getAttribute('data-index'))];
-          queue = queue.then(async () => {
-            if (!active) return;
-            const url = await renderPreviewUrl(applyPresetAdjustments(base, item)).catch(() => null);
-            if (!active) {
-              if (url) URL.revokeObjectURL(url);
-              return;
-            }
-            if (url) urls.push(url);
-            setPreviews((prev) => ({ ...prev, [item.id]: url }));
-          });
-        }
-      },
-      { root: strip.current },
-    );
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        const item = items[Number(entry.target.getAttribute('data-index'))];
+        queue = queue.then(async () => {
+          if (!active) return;
+          const url = await renderPreviewUrl(applyPresetAdjustments(base, item)).catch(() => null);
+          if (!active) {
+            if (url) URL.revokeObjectURL(url);
+            return;
+          }
+          if (url) urls.push(url);
+          setPreviews((prev) => ({ ...prev, [item.id]: url }));
+        });
+      }
+    });
     strip.current?.querySelectorAll('[data-index]').forEach((button) => observer.observe(button));
     return () => {
       active = false;
@@ -146,16 +144,16 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
   }
   return (
     <>
-      <div className="flex items-center gap-1 px-2">
+      <div className="flex items-start gap-1 px-2">
         <button
-          className="icon-button bg-white/10 text-accent disabled:opacity-40"
+          className="icon-button sticky top-2 bg-white/10 text-accent disabled:opacity-40"
           aria-label={t('editor.presets.tooltips.import')}
           disabled={isLoading}
           onClick={importLooks}
         >
           <FileUp size={21} />
         </button>
-        <div ref={strip} className="flex min-h-16 flex-1 items-center gap-2 overflow-x-auto px-1 py-2 text-sm">
+        <div ref={strip} className="tool-row min-h-16 min-w-0 flex-1 px-1 py-2 text-sm">
           {!items.length && (
             <span className="mx-auto text-muted">
               {t(isLoading ? 'editor.presets.status.loading' : 'editor.presets.status.empty')}
@@ -187,41 +185,41 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
 
 export const looks: MobileTool = { label: 'mobile.studio.looks', Icon: Sparkles, Panel: Looks };
 
-export const chip = 'mode-button flex shrink-0 items-center justify-center gap-2 px-gutter';
-export const row = 'flex items-center gap-2 overflow-x-auto px-3 py-2';
-
 function ToneMapper({ image, draft, setDraft }: ToolProps) {
   const { t } = useTranslation();
   return (
-    <div className={row} role="group" aria-label={t('adjustments.basic.toneMapper')}>
-      {(['basic', 'agx'] as const).map((toneMapper) => (
-        <button
-          key={toneMapper}
-          className={chip}
-          aria-pressed={draft.toneMapper === toneMapper}
-          onClick={() => setDraft(activate({ ...draft, toneMapper }, 'basic'))}
-        >
-          {t(`adjustments.basic.mappers.${toneMapper}`)}
-        </button>
-      ))}
+    <div className="px-3 py-2">
+      <fieldset className="min-w-0 [overflow-wrap:anywhere]">
+        <legend className="mb-1 text-sm text-muted">{t('adjustments.basic.toneMapper')}</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(['basic', 'agx'] as const).map((toneMapper) => (
+            <button
+              key={toneMapper}
+              className={chip}
+              aria-pressed={draft.toneMapper === toneMapper}
+              onClick={() => setDraft(activate({ ...draft, toneMapper }, 'basic'))}
+            >
+              {t(`adjustments.basic.mappers.${toneMapper}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       {image.has_camera_match && (
-        <button
-          className={chip}
-          aria-pressed={draft.cameraMatch}
-          onClick={() => setDraft(activate({ ...draft, cameraMatch: !draft.cameraMatch }, 'basic'))}
+        <ToolSwitch
+          checked={draft.cameraMatch}
+          onChange={() => setDraft(activate({ ...draft, cameraMatch: !draft.cameraMatch }, 'basic'))}
         >
-          <Camera size={17} />
+          <Camera size={17} className="shrink-0" />
           {t('adjustments.basic.cameraMatch')}
-        </button>
+        </ToolSwitch>
       )}
       {image.is_raw && (
-        <button
-          className={chip}
-          aria-pressed={draft.baselineExposure}
-          onClick={() => setDraft(activate({ ...draft, baselineExposure: !draft.baselineExposure }, 'basic'))}
+        <ToolSwitch
+          checked={draft.baselineExposure}
+          onChange={() => setDraft(activate({ ...draft, baselineExposure: !draft.baselineExposure }, 'basic'))}
         >
           {t('settings.processing.preprocessing.baselineExposure')}
-        </button>
+        </ToolSwitch>
       )}
     </div>
   );

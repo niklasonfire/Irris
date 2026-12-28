@@ -53,6 +53,28 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags"
           node scripts/release.mjs "$CHANNEL" "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/tags" | tee "$GITHUB_OUTPUT"
 
+  notes:
+    needs: plan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      body: ${{ steps.generate.outputs.body }}
+    steps:
+      # The generate-notes endpoint requires write permission. Do not check out or run project code here.
+      - id: generate
+        name: Prepare the exact release notes for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          printf 'Irris %s · Android ARM64\n\n' "$VERSION" > notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          echo "body=$(base64 -w0 notes.md)" >> "$GITHUB_OUTPUT"
+
   build:
     needs: plan
     if: github.run_attempt == 1
@@ -77,6 +99,9 @@ jobs:
           persist-credentials: false
       - name: Isolate from writable CI caches
         run: |
+          mkdir -p "$RUNNER_TEMP/gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx1280m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8' \
+            'kotlin.compiler.execution.strategy=in-process' > "$RUNNER_TEMP/gradle/gradle.properties"
           echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
           echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle" >> "$GITHUB_ENV"
           echo "npm_config_cache=$RUNNER_TEMP/npm" >> "$GITHUB_ENV"
@@ -94,7 +119,7 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [plan, build]
+    needs: [plan, notes, build]
     if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
     environment: android-release
     runs-on: ubuntu-24.04
@@ -169,16 +194,13 @@ jobs:
         run: |
           aapt2 dump badging "$ASSET" > signed-badging
           cmp badging signed-badging
-      - name: Generate release notes
+      - name: Restore reviewed notes
         env:
-          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ needs.notes.outputs.body }}
         run: |
-          echo "Irris $VERSION · Android ARM64" > notes.md
-          echo >> notes.md
-          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" \
-            -f target_commitish="$GITHUB_SHA" --jq .body >> notes.md
+          test -n "$NOTES"
+          printf '%s' "$NOTES" | base64 --decode > notes.md
           echo "Verified $ASSET (prerelease=$PREVIEW)" >> "$GITHUB_STEP_SUMMARY"
-          cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the verified APK
         if: inputs.publish
         env:

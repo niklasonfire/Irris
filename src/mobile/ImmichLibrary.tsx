@@ -205,7 +205,9 @@ export function ImmichLibrary({
         if (current !== generation.current) return;
         const previous = page === 1 ? [] : result.items;
         const items = Array.from(new Map([...previous, ...next.items].map((photo) => [photo.id, photo])).values());
-        setResult({ source: timeline, items, more: next.more && items.length > previous.length, month, page });
+        // A batch of new uploads can shift a whole page of known IDs into the next page.
+        // Only Immich (or the offline index) knows whether older pages still exist.
+        setResult({ source: timeline, items, more: next.more, month, page });
         if (page === 1) {
           grid.current!.scrollTop = 0;
           setVisibleMonth(month);

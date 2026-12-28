@@ -6,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { Blend, Plus, SlidersHorizontal, Trash2, Eye, EyeOff, Undo2, Brush, Eraser } from 'lucide-react';
 import { MaskMotion } from './MobileEffects';
 import { MobileAiMask } from './MobileAiMask';
+import { MaskTypePicker } from './ToolControls';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import { MASK_AI_TYPES, MASK_BASIC_TYPES, MASK_RANGE_TYPES } from '@rapidraw/components/panel/right/Masks';
 import { Invokes } from '@rapidraw/types/invokes';
@@ -738,18 +739,7 @@ function Masks(props: ToolProps) {
         </div>
       )}
       {picker ? (
-        <div className="grid grid-cols-3 gap-1 [overflow-wrap:anywhere]">
-          {(free ? types : [...types, ...MASK_AI_TYPES]).map(({ type, icon: Icon }) => (
-            <button
-              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-white/10 p-1 text-xs"
-              key={type}
-              onClick={() => add(type)}
-            >
-              <Icon size={20} />
-              {formatMaskTypeName(type)}
-            </button>
-          ))}
-        </div>
+        <MaskTypePicker types={free ? types : [...types, ...MASK_AI_TYPES]} add={add} />
       ) : (
         <>
           {stage &&

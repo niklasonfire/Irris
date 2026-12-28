@@ -46,6 +46,7 @@ import { isSameValue } from '@rapidraw/utils/editHistory';
 import { calculateTargetResolution } from '@rapidraw/utils/previewResolution';
 import MobileExport, { type OutputActions } from './MobileExport';
 import {
+  exposureTool,
   AutoLight,
   LightHistory,
   looks,
@@ -335,8 +336,8 @@ function Studio({
   const [parameters, setParameters] = useState<Parameter[]>([]);
   const index = selectedIndex < parameters.length ? selectedIndex : 0;
   const param = parameters[index];
-  const { Panel, Overlay } = tool ?? {};
-  const light = tool?.label === 'adjustments.basic.exposure';
+  const { Panel, Overlay, Action } = tool ?? {};
+  const light = tool === exposureTool;
   const [pending, setPending] = useState(false);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const props = {
@@ -617,7 +618,7 @@ function Studio({
     parameters: tool?.label ?? 'mobile.studio.tools',
   } as const;
   function resetValue() {
-    if (param && param.min <= 0 && param.max >= 0 && param.read(draft) !== 0) setDraft(param.write(draft, 0));
+    if (light && param && param.read(draft) !== 0) setDraft(param.write(draft, 0));
   }
   return (
     <>
@@ -803,14 +804,22 @@ function Studio({
             inert={pending}
             className={
               'shrink-0 overflow-y-auto bg-panel ' +
-              (param ? 'max-h-[min(36%,max(48px,calc(100%-260px)))]' : 'max-h-[36%]')
+              (param
+                ? 'max-h-[min(36%,max(48px,calc(100%-260px)))] [@media(min-width:540px)_and_(max-height:500px)]:max-h-[36%]'
+                : 'max-h-[36%]')
             }
           >
             <Panel {...props} />
           </div>
         )}
         {param && (
-          <div inert={pending} className="shrink-0">
+          <div
+            inert={pending}
+            className={
+              'shrink-0 ' +
+              (Panel && expanded ? '[@media(min-width:540px)_and_(max-height:500px)]:grid grid-cols-2' : '')
+            }
+          >
             <div className="flex items-center justify-between px-2">
               {parameters.length > 1 ? (
                 <button onClick={() => setSheet('parameters')} className="flex min-w-0 items-center gap-1 px-2">
@@ -823,7 +832,7 @@ function Studio({
               <button className="shrink-0 px-2 text-lg tabular-nums" onClick={() => setSheet('value')}>
                 <output dir="ltr">
                   {display(param, draft)}
-                  {light && index === 0 && ' EV'}
+                  {param.unit && ' ' + param.unit}
                 </output>
               </button>
             </div>
@@ -840,8 +849,9 @@ function Studio({
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
               <X />
             </button>
+            {Action && <Action {...props} />}
             {light && <AutoLight {...props} disabled={!ready || dragging || original} />}
-            {param && param.min <= 0 && param.max >= 0 && (
+            {light && param && (
               <button
                 className={iconButton}
                 disabled={pending || !param.read(draft)}

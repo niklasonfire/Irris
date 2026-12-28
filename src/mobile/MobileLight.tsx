@@ -238,31 +238,63 @@ function ToneMapper({ image, draft, setDraft }: ToolProps) {
   );
 }
 
-function Auto({ base, setDraft }: ToolProps) {
+function useAutoAdjustment(
+  { setDraft, setPending }: Pick<ToolProps, 'setDraft' | 'setPending'>,
+  scope: 'light' | 'global',
+  initial?: Adjustments,
+) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<AutoAdjustMode>(AutoAdjustMode.Normal);
-  const [busy, setBusy] = useState(true);
+  const [request, setRequest] = useState(initial);
+  const [mode, setMode] = useState(AutoAdjustMode.Normal);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!request) return;
     let active = true;
-    async function apply() {
+    setPending(true);
+    async function apply(input: Adjustments) {
       try {
         const patch = await invoke<Partial<Adjustments>>(Invokes.CalculateAutoAdjustments, {
-          jsAdjustments: base,
+          jsAdjustments: input,
           mode,
         });
-        if (active) setDraft({ ...base, ...patch, activeTools: mergeActiveTools(base, patch) });
-      } catch (err) {
-        if (active) setError(t('contextMenus.toasts.failedApplyAuto', { err: mobileError(err) }));
+        if (!active) return;
+        if (scope === 'global') {
+          setDraft({ ...input, ...patch, activeTools: mergeActiveTools(input, patch) });
+          return;
+        }
+        // Light only owns basic corrections, even if Auto also returns colour changes.
+        const next = { ...input };
+        for (const key of Object.values(BasicAdjustment)) {
+          const value = patch[key];
+          if (typeof value === 'number') next[key] = value;
+        }
+        setDraft(activate(next, 'basic'));
+      } catch (reason) {
+        if (active) setError(t('contextMenus.toasts.failedApplyAuto', { err: mobileError(reason) }));
       } finally {
-        if (active) setBusy(false);
+        if (active) {
+          setRequest(undefined);
+          setPending(false);
+        }
       }
     }
-    void apply();
+    void apply(request);
     return () => {
       active = false;
     };
-  }, [mode, base, setDraft, t]);
+  }, [request, mode, scope, setDraft, setPending, t]);
+  function run(input: Adjustments, nextMode = AutoAdjustMode.Normal) {
+    setError('');
+    setMode(nextMode);
+    setRequest(input);
+  }
+  return { run, mode, busy: !!request, error, clearError: () => setError('') };
+}
+
+function Auto(props: ToolProps) {
+  const { t } = useTranslation();
+  const { base, setDraft } = props;
+  const { mode, busy, error, run } = useAutoAdjustment(props, 'global', base);
   return (
     <>
       <div className={row}>
@@ -273,10 +305,8 @@ function Auto({ base, setDraft }: ToolProps) {
             aria-pressed={mode === item}
             disabled={busy || mode === item}
             onClick={() => {
-              setBusy(true);
-              setError('');
               setDraft(base);
-              setMode(item);
+              run(base, item);
             }}
           >
             {t(`contextMenus.autoAdjustModes.${item}`)}
@@ -347,22 +377,24 @@ function Balance({ image, base, draft, setParameters, setDraft }: ToolProps) {
   );
 }
 
+export const exposureTool: MobileTool = {
+  label: 'adjustments.basic.exposure',
+  Icon: Sun,
+  Panel: ToneMapper,
+  compact: true,
+  parameters: [
+    { ...slider(BasicAdjustment.Exposure, 'adjustments.basic.exposure', -5, 5, 0.01), unit: 'EV' },
+    slider(BasicAdjustment.Contrast, 'adjustments.basic.contrast', -100, 100),
+    slider(BasicAdjustment.Highlights, 'adjustments.basic.highlights', -100, 100),
+    slider(BasicAdjustment.Shadows, 'adjustments.basic.shadows', -100, 100),
+    slider(BasicAdjustment.Whites, 'adjustments.basic.whites', -100, 100),
+    slider(BasicAdjustment.Blacks, 'adjustments.basic.blacks', -100, 100),
+    slider(BasicAdjustment.Brightness, 'adjustments.basic.brightness', -5, 5, 0.01),
+  ].map(enabled('basic')),
+};
+
 export const lightTools: MobileTool[] = [
-  {
-    label: 'adjustments.basic.exposure',
-    Icon: Sun,
-    Panel: ToneMapper,
-    compact: true,
-    parameters: [
-      slider(BasicAdjustment.Exposure, 'adjustments.basic.exposure', -5, 5, 0.01),
-      slider(BasicAdjustment.Contrast, 'adjustments.basic.contrast', -100, 100),
-      slider(BasicAdjustment.Highlights, 'adjustments.basic.highlights', -100, 100),
-      slider(BasicAdjustment.Shadows, 'adjustments.basic.shadows', -100, 100),
-      slider(BasicAdjustment.Whites, 'adjustments.basic.whites', -100, 100),
-      slider(BasicAdjustment.Blacks, 'adjustments.basic.blacks', -100, 100),
-      slider(BasicAdjustment.Brightness, 'adjustments.basic.brightness', -5, 5, 0.01),
-    ].map(enabled('basic')),
-  },
+  exposureTool,
   {
     label: 'adjustments.color.whiteBalance',
     Icon: Thermometer,
@@ -425,57 +457,21 @@ export function AutoLight({
   disabled,
 }: Pick<ToolProps, 'draft' | 'setDraft' | 'setPending'> & { disabled: boolean }) {
   const { t } = useTranslation();
-  const [request, setRequest] = useState<Adjustments>();
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!request) return;
-    let active = true;
-    async function apply(input: Adjustments) {
-      try {
-        const patch = await invoke<Partial<Adjustments>>(Invokes.CalculateAutoAdjustments, {
-          jsAdjustments: input,
-          mode: AutoAdjustMode.Normal,
-        });
-        if (!active) return;
-        // The global Auto tool can also adjust colour. Light only owns basic corrections.
-        const next = { ...input };
-        for (const key of Object.values(BasicAdjustment)) {
-          const value = patch[key];
-          if (typeof value === 'number') next[key] = value;
-        }
-        setDraft(activate(next, 'basic'));
-      } catch (reason) {
-        if (active) setError(t('contextMenus.toasts.failedApplyAuto', { err: mobileError(reason) }));
-      } finally {
-        if (active) {
-          setRequest(undefined);
-          setPending(false);
-        }
-      }
-    }
-    void apply(request);
-    return () => {
-      active = false;
-    };
-  }, [request, setDraft, setPending, t]);
+  const { run, error, clearError } = useAutoAdjustment({ setDraft, setPending }, 'light');
   return (
     <>
       <button
         className="icon-button"
         disabled={disabled}
         aria-label={t('contextMenus.editor.autoAdjust')}
-        onClick={() => {
-          setError('');
-          setPending(true);
-          setRequest(draft);
-        }}
+        onClick={() => run(draft)}
       >
         <WandSparkles />
       </button>
       {error && (
         <button
           className="absolute inset-x-4 bottom-14 max-h-32 overflow-y-auto bg-sheet p-2 text-sm"
-          onClick={() => setError('')}
+          onClick={clearError}
         >
           <span role="alert">{error}</span>
         </button>

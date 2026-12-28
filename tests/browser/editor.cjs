@@ -37,6 +37,8 @@ function installBackend({ width, height }) {
             has_camera_match: true,
             is_embedded_preview: false,
           };
+        case 'calculate_auto_adjustments':
+          return { exposure: 1, vibrance: 20 };
         case 'apply_adjustments': {
           const canvas = document.createElement('canvas');
           canvas.width = width;
@@ -327,4 +329,65 @@ test('Exposure and Black & White keep modes distinct from switches through cance
   await reopen(bw, 'Confirm');
   assert.equal(await toggle(bw).isChecked(), true);
   assert.equal(await button('Blue').getAttribute('aria-pressed'), 'true');
+});
+
+test('double-tapping the ruler preserves Grain Size, whose default is not zero', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 640 }, { width: 450, height: 300 }, 1);
+  await button('Grain').click();
+  await button('Amount').click();
+  await page.getByRole('button', { name: /^Size/ }).click();
+  const slider = page.getByRole('slider', { name: 'Size' });
+  assert.equal(await slider.getAttribute('aria-valuenow'), '25');
+  await slider.dblclick();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '25');
+  assert.equal(await button('Reset').count(), 0);
+});
+
+test('Straighten Apply sits outside the fitted photograph', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 640 }, { width: 300, height: 600 }, 1);
+  await button('Straighten Tool').click();
+  const apply = button('Apply');
+  await apply.waitFor();
+  const image = page.getByRole('dialog', { name: 'Edit Image' }).locator('img').first();
+  const photo = await image.boundingBox();
+  assert.ok((await apply.boundingBox()).y >= photo.y + photo.height);
+  await apply.click();
+});
+
+test('Color Grading exposes the entire wheel in a short landscape viewport', async (t) => {
+  const { page, button } = await openTools(t, { width: 640, height: 320 }, { width: 450, height: 300 }, 1.25);
+  await button('Color Grading').click();
+  const wheel = page.locator('.w-color-wheel').first();
+  await wheel.scrollIntoViewIfNeeded();
+  const fraction = await wheel.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect();
+          resolve(entry.intersectionRatio);
+        });
+        observer.observe(el);
+      }),
+  );
+  assert.ok(fraction > 0.99);
+});
+
+test('Auto in Light limits its edits to basic corrections while global Auto can adjust color', async (t) => {
+  const { page, button, slider } = await openLight(t, { width: 360, height: 640 }, { width: 450, height: 300 }, 1);
+  await button('Auto Adjust').click();
+  await page.getByText('+1.00 EV', { exact: true }).waitFor();
+  await button('Undo').click();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '0');
+  await button('Redo').click();
+  await button('Confirm').click();
+  await button('Tools').click();
+  await button('Vibrance').click();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '0');
+  await button('Cancel').click();
+  await button('Tools').click();
+  await button('Auto Adjust').click();
+  await button('Confirm').click();
+  await button('Tools').click();
+  await button('Vibrance').click();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '20');
 });

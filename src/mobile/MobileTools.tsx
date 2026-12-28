@@ -12,7 +12,7 @@ import { geometryTools } from './MobileGeometry';
 import { colorTools } from './MobileColor';
 import { lightTools } from './MobileLight';
 
-export { AutoLight, LightHistory, looks } from './MobileLight';
+export { exposureTool, AutoLight, LightHistory, looks } from './MobileLight';
 export { useDetailPreview } from './MobileDetails';
 
 export interface MobileImage {
@@ -46,6 +46,7 @@ export interface Parameter {
   min: number;
   max: number;
   step: number;
+  unit?: string;
   scale?: { toPosition: (value: number) => number; fromPosition: (value: number) => number };
   read: (adjustments: Adjustments) => number;
   write: (adjustments: Adjustments, value: number) => Adjustments;
@@ -59,6 +60,7 @@ export interface MobileTool {
   uncropped?: boolean;
   requiresAi?: boolean;
   historyKind?: 'snapshot' | 'paste';
+  Action?: ComponentType<ToolProps>;
   Panel?: ComponentType<ToolProps>;
   Overlay?: ComponentType<ToolProps>;
 }

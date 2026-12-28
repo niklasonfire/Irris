@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { mobileError } from './MobileDiagnostics';
 import { ImportResource } from './MobileResources';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
@@ -489,6 +490,7 @@ export const geometryTools: MobileTool[] = [
     uncropped: true,
     Overlay: CropHandles,
     Panel: CropPanel,
+    compact: true,
     parameters: (image) => [
       {
         ...slider('rotation', 'editor.crop.rotationHeading', -MAX_FINE_ROTATION, MAX_FINE_ROTATION, 0.1),
@@ -496,7 +498,7 @@ export const geometryTools: MobileTool[] = [
       },
     ],
   },
-  { label: 'editor.crop.tooltips.straighten', Icon: ScanLine, uncropped: true, Overlay: Level },
+  { label: 'editor.crop.tooltips.straighten', Icon: ScanLine, uncropped: true, Action: Level },
   { label: 'modals.transform.guided', Icon: Cuboid, uncropped: true, Overlay: Guides, Panel: GuidePanel },
   {
     label: 'modals.transform.title',
@@ -590,22 +592,25 @@ function LineHandles({
   );
 }
 
-function Level({ image, draft, setDraft, zoom, setDragging }: ToolProps) {
+function Level({ stage, image, draft, setDraft, zoom, setDragging }: ToolProps) {
   const [line, setLine] = useState({ p1: { x: 0.2, y: 0.5 }, p2: { x: 0.8, y: 0.5 } });
   const { width, height } = getOrientedDimensions(image.width, image.height, draft.orientationSteps);
   const { t } = useTranslation();
   return (
     <>
-      <LineHandles
-        {...line}
-        zoom={zoom}
-        setDragging={setDragging}
-        change={(end, point) => setLine({ ...line, [end]: point })}
-      />
+      {stage &&
+        createPortal(
+          <LineHandles
+            {...line}
+            zoom={zoom}
+            setDragging={setDragging}
+            change={(end, point) => setLine({ ...line, [end]: point })}
+          />,
+          stage,
+        )}
       <button
-        style={{ transform: 'translate(-50%, 0) scale(' + 1 / zoom + ')' }}
-        className={button + ' absolute bottom-1 left-1/2 origin-bottom bg-sheet/90'}
-        onPointerDown={(e) => e.stopPropagation()}
+        disabled={!stage}
+        className={button}
         onClick={() => {
           const delta = calculateStraightenAngle((line.p2.x - line.p1.x) * width, (line.p2.y - line.p1.y) * height);
           setDraft(

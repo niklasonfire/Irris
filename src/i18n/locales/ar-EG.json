@@ -34,6 +34,7 @@
     "importFailed": "تعذّر استيراد الصورة",
     "libraryFailed": "تعذّر تحميل المكتبة",
     "localUpload": {
+      "originals": "رفع الصور الأصلية إلى Immich",
       "save": "حفظ في Immich"
     },
     "offline": {

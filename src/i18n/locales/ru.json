@@ -34,6 +34,7 @@
     "importFailed": "Не удалось импортировать фото",
     "libraryFailed": "Не удалось загрузить библиотеку",
     "localUpload": {
+      "originals": "Загрузить оригиналы в Immich",
       "save": "Сохранить в Immich"
     },
     "offline": {

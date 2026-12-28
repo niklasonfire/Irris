@@ -34,6 +34,7 @@
     "importFailed": "Impossible d’importer la photo",
     "libraryFailed": "Impossible de charger la bibliothèque",
     "localUpload": {
+      "originals": "Envoyer les originaux vers Immich",
       "save": "Enregistrer dans Immich"
     },
     "offline": {

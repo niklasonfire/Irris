@@ -34,6 +34,7 @@
     "importFailed": "Fotoğraf içe aktarılamadı",
     "libraryFailed": "Kitaplık yüklenemedi",
     "localUpload": {
+      "originals": "Orijinalleri Immich’e yükle",
       "save": "Immich’e kaydet"
     },
     "offline": {

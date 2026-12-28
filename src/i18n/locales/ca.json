@@ -34,6 +34,7 @@
     "importFailed": "No s’ha pogut importar la foto",
     "libraryFailed": "No s’ha pogut carregar la biblioteca",
     "localUpload": {
+      "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"
     },
     "offline": {

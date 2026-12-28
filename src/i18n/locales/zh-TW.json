@@ -34,6 +34,7 @@
     "importFailed": "無法匯入相片",
     "libraryFailed": "無法載入圖庫",
     "localUpload": {
+      "originals": "將原圖上傳至 Immich",
       "save": "儲存至 Immich"
     },
     "offline": {

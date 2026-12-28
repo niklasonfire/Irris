@@ -34,6 +34,7 @@
     "importFailed": "Kunde inte importera fotot",
     "libraryFailed": "Kunde inte läsa in biblioteket",
     "localUpload": {
+      "originals": "Ladda upp original till Immich",
       "save": "Spara i Immich"
     },
     "offline": {

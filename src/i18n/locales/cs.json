@@ -34,6 +34,7 @@
     "importFailed": "Fotku nelze importovat",
     "libraryFailed": "Knihovnu nelze načíst",
     "localUpload": {
+      "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"
     },
     "offline": {

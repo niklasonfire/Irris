@@ -34,6 +34,7 @@
     "importFailed": "Không thể nhập ảnh",
     "libraryFailed": "Không thể tải thư viện",
     "localUpload": {
+      "originals": "Tải ảnh gốc lên Immich",
       "save": "Lưu vào Immich"
     },
     "offline": {

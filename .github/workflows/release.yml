@@ -190,8 +190,10 @@ jobs:
           test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' verification)" = "$CERT"
           zipalign -c 4 "$ASSET"
           sha256sum "$ASSET"
-      - name: Confirm signed manifest matches the release plan
+      - name: Confirm signed manifest and updater size limit
         run: |
+          # AndroidRelease rejects downloads larger than 512 MiB.
+          test "$(stat -c %s "$ASSET")" -le 536870912
           aapt2 dump badging "$ASSET" > signed-badging
           cmp badging signed-badging
       - name: Restore reviewed notes

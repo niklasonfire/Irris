@@ -35,6 +35,17 @@ pub async fn mobile_copy_log(documents: State<'_, Documents>, text: String) -> R
 }
 
 #[tauri::command]
+pub async fn mobile_pick_photos(
+    documents: State<'_, Documents>,
+) -> Result<Option<Vec<String>>, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("pickPhotos", json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn mobile_pick_folder(
     documents: State<'_, Documents>,
 ) -> Result<Option<Vec<String>>, String> {

@@ -14,6 +14,8 @@ import { Invokes } from '@rapidraw/types/invokes';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
 import MobileEditor from './MobileEditor';
+import { ImportResults, type ImportBatch } from './ImportResults';
+import { importPhotos } from './photoImport';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
 const CollageModal = lazy(() => import('@rapidraw/components/modals/CollageModal'));
@@ -72,26 +74,29 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
     return () => window.removeEventListener('mobile-back', back);
   }, [visible, selection, choosing, merge.isOpen, collage]);
 
+  const [batch, setBatch] = useState<ImportBatch>();
+  const showingBatch = !!batch;
   const [files, setFiles] = useState<string[]>();
   const [single, setSingle] = useState<{ name: string; uri: string }>();
   const [linked, setLinked] = useState<boolean>();
   const [exported, setExported] = useState<boolean>();
 
   function closePicker() {
+    setBatch(undefined);
     setFiles(undefined);
     setSingle(undefined);
     setImportError(false);
   }
 
   useEffect(() => {
-    if (!files && !single) return;
+    if (!visible || (!files && !single && !showingBatch)) return;
     function back(event: Event) {
       event.preventDefault();
-      closePicker();
+      if (!importing) closePicker();
     }
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [files, single]);
+  }, [visible, files, single, showingBatch, importing]);
 
   async function pick(action: () => Promise<void>) {
     setImporting(true);
@@ -105,9 +110,25 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
     }
   }
 
-  async function pickPhoto() {
-    const uri = await open({ multiple: false });
-    if (uri) setSingle({ name: await invoke<string>('resolve_android_content_uri_name', { uriStr: uri }), uri });
+  async function pickPhotos() {
+    const uris = await invoke<string[] | null>('mobile_pick_photos');
+    if (!uris?.length) return;
+    const resolveName = (uriStr: string) => invoke<string>('resolve_android_content_uri_name', { uriStr });
+    if (uris.length === 1) {
+      const [uri] = uris;
+      setSingle({ name: await resolveName(uri), uri });
+      return;
+    }
+    const items: ImportBatch['items'] = [];
+    setBatch({ total: uris.length, items: [] });
+    for await (const progress of importPhotos(uris, {
+      resolveName,
+      copy: ({ name, uri }) => invoke<string>('mobile_import_document', { name, uri, sidecar: null }),
+    })) {
+      items[progress.index] = progress;
+      setBatch({ total: uris.length, items: [...items] });
+    }
+    setRevision((value) => value + 1);
   }
 
   async function pickFolder() {
@@ -199,7 +220,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
     );
     grid.current.querySelectorAll('[data-path]').forEach((button) => observer.observe(button));
     return () => observer.disconnect();
-  }, [images, importing, files, single]);
+  }, [images, importing, files, single, showingBatch]);
 
   useEffect(() => {
     if (selected) {
@@ -216,7 +237,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
         <button
           aria-label={t('library.header.selectItems')}
           onClick={() => setSelection([])}
-          className="grid size-12 place-items-center rounded-full bg-zinc-800 text-amber-200"
+          className="icon-button bg-control text-accent"
         >
           <ListChecks />
         </button>
@@ -224,16 +245,12 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
       <button
         disabled={importing}
         onClick={() => void pick(pickFolder)}
-        className="flex min-h-12 items-center gap-2 rounded-full bg-zinc-800 px-4 text-amber-200"
+        className="flex min-h-touch items-center gap-2 rounded-control bg-control px-gutter text-accent"
       >
         <FolderOpen size={20} />
         {t('library.splash.openFolder')}
       </button>
-      <button
-        disabled={importing}
-        onClick={() => void pick(pickPhoto)}
-        className="flex min-h-12 items-center gap-2 rounded-full bg-amber-300 px-4 text-zinc-950"
-      >
+      <button disabled={importing} onClick={() => void pick(pickPhotos)} className="primary-button">
         <ImagePlus size={20} />
         {t('library.jobs.kinds.import')}
       </button>
@@ -243,28 +260,30 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
     <>
       <div ref={grid} className="h-full overflow-y-auto" inert={!!selected || choosing}>
         {importError && (
-          <p role="alert" className="px-4 py-2 text-center text-sm text-red-300">
+          <p role="alert" className="px-gutter py-2 text-center text-sm text-error">
             {t('mobile.importFailed')}
           </p>
         )}
-        {importing ? (
+        {batch ? (
+          <ImportResults batch={batch} close={closePicker} />
+        ) : importing ? (
           <LoaderCircle className="mx-auto mt-12 animate-spin" />
         ) : files || single ? (
-          <div className="flex flex-col gap-2 px-4 text-sm">
-            <button onClick={closePicker} className="min-h-12 self-start text-amber-200">
+          <div className="flex flex-col gap-2 px-gutter text-sm">
+            <button onClick={closePicker} className="min-h-touch self-start text-accent">
               {t('modals.collage.cancel')}
             </button>
             {single ? (
               <>
                 <span className="break-all">{single.name}</span>
                 <button
-                  className="min-h-12 rounded-xl bg-zinc-800"
+                  className="min-h-touch rounded-control bg-control"
                   onClick={() => void pick(() => importPhoto(single.name))}
                 >
                   {t('library.jobs.kinds.import')}
                 </button>
                 <button
-                  className="min-h-12 break-all rounded-xl bg-amber-300 px-3 text-zinc-950"
+                  className="primary-button break-all"
                   onClick={() => void pick(() => importPhoto(single.name, true))}
                 >
                   {t('mobile.storage.importPair', { name: single.name })}
@@ -274,7 +293,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
               files.map((name) => (
                 <button
                   key={name}
-                  className="min-h-12 border-b border-zinc-800 text-start break-all"
+                  className="min-h-touch border-b border-control text-start break-all"
                   onClick={() => void pick(() => importPhoto(name))}
                 >
                   {name}
@@ -288,7 +307,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
           <div role="alert" className="flex flex-col items-center gap-4 p-6 text-center">
             {t('mobile.libraryFailed')}
             <button
-              className="min-h-12 px-4 text-amber-200"
+              className="min-h-touch px-gutter text-accent"
               onClick={() => {
                 setFailed(false);
                 setRevision((value) => value + 1);
@@ -301,19 +320,19 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
           <LoaderCircle className="mx-auto mt-12 animate-spin" />
         ) : images.length === 0 ? (
           <div className="flex min-h-full flex-col items-center justify-center gap-5 p-6 text-center text-zinc-300">
-            <Images size={60} strokeWidth={1.2} className="text-amber-200" />
+            <Images size={60} strokeWidth={1.2} className="text-accent" />
             {t('library.grid.emptyViews.all')}
             {action}
           </div>
         ) : (
           <>
             {selection ? (
-              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-[#101113] px-4 pb-2 text-sm">
-                <button className="min-h-12" onClick={() => setSelection(undefined)}>
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-canvas px-gutter pb-2 text-sm">
+                <button className="min-h-touch" onClick={() => setSelection(undefined)}>
                   {t('library.header.cancel')}
                 </button>
                 <button
-                  className="min-h-12 text-amber-200 disabled:opacity-40"
+                  className="min-h-touch text-accent disabled:opacity-40"
                   disabled={!selection.length}
                   onClick={() => setChoosing(true)}
                 >
@@ -321,9 +340,9 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-gutter pb-4">
                 <h2 className="text-xl font-medium">
-                  {t('mobile.local')} <span className="text-sm text-zinc-400">{images.length}</span>
+                  {t('mobile.local')} <span className="text-sm text-muted">{images.length}</span>
                 </h2>
                 {action}
               </div>
@@ -337,7 +356,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
                     data-path={path}
                     aria-label={nameOf(path)}
                     aria-pressed={selection?.includes(path)}
-                    className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-zinc-800 active:opacity-70"
+                    className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-control active:opacity-70"
                     onClick={() => {
                       if (selection) {
                         setSelection(
@@ -351,7 +370,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
                     }}
                   >
                     {selection?.includes(path) && (
-                      <CheckCircle className="absolute end-2 top-2 rounded-full bg-zinc-950 text-amber-200" />
+                      <CheckCircle className="absolute end-2 top-2 rounded-full bg-canvas text-accent" />
                     )}
                     {thumbnail ? (
                       <img
@@ -378,7 +397,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
             aria-modal="true"
             aria-label={t('contextMenus.merge.title')}
             inert={merge.isOpen || !!collage}
-            className="flex max-h-[90%] w-full max-w-xl flex-col overflow-y-auto rounded-t-3xl bg-zinc-900 p-4 text-sm [&>button]:min-h-12 [&>button]:disabled:opacity-40"
+            className="flex max-h-[90%] w-full max-w-xl flex-col overflow-y-auto rounded-t-sheet bg-sheet p-4 text-sm [&>button]:min-h-touch [&>button]:disabled:opacity-40"
           >
             {merges.map(([kind, label, max]) => (
               <button
@@ -392,7 +411,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
             <button disabled={selection.length > 9} onClick={() => setCollage(selection.map((path) => ({ path })))}>
               {t('contextMenus.thumbnail.collage', { count: selection.length })}
             </button>
-            <button className="text-amber-200" onClick={() => setChoosing(false)}>
+            <button className="text-accent" onClick={() => setChoosing(false)}>
               {t('library.header.cancel')}
             </button>
           </section>
@@ -460,7 +479,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
               onSelect(next.path);
             }}
           >
-            <div className="absolute inset-x-0 bottom-0 flex max-h-[60%] flex-col items-center overflow-y-auto bg-gradient-to-t from-black via-black/80 to-transparent px-4 pb-4 pt-8 text-center">
+            <div className="absolute inset-x-0 bottom-0 flex max-h-[60%] flex-col items-center overflow-y-auto bg-gradient-to-t from-black via-black/80 to-transparent px-gutter pb-4 pt-8 text-center">
               {linked === false && (
                 <div role="status" className="text-xs text-zinc-300">
                   {t('mobile.storage.localCopy')}
@@ -478,7 +497,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
                 {!virtual && (
                   <button
                     disabled={importing}
-                    className="min-h-12 rounded-full bg-zinc-900/90 px-4 text-sm"
+                    className="min-h-touch rounded-control bg-sheet/90 px-gutter text-sm"
                     onClick={exportPair}
                   >
                     {t('mobile.storage.exportPair')}
@@ -486,7 +505,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
                 )}
                 <button
                   disabled={importing}
-                  className="flex min-h-12 items-center gap-2 rounded-full bg-zinc-900/90 px-5 font-medium text-amber-200 active:bg-zinc-700"
+                  className="flex min-h-touch items-center gap-2 rounded-control bg-sheet/90 px-5 font-medium text-accent active:bg-control"
                   onClick={() => setEditing(true)}
                 >
                   <SlidersHorizontal size={20} />
@@ -542,7 +561,7 @@ function LocalViewer({
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
   }, [info]);
-  const button = 'grid size-12 shrink-0 place-items-center rounded-full active:bg-white/20';
+  const button = 'icon-button';
   return (
     <div
       role="dialog"

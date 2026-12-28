@@ -75,6 +75,26 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun pickPhotos(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      // Some providers expose camera RAW files as application/octet-stream.
+      type = "*/*"
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+    }
+    startActivityForResult(invoke, intent, "photosPicked")
+  }
+
+  @ActivityCallback
+  fun photosPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
+    if (result.resultCode != Activity.RESULT_OK) return@run null
+    val data = result.data ?: return@run null
+    val items = data.clipData
+    if (items == null) listOfNotNull(data.data?.toString())
+    else List(items.itemCount) { items.getItemAt(it).uri?.toString().orEmpty() }
+  }
+
+  @Command
   fun pickFolder(invoke: Invoke) {
     startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "folderPicked")
   }
@@ -113,8 +133,13 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
     val files = tree?.let { children(it) }
     val photo = if (files != null) files.getValue(file.name) else Uri.parse(args.getString("uri"))
     val edits = files?.get(file.name + ".rrdata") ?: args.getString("sidecar", null)?.let { Uri.parse(it) }
-    input(photo).use { source -> file.outputStream().use { source.copyTo(it) } }
-    check(file.length() > 0)
+    requireNotNull(resolver.openAssetFileDescriptor(photo, "r")).use { descriptor ->
+      val expected = descriptor.length
+      val copied = descriptor.createInputStream().use { source ->
+        file.outputStream().use { source.copyTo(it) }
+      }
+      check(copied > 0 && (expected < 0 || copied == expected))
+    }
     val version = edits?.let { digest(input(it), File(file.path + ".rrdata")) }
     if (tree != null) {
       val path = args.getString("path")

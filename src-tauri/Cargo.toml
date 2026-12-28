@@ -22,7 +22,7 @@ tauri-plugin-shell = "2.6.0"
 tauri-plugin-store = "2.5.1"
 
 [build-dependencies]
-tauri-build = "2.8"
+tauri-build = { version = "2.8", features = [] }
 sha2 = "0.11"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
 hex = "0.4"

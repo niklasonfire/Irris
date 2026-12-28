@@ -57,7 +57,7 @@ function installBackend({ width, height }) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
-async function openLight(t, viewport, photo, scale) {
+async function openTools(t, viewport, photo, scale) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport, hasTouch: true, isMobile: true });
@@ -72,6 +72,11 @@ async function openLight(t, viewport, photo, scale) {
   await button('sample.NEF').click();
   await button('Edit Image').click();
   await button('Tools').click();
+  return { page, button };
+}
+
+async function openLight(t, viewport, photo, scale) {
+  const { page, button } = await openTools(t, viewport, photo, scale);
   await button('Exposure').click();
   const editor = page.getByRole('dialog', { name: 'Edit Image' });
   const slider = editor.getByRole('slider');
@@ -211,4 +216,115 @@ test('vertical swipes follow the finger and horizontal swipes edit only the high
     assert.deepEqual(metrics, { ...before, top: metrics.top });
   }
   await up();
+});
+
+test('all tool icons and labels fit three aligned columns at large text and open the named module', async (t) => {
+  const { page, button } = await openTools(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.5);
+  const grid = page.getByRole('dialog', { name: 'Tools' }).getByRole('button').filter({ hasText: /./ });
+  for (const [width, height] of [
+    [320, 640],
+    [640, 320],
+    [1024, 760],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await grid.first().waitFor();
+    const tools = await grid.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const icon = button.querySelector('svg').getBoundingClientRect();
+        return {
+          name: button.textContent,
+          x,
+          y,
+          width,
+          height,
+          offset: icon.y - y,
+          overflow: button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight,
+        };
+      }),
+    );
+    assert.ok(tools.length >= 31);
+    assert.ok(tools.some((tool) => tool.name === 'Crop & Transform'));
+    for (const [i, tool] of tools.entries()) {
+      assert.equal(tool.x, tools[i % 3].x, tool.name);
+      assert.equal(tool.y, tools[i - (i % 3)].y, tool.name);
+      assert.equal(tool.offset, tools[0].offset, tool.name);
+      assert.ok(
+        !tool.overflow && tool.x >= 0 && tool.x + tool.width <= width && tool.width >= 48 && tool.height >= 48,
+        tool.name,
+      );
+      await button(tool.name).click();
+      const title = tool.name === 'Exposure' ? 'Light' : tool.name;
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      await button('Cancel').click();
+      await button('Tools').click();
+    }
+  }
+});
+
+test('Exposure and Black & White keep modes distinct from switches through cancel and confirm', async (t) => {
+  const { page, button } = await openTools(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.25);
+  const toggle = (name) => page.getByRole('switch', { name, exact: true });
+  async function checkOptionsFit() {
+    const clipped = await page
+      .locator('button[aria-pressed]:visible, button[role=switch]:visible')
+      .evaluateAll((buttons) =>
+        buttons
+          .filter((button) => {
+            const { left, right } = button.getBoundingClientRect();
+            return left < 0 || right > innerWidth || button.scrollWidth > button.clientWidth;
+          })
+          .map((button) => button.textContent),
+      );
+    assert.deepEqual(clipped, []);
+  }
+  async function reopen(tool, action) {
+    await button(action).click();
+    await button('Tools').click();
+    await button(tool).click();
+    if ((await button('Options').isVisible()) && (await button('Options').getAttribute('aria-expanded')) === 'false')
+      await button('Options').click();
+  }
+  await button('Exposure').click();
+  await button('Options').click();
+  const modes = page.getByRole('group', { name: 'Tone Mapper' });
+  const selected = () => modes.getByRole('button', { pressed: true }).innerText();
+  const initial = await selected();
+  const other = initial === 'Basic' ? 'AgX' : 'Basic';
+  const camera = toggle('Match Camera'),
+    baseline = toggle('Baseline Exposure');
+  const switches = () => Promise.all([camera.isChecked(), baseline.isChecked()]);
+  const before = await switches();
+  await checkOptionsFit();
+  await button(other).click();
+  await camera.click();
+  await baseline.click();
+  assert.equal(await selected(), other);
+  assert.deepEqual(
+    await switches(),
+    before.map((v) => !v),
+  );
+  await reopen('Exposure', 'Cancel');
+  assert.equal(await selected(), initial);
+  assert.deepEqual(await switches(), before);
+  await camera.click();
+  await button(other).click();
+  await reopen('Exposure', 'Confirm');
+  assert.equal(await selected(), other);
+  assert.deepEqual(await switches(), [!before[0], before[1]]);
+  const bw = 'Black & White';
+  await reopen(bw, 'Cancel');
+  await toggle(bw).click();
+  await checkOptionsFit();
+  await button('Red').click();
+  await button('Highlights').click();
+  await button('Filter').click();
+  assert.equal(await button('Red').getAttribute('aria-pressed'), 'true');
+  await reopen(bw, 'Cancel');
+  assert.equal(await toggle(bw).isChecked(), false);
+  await toggle(bw).click();
+  await button('Blue').click();
+  await reopen(bw, 'Confirm');
+  assert.equal(await toggle(bw).isChecked(), true);
+  assert.equal(await button('Blue').getAttribute('aria-pressed'), 'true');
 });

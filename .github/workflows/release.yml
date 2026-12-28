@@ -89,10 +89,7 @@ jobs:
       IRRIS_VERSION_CODE: ${{ needs.plan.outputs.code }}
       IRRIS_VERSION_NAME: ${{ needs.plan.outputs.version }}
     steps:
-      - name: Check host capacity
-        run: |
-          awk '/^MemAvailable:/ {print; available=$2} END {exit available < 5*1024*1024}' /proc/meminfo
-          df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print; free=$4} END {exit free < 12*1024*1024}'
+      # The trusted job hook checks host memory and disk before checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true

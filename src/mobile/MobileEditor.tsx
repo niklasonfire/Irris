@@ -818,18 +818,18 @@ function Studio({
               {sheet === 'tools' && (
                 <div
                   lang={i18n.language}
-                  className="grid grid-cols-[repeat(auto-fit,minmax(min(10.75rem,100%),1fr))] gap-1"
+                  className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,48%),1fr))] gap-1"
                 >
                   {tools
                     .filter((item) => !free || !item.requiresAi)
                     .map((item) => (
                       <button
                         key={item.label}
-                        className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-control px-1 py-2 text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
+                        className="flex min-h-20 flex-col items-center gap-1 rounded-control px-1 py-3 text-center text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
                         onClick={() => openTool(item)}
                       >
                         <item.Icon className="text-accent" />
-                        {t(item.label)}
+                        <span className="max-w-full">{t(item.label)}</span>
                       </button>
                     ))}
                 </div>

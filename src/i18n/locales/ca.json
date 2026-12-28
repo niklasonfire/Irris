@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Conflicte d’edició. S’han conservat les dues versions i s’ha aturat la sincronització d’aquesta foto."
     },
+    "updates": {
+      "title": "Actualitzacions de l’aplicació",
+      "download": "Baixa l’actualització",
+      "install": "Instal·la l’actualització",
+      "network": "Ha fallat l’actualització. Comprova la connexió i l’espai lliure.",
+      "invalid": "No s’ha pogut verificar l’actualització.",
+      "permission": "Permet que Irris instal·li aplicacions a la configuració d’Android.",
+      "installer": "Android no ha pogut instal·lar aquesta actualització."
+    },
     "versions": {
       "edit": "Edita aquesta versió",
       "stack": "Pila",

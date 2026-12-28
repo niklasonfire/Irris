@@ -35,3 +35,15 @@ Read `https://api.github.com/repos/niklasonfire/Irris/releases?per_page=100`. Ig
 | assets[0].name | `Irris-android-preview-1000000001-arm64-v8a.apk` |
 
 The tag suffix is Android versionCode, one billion plus the shared workflow run number. This reserves space above previous Tauri builds and permits gaps for tests and failures. The workflow rejects equal or newer Android tags on either channel. Only offer a higher code than the installed one. The Android versionName combines the Cargo package version, channel and code. Use the asset's GitHub download URL and verify the installed signer before installation.
+
+## Test updates from Irris
+
+Use the previous signed version **with the updater** on a test phone. Record its version code, a local edit and a setting before starting. Keep the same installation throughout.
+
+1. Open Irris in airplane mode. The gallery must remain usable. Open the profile and find App updates. Stable should be selected by default. Restore the network and retry the failed check.
+2. With a newer preview available, check that Stable skips it. Select Preview and restart Irris. Follow the header download icon to the version and release notes. The APK should only start transferring after tapping Download update.
+3. Cancel partway through and retry. Repeat with a network interruption. Both paths should leave the installed version unchanged. The installer should remain closed until the verified download completes and the user taps Install update.
+4. Deny permission to install apps from Irris, then retry and allow it. Cancel the Android confirmation dialog once. Retry and confirm. Reopen Irris, inspect the saved edit and setting, and confirm the new version code with adb.
+5. Switch back to Stable with an older stable release. No downgrade should be offered. Publish a higher-code stable release via the normal reviewed process and repeat the in-app update and retention checks when available.
+
+The client requires a GitHub asset digest of the form `sha256:<64 lowercase hex characters>` and an APK of at most 512 MiB. It accepts a direct GitHub download or a single HTTPS redirect to `release-assets.githubusercontent.com`. It rechecks the digest, archive signature, installed signer, app ID, SDK, version and ARM64 libraries before opening the installer. To exercise rejection without publishing a bad release, use a debug installation signed with a different certificate and confirm it refuses the release APK.

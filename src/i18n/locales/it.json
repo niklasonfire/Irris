@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Modifiche in conflitto. Entrambe le versioni sono salvate. Sincronizzazione sospesa per questa foto."
     },
+    "updates": {
+      "title": "Aggiornamenti app",
+      "download": "Scarica aggiornamento",
+      "install": "Installa aggiornamento",
+      "network": "Aggiornamento non riuscito. Controlla la connessione e lo spazio libero.",
+      "invalid": "Impossibile verificare l’aggiornamento.",
+      "permission": "Consenti a Irris di installare app nelle impostazioni di Android.",
+      "installer": "Android non ha potuto installare questo aggiornamento."
+    },
     "versions": {
       "edit": "Modifica questa versione",
       "stack": "Pila",

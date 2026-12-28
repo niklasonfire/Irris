@@ -23,3 +23,4 @@
 # Keep rustls-platform-verifier JNI classes
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
 -keep class io.github.CyberTimon.RapidRAW.DocumentsPlugin { *; }
+-keep class io.github.CyberTimon.RapidRAW.UpdatesPlugin { *; }

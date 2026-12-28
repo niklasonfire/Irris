@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Motstridiga ändringar. Båda versionerna har sparats. Synkroniseringen av fotot är pausad."
     },
+    "updates": {
+      "title": "Appuppdateringar",
+      "download": "Hämta uppdatering",
+      "install": "Installera uppdatering",
+      "network": "Uppdateringen misslyckades. Kontrollera anslutningen och ledigt utrymme.",
+      "invalid": "Det gick inte att verifiera uppdateringen.",
+      "permission": "Tillåt Irris att installera appar i Android-inställningarna.",
+      "installer": "Android kunde inte installera uppdateringen."
+    },
     "versions": {
       "edit": "Redigera den här versionen",
       "stack": "Stapel",

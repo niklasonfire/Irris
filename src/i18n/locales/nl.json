@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Conflicterende bewerkingen. Beide versies zijn bewaard. Synchronisatie voor deze foto is gepauzeerd."
     },
+    "updates": {
+      "title": "App-updates",
+      "download": "Update downloaden",
+      "install": "Update installeren",
+      "network": "Update mislukt. Controleer je verbinding en vrije ruimte.",
+      "invalid": "De update kon niet worden geverifieerd.",
+      "permission": "Geef Irris in de Android-instellingen toestemming om apps te installeren.",
+      "installer": "Android kon deze update niet installeren."
+    },
     "versions": {
       "edit": "Deze versie bewerken",
       "stack": "Stapel",

@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Conflito de edições. As duas versões foram salvas. A sincronização desta foto está pausada."
     },
+    "updates": {
+      "title": "Atualizações do aplicativo",
+      "download": "Baixar atualização",
+      "install": "Instalar atualização",
+      "network": "Falha na atualização. Verifique a conexão e o espaço livre.",
+      "invalid": "Não foi possível verificar a atualização.",
+      "permission": "Permita que o Irris instale aplicativos nas configurações do Android.",
+      "installer": "O Android não conseguiu instalar esta atualização."
+    },
     "versions": {
       "edit": "Editar esta versão",
       "stack": "Pilha",

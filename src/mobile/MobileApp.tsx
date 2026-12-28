@@ -1,3 +1,4 @@
+import { useMobileUpdates } from './MobileUpdates';
 import { MobileAiSettings } from './MobileModels';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
@@ -25,6 +26,7 @@ type Tab = (typeof tabs)[number]['id'];
 
 export default function MobileApp() {
   const { t, i18n } = useTranslation();
+  const updates = useMobileUpdates();
   const [tab, setTab] = useState<Tab>('photos');
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -142,12 +144,24 @@ export default function MobileApp() {
     <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-zinc-50">
       <header className="flex min-h-16 items-center gap-2 px-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
-        <h1 className="text-xl font-semibold tracking-tight">{productName}</h1>
+        <h1 className="me-auto text-xl font-semibold tracking-tight">{productName}</h1>
+        {updates.notice && !profile && !selected && (
+          <button
+            className="icon-button text-accent"
+            aria-label={t('library.splash.newVersionAvailable')}
+            onClick={() => {
+              navigate(tab, true);
+              requestAnimationFrame(() => document.getElementById('updates')?.scrollIntoView());
+            }}
+          >
+            {updates.notice}
+          </button>
+        )}
         <button
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}
           disabled={!!selected}
-          className="ms-auto icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
+          className="icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
           onClick={() => navigate(tab, !profile)}
         >
           <CircleUserRound size={26} />
@@ -198,6 +212,7 @@ export default function MobileApp() {
             />
           )}
           {profile && <MobileAiSettings />}
+          {profile && updates.settings}
         </section>
       )}
       <nav inert={!!selected} className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">

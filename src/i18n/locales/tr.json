@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Düzenlemeler çakışıyor. Her iki sürüm kaydedildi. Bu fotoğrafın eşitlemesi duraklatıldı."
     },
+    "updates": {
+      "title": "Uygulama güncellemeleri",
+      "download": "Güncellemeyi indir",
+      "install": "Güncellemeyi yükle",
+      "network": "Güncelleme başarısız oldu. Bağlantıyı ve boş alanı kontrol edin.",
+      "invalid": "Güncelleme doğrulanamadı.",
+      "permission": "Android ayarlarında Irris’in uygulama yüklemesine izin verin.",
+      "installer": "Android bu güncellemeyi yükleyemedi."
+    },
     "versions": {
       "edit": "Bu sürümü düzenle",
       "stack": "Yığın",

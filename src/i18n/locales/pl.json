@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Konflikt zmian. Zapisano obie wersje. Synchronizacja tego zdjęcia jest wstrzymana."
     },
+    "updates": {
+      "title": "Aktualizacje aplikacji",
+      "download": "Pobierz aktualizację",
+      "install": "Zainstaluj aktualizację",
+      "network": "Aktualizacja nie powiodła się. Sprawdź połączenie i wolne miejsce.",
+      "invalid": "Nie udało się zweryfikować aktualizacji.",
+      "permission": "Zezwól aplikacji Irris na instalowanie aplikacji w ustawieniach Androida.",
+      "installer": "Android nie mógł zainstalować tej aktualizacji."
+    },
     "versions": {
       "edit": "Edytuj tę wersję",
       "stack": "Stos",

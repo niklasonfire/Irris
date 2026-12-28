@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Pakeitimų konfliktas. Abi versijos išsaugotos. Šios nuotraukos sinchronizavimas pristabdytas."
     },
+    "updates": {
+      "title": "Programėlės naujiniai",
+      "download": "Atsisiųsti naujinį",
+      "install": "Įdiegti naujinį",
+      "network": "Atnaujinti nepavyko. Patikrinkite ryšį ir laisvą vietą.",
+      "invalid": "Nepavyko patvirtinti naujinio.",
+      "permission": "„Android“ nustatymuose leiskite „Irris“ diegti programėles.",
+      "installer": "„Android“ nepavyko įdiegti šio naujinio."
+    },
     "versions": {
       "edit": "Redaguoti šią versiją",
       "stack": "Krūva",

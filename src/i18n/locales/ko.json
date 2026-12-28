@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "편집 내용이 충돌합니다. 두 버전을 모두 저장하고 이 사진의 동기화를 일시 중지했습니다."
     },
+    "updates": {
+      "title": "앱 업데이트",
+      "download": "업데이트 다운로드",
+      "install": "업데이트 설치",
+      "network": "업데이트하지 못했습니다. 연결과 여유 공간을 확인하세요.",
+      "invalid": "업데이트를 검증할 수 없습니다.",
+      "permission": "Android 설정에서 Irris의 앱 설치를 허용하세요.",
+      "installer": "Android에서 이 업데이트를 설치하지 못했습니다."
+    },
     "versions": {
       "edit": "이 버전 편집",
       "stack": "스택",

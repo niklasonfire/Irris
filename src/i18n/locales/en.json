@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Conflicting edits. Both versions are saved. Sync is paused for this photo."
     },
+    "updates": {
+      "title": "App updates",
+      "download": "Download update",
+      "install": "Install update",
+      "network": "Update failed. Check your connection and free space.",
+      "invalid": "The update could not be verified.",
+      "permission": "Allow Irris to install apps in Android settings.",
+      "installer": "Android could not install this update."
+    },
     "versions": {
       "edit": "Edit this version",
       "stack": "Stack",

@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "编辑冲突。两个版本均已保存，这张照片的同步已暂停。"
     },
+    "updates": {
+      "title": "应用更新",
+      "download": "下载更新",
+      "install": "安装更新",
+      "network": "更新失败。请检查网络连接和可用空间。",
+      "invalid": "无法验证此更新。",
+      "permission": "请在 Android 设置中允许 Irris 安装应用。",
+      "installer": "Android 无法安装此更新。"
+    },
     "versions": {
       "edit": "编辑此版本",
       "stack": "堆栈",

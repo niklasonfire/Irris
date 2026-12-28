@@ -33,7 +33,7 @@
 +
 +    #[cfg(target_os = "android")]
 +    {
-+        builder = builder.plugin(platform::documents::plugin());
++        builder = builder.plugin(platform::documents::plugin()).plugin(platform::updates::plugin());
 +    }
  
      #[cfg(target_os = "linux")]
@@ -82,7 +82,7 @@
              adjustments::lut_processing::list_luts,
              adjustments::lut_processing::import_luts,
              adjustments::lut_processing::remove_lut,
-@@ -690,6 +713,18 @@
+@@ -690,6 +713,20 @@
              platform::viewer_window::release_viewer_video,
              render::commands::sample_preview_area,
              platform::android::resolve_android_content_uri_name,
@@ -98,6 +98,8 @@
 +            platform::documents::mobile_export_pair,
 +            #[cfg(target_os = "android")]
 +            platform::documents::mobile_output,
++            #[cfg(target_os = "android")]
++            platform::updates::mobile_update,
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,

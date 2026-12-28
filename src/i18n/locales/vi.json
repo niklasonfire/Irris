@@ -61,6 +61,15 @@
     "sync": {
       "conflict": "Xung đột chỉnh sửa. Đã lưu cả hai phiên bản và tạm dừng đồng bộ ảnh này."
     },
+    "updates": {
+      "title": "Cập nhật ứng dụng",
+      "download": "Tải bản cập nhật",
+      "install": "Cài đặt bản cập nhật",
+      "network": "Cập nhật thất bại. Kiểm tra kết nối và dung lượng trống.",
+      "invalid": "Không thể xác minh bản cập nhật.",
+      "permission": "Cho phép Irris cài đặt ứng dụng trong phần cài đặt Android.",
+      "installer": "Android không thể cài đặt bản cập nhật này."
+    },
     "versions": {
       "edit": "Chỉnh sửa phiên bản này",
       "stack": "Ngăn xếp",

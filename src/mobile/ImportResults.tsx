@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckCircle, CircleAlert, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ImportProgress } from './photoImport';
@@ -7,7 +8,14 @@ export interface ImportBatch {
   items: ImportProgress[];
 }
 
-export function ImportResults({ batch, close }: { batch: ImportBatch; close: () => void }) {
+interface Props {
+  batch: ImportBatch;
+  close: () => void;
+  upload?: (paths: string[]) => void;
+}
+
+export function ImportResults({ batch, close, upload }: Props) {
+  const [selected, setSelected] = useState<string[]>([]);
   const { t } = useTranslation();
   const { total, items } = batch;
   const latest = items.at(-1);
@@ -29,13 +37,22 @@ export function ImportResults({ batch, close }: { batch: ImportBatch; close: () 
           )}
         </div>
         {done ? (
-          <span className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CheckCircle size={18} className="text-accent" aria-label={t('library.importCatalog.done')} />
             {saved} / {total}
             {saved < total && (
               <span className="text-error">{t('library.aiJobs.failed', { failedCount: total - saved })}</span>
             )}
-          </span>
+            {upload && saved > 0 && (
+              <button
+                className="ms-auto min-h-touch text-accent disabled:opacity-40"
+                disabled={!selected.length}
+                onClick={() => upload(selected)}
+              >
+                {t('mobile.localUpload.originals')} · {selected.length}
+              </button>
+            )}
+          </div>
         ) : (
           <>
             {current && (
@@ -54,12 +71,31 @@ export function ImportResults({ batch, close }: { batch: ImportBatch; close: () 
         )}
       </div>
       <ol className="divide-y divide-control">
-        {items.map(
-          ({ index, name, status }) =>
+        {items.map((item) => {
+          const { index, name, status } = item;
+          return (
             status !== 'copying' && (
               <li key={index} className="flex min-h-touch items-center gap-3 py-2">
                 <span className="text-muted tabular-nums">{index + 1}</span>
-                <bdi className="min-w-0 flex-1 break-all">{name}</bdi>
+                {done && upload && item.status === 'saved' ? (
+                  <label className="flex min-h-touch min-w-0 flex-1 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      className="size-5 shrink-0 accent-accent"
+                      checked={selected.includes(item.path)}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked
+                            ? [...selected, item.path]
+                            : selected.filter((path) => path !== item.path),
+                        )
+                      }
+                    />
+                    <bdi className="break-all">{name}</bdi>
+                  </label>
+                ) : (
+                  <bdi className="min-w-0 flex-1 break-all">{name}</bdi>
+                )}
                 {status === 'saved' ? (
                   <CheckCircle
                     size={20}
@@ -73,8 +109,9 @@ export function ImportResults({ batch, close }: { batch: ImportBatch; close: () 
                   </span>
                 )}
               </li>
-            ),
-        )}
+            )
+          );
+        })}
       </ol>
     </section>
   );

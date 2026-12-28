@@ -33,8 +33,8 @@
     },
     "importFailed": "Nepavyko importuoti nuotraukos",
     "libraryFailed": "Nepavyko įkelti bibliotekos",
-    "local": "Vietiniai",
     "localUpload": {
+      "originals": "Įkelti originalus į „Immich“",
       "save": "Išsaugoti „Immich“"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."
     },
+    "remoteUnavailable": "Nuotrauka nepasiekiama. Patikrinkite ryšį su „Immich“.",
     "search": "Paieška",
     "storage": {
       "exportPair": "Eksportuoti nuotrauką ir .rrdata",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Pakeitimų konfliktas. Abi versijos išsaugotos. Šios nuotraukos sinchronizavimas pristabdytas."
+    },
+    "updates": {
+      "title": "Programėlės naujiniai",
+      "download": "Atsisiųsti naujinį",
+      "install": "Įdiegti naujinį",
+      "network": "Atnaujinti nepavyko. Patikrinkite ryšį ir laisvą vietą.",
+      "invalid": "Nepavyko patvirtinti naujinio.",
+      "permission": "„Android“ nustatymuose leiskite „Irris“ diegti programėles.",
+      "installer": "„Android“ nepavyko įdiegti šio naujinio."
     },
     "versions": {
       "edit": "Redaguoti šią versiją",

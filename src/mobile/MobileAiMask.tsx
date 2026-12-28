@@ -137,7 +137,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         />
       )}
       {face && (
-        <div className="flex gap-2 overflow-x-auto">
+        <div className="tool-row">
           {FACE_PARTS.map((part) => (
             <button
               key={part}

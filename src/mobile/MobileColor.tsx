@@ -18,7 +18,7 @@ import {
   type HslMixerBand,
 } from '@rapidraw/utils/hslMixer';
 import { activate, enabled, slider, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
-import { chip, row } from './MobileLight';
+import { chip, row, ToolSwitch } from './ToolControls';
 import { curveTool } from './MobileCurves';
 
 function parameter(
@@ -64,7 +64,7 @@ function Calibration({ setParameters }: ToolProps) {
             setParameters(calibration(color));
           }}
         >
-          <span className="size-4 rounded-full" style={{ background: MIXER_SWATCHES[`${color}s`].color }} />
+          <span className="size-4 shrink-0 rounded-full" style={{ background: MIXER_SWATCHES[`${color}s`].color }} />
           {t(`adjustments.color.calibration.colors.${color}`)}
         </button>
       ))}
@@ -88,17 +88,16 @@ function Negative({ draft, setDraft, setParameters }: ToolProps) {
   const { t } = useTranslation();
   return (
     <div className={row}>
-      <button
-        className={chip}
-        aria-pressed={negativeEnabled(draft)}
-        onClick={() => {
+      <ToolSwitch
+        checked={negativeEnabled(draft)}
+        onChange={() => {
           const next = !negativeEnabled(draft);
           setDraft(activate({ ...draft, negativeConversionEnabled: next }, 'negativeConversion'));
           setParameters(next ? weights : []);
         }}
       >
         {t('adjustments.details.convertNegative')}
-      </button>
+      </ToolSwitch>
     </div>
   );
 }
@@ -202,7 +201,7 @@ function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
     return () => observer.disconnect();
   }, []);
   return (
-    <div className="landscape:flex landscape:items-center landscape:justify-center">
+    <div className="landscape:flex landscape:flex-wrap landscape:items-center landscape:justify-center">
       <div className={row + ' landscape:grid landscape:grid-cols-2'}>
         {tones.map((tone) => (
           <button
@@ -218,7 +217,7 @@ function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-center gap-3 px-2 py-3 landscape:py-1">
+      <div className="flex flex-wrap items-center justify-center gap-3 px-2 py-3 landscape:py-1">
         <div
           ref={measure}
           className="size-[min(148px,42vw,31dvh)] shrink-0 touch-none"
@@ -236,7 +235,7 @@ function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
             onChange={({ hsva }) => setDraft((a) => grade(a, selected, { hue: hsva.h, saturation: hsva.s }))}
           />
         </div>
-        <div className="flex max-w-36 flex-col gap-2 text-sm leading-7 landscape:leading-5">
+        <div className="tool-row max-w-36 flex-col items-stretch text-sm leading-7 landscape:leading-5">
           <Values color={color} />
           <button
             className={chip}
@@ -319,36 +318,37 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
   const [selected, select] = useState<MonoTab>('filter');
   const active = monochromeEnabled(draft);
   return (
-    <div className="landscape:grid landscape:grid-cols-2">
+    <div className="landscape:grid landscape:grid-cols-2 landscape:items-center">
       <div className={row}>
-        <button
-          className={chip}
-          aria-pressed={active}
-          onClick={() => {
+        <ToolSwitch
+          checked={active}
+          onChange={() => {
             setDraft(activate({ ...draft, monochromeEnabled: !active }, 'colorPresence'));
             setParameters(active ? [] : monoParameters(selected));
           }}
         >
           {t('adjustments.color.monochrome.blackWhite')}
-        </button>
+        </ToolSwitch>
         {active && (
-          <select
-            className="h-12 min-w-0 rounded-control bg-control px-3"
-            aria-label={t('adjustments.color.monochrome.film')}
-            value={draft.monochromeFilm}
-            onChange={(event) => setDraft({ ...draft, monochromeFilm: event.target.value as MonochromeFilm })}
-          >
-            {Object.values(MonochromeFilm).map((film) => (
-              <option key={film} value={film}>
-                {t(`adjustments.color.monochrome.films.${film}`)}
-              </option>
-            ))}
-          </select>
+          <label className="flex w-full items-center gap-2 text-sm text-muted">
+            {t('adjustments.color.monochrome.film')}
+            <select
+              className="min-h-touch min-w-0 grow basis-32 rounded-control bg-control px-2 text-zinc-50"
+              value={draft.monochromeFilm}
+              onChange={(event) => setDraft({ ...draft, monochromeFilm: event.target.value as MonochromeFilm })}
+            >
+              {Object.values(MonochromeFilm).map((film) => (
+                <option key={film} value={film}>
+                  {t(`adjustments.color.monochrome.films.${film}`)}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
       {active && (
         <>
-          <div className={row}>
+          <div className="grid grid-cols-2 gap-2 px-3 py-1 [overflow-wrap:anywhere]">
             {monoTabs.map((tab) => (
               <button
                 key={tab}
@@ -364,7 +364,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
             ))}
           </div>
           {selected !== 'mix' && (
-            <div className={row + ' landscape:col-span-2'}>
+            <div className={row + ' mt-1 border-t border-control landscape:col-span-2'}>
               {selected === 'filter'
                 ? MONOCHROME_FILTERS.map((f) => (
                     <button
@@ -382,7 +382,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
                         })
                       }
                     >
-                      <span className="size-4 rounded-full" style={{ background: f.color }} />
+                      <span className="size-4 shrink-0 rounded-full" style={{ background: f.color }} />
                       {t(`adjustments.color.monochrome.filters.${f.name}`)}
                     </button>
                   ))
@@ -403,7 +403,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
                         )
                       }
                     >
-                      <span className="size-4 rounded-full" style={{ background: preset.color }} />
+                      <span className="size-4 shrink-0 rounded-full" style={{ background: preset.color }} />
                       {t(`adjustments.color.monochrome.tonings.${preset.name}`)}
                     </button>
                   ))}

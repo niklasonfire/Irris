@@ -33,9 +33,10 @@ import {
 import { geometryAnchor } from '@rapidraw/utils/maskUtils';
 import { ModelDownload, useModel } from './MobileModels';
 import { activate, enabled, slider, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
+import { ToolSwitch } from './ToolControls';
 import { useImageCoordinates } from './useImageCoordinates';
 
-const row = 'flex items-center gap-2 overflow-x-auto px-3 py-1 text-sm';
+const row = 'tool-row px-3 py-1 text-sm';
 const button = 'mode-button shrink-0 disabled:opacity-40';
 const amount = 'adjustments.effects.amount';
 const spatial = {
@@ -143,14 +144,9 @@ function MapToggle({ props, id, mask }: { props: ToolProps; id: Spatial; mask?: 
   const blocked = !cached && (cached === undefined || !status.ready);
   return (
     <div className={row}>
-      <button
-        className={button}
-        aria-pressed={active}
-        disabled={!active && blocked}
-        onClick={() => (active ? update(false) : enable())}
-      >
+      <ToolSwitch checked={active} disabled={!active && blocked} onChange={() => (active ? update(false) : enable())}>
         {t(label)}
-      </button>
+      </ToolSwitch>
       {active && missing && (
         <button className={button} disabled={blocked} onClick={enable}>
           {t('library.aiJobs.retry')}
@@ -534,13 +530,12 @@ function Lights(props: ToolProps) {
               ))}
           </>
         )}
-        <button
-          className={button}
-          aria-pressed={draft.relightShadows}
-          onClick={() => setDraft({ ...draft, relightShadows: !draft.relightShadows })}
+        <ToolSwitch
+          checked={draft.relightShadows}
+          onChange={() => setDraft({ ...draft, relightShadows: !draft.relightShadows })}
         >
           {t('adjustments.effects.relightShadows')}
-        </button>
+        </ToolSwitch>
       </div>
     </>
   );

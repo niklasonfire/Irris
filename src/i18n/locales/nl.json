@@ -33,8 +33,8 @@
     },
     "importFailed": "Kan foto niet importeren",
     "libraryFailed": "Kan bibliotheek niet laden",
-    "local": "Lokaal",
     "localUpload": {
+      "originals": "Originelen uploaden naar Immich",
       "save": "Opslaan in Immich"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Versie lokaal opgeslagen en in de wachtrij voor upload naar Immich."
     },
+    "remoteUnavailable": "Foto niet beschikbaar. Controleer de verbinding met Immich.",
     "search": "Zoeken",
     "storage": {
       "exportPair": "Foto en .rrdata exporteren",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Conflicterende bewerkingen. Beide versies zijn bewaard. Synchronisatie voor deze foto is gepauzeerd."
+    },
+    "updates": {
+      "title": "App-updates",
+      "download": "Update downloaden",
+      "install": "Update installeren",
+      "network": "Update mislukt. Controleer je verbinding en vrije ruimte.",
+      "invalid": "De update kon niet worden geverifieerd.",
+      "permission": "Geef Irris in de Android-instellingen toestemming om apps te installeren.",
+      "installer": "Android kon deze update niet installeren."
     },
     "versions": {
       "edit": "Deze versie bewerken",

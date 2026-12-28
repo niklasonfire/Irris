@@ -170,7 +170,7 @@ function Retouch(props: ToolProps) {
       {patch && (
         <div className={row}>
           <select
-            className="min-h-touch min-w-0 flex-1 rounded-control bg-control px-2"
+            className="min-h-touch min-w-0 grow basis-32 rounded-control bg-control px-2"
             aria-label={t('editor.ai.editsTitle')}
             value={patch.id}
             onChange={(e) => focus(e.target.value)}
@@ -224,7 +224,7 @@ function Retouch(props: ToolProps) {
         </p>
       )}
       {adding || !patch ? (
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 [overflow-wrap:anywhere]">
           {types.map(({ type, icon: Icon }) => (
             <button
               key={type}

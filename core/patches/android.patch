@@ -1121,10 +1121,12 @@ diff --git a/src-tauri/src/platform/mod.rs b/src-tauri/src/platform/mod.rs
 index 436c174a..34bd19e0 100644
 --- a/src-tauri/src/platform/mod.rs
 +++ b/src-tauri/src/platform/mod.rs
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,8 @@
  pub mod android;
 +#[cfg(target_os = "android")]
 +pub mod documents;
++#[cfg(target_os = "android")]
++pub mod updates;
  pub mod haptics;
  #[cfg(target_os = "linux")]
  pub mod linux_graphics;

@@ -33,8 +33,8 @@
     },
     "importFailed": "Could not import photo",
     "libraryFailed": "Could not load library",
-    "local": "Local",
     "localUpload": {
+      "originals": "Upload originals to Immich",
       "save": "Save to Immich"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Version saved locally and queued for upload to Immich."
     },
+    "remoteUnavailable": "Photo unavailable. Check your connection to Immich.",
     "search": "Search",
     "storage": {
       "exportPair": "Export photo and .rrdata",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Conflicting edits. Both versions are saved. Sync is paused for this photo."
+    },
+    "updates": {
+      "title": "App updates",
+      "download": "Download update",
+      "install": "Install update",
+      "network": "Update failed. Check your connection and free space.",
+      "invalid": "The update could not be verified.",
+      "permission": "Allow Irris to install apps in Android settings.",
+      "installer": "Android could not install this update."
     },
     "versions": {
       "edit": "Edit this version",

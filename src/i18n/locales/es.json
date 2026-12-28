@@ -33,8 +33,8 @@
     },
     "importFailed": "No se pudo importar la foto",
     "libraryFailed": "No se pudo cargar la biblioteca",
-    "local": "Local",
     "localUpload": {
+      "originals": "Subir originales a Immich",
       "save": "Guardar en Immich"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Versión guardada en el dispositivo y pendiente de subir a Immich."
     },
+    "remoteUnavailable": "Foto no disponible. Comprueba la conexión con Immich.",
     "search": "Buscar",
     "storage": {
       "exportPair": "Exportar foto y .rrdata",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Conflicto de edición. Se han guardado ambas versiones y se ha pausado la sincronización de esta foto."
+    },
+    "updates": {
+      "title": "Actualizaciones de la aplicación",
+      "download": "Descargar actualización",
+      "install": "Instalar actualización",
+      "network": "Error de actualización. Comprueba la conexión y el espacio libre.",
+      "invalid": "No se pudo verificar la actualización.",
+      "permission": "Permite que Irris instale aplicaciones en los ajustes de Android.",
+      "installer": "Android no pudo instalar esta actualización."
     },
     "versions": {
       "edit": "Editar esta versión",

@@ -1,10 +1,11 @@
 use super::{
-    super::{super::uploads::file_time, save},
-    AppHandle, ImageMetadata, Original, Result, STORAGE, Serialize, Value, active_session,
-    conflict, files, fs, get_primary_sidecar_path, is_supported_image_file, json, lock_sidecar,
-    offline, original_for, read_edits, request_error, sync, write_file_atomic,
+    super::{super::uploads::file_time, UPLOAD, library_file, save},
+    AppHandle, Asset, Channel, ImageMetadata, Original, Photo, Result, STORAGE, Serialize, Value,
+    active_session, conflict, files, fs, get_primary_sidecar_path, is_supported_image_file, json,
+    lock_sidecar, offline, original_for, read_edits, request_error, sync, timeline,
+    write_file_atomic,
 };
-use crate::{adjustments::mobile_resources, platform::android::get_android_internal_library_root};
+use crate::adjustments::mobile_resources;
 use std::path::Path;
 
 #[derive(Serialize)]
@@ -96,6 +97,66 @@ async fn publish(
     Ok(saved)
 }
 
+// A retry after a lost response must also check Immich before sending any bytes.
+// Serialize this check and the upload across WebView reloads and editor imports.
+async fn upload_original(
+    scope: &str,
+    source: &Path,
+    progress: impl Fn(u64, u64) + Send + 'static,
+) -> Result<(Asset, [u8; 20], bool)> {
+    let _guard = UPLOAD.lock().await;
+    let client = active_session(scope)?.ok_or("offline")?;
+    let path = source.to_owned();
+    let digest = tauri::async_runtime::spawn_blocking(move || files::sha1_file(&path))
+        .await
+        .map_err(|_| STORAGE)?
+        .map_err(|_| STORAGE)?;
+    let checksum = hex::encode(digest);
+    let (id, existing) = match client
+        .check_upload(&checksum, &checksum)
+        .await
+        .map_err(request_error)?
+    {
+        Some(id) => (id, true),
+        None => {
+            active_session(scope)?.ok_or("offline")?;
+            let modified = file_time(source);
+            let result = client
+                .upload(source, &modified, &modified, progress)
+                .await
+                .map_err(request_error)?;
+            (result.id, result.status == "duplicate")
+        }
+    };
+    let owner = client.me().await.map_err(request_error)?.id;
+    let asset = save::verified_asset(&client, &id, &checksum, &owner).await?;
+    active_session(scope)?;
+    Ok((asset, digest, existing))
+}
+
+#[derive(Serialize)]
+pub struct Uploaded {
+    photo: Photo,
+    existing: bool,
+}
+
+#[tauri::command]
+pub async fn mobile_immich_upload_original(
+    app_handle: AppHandle,
+    scope: String,
+    path: String,
+    progress: Channel<u64>,
+) -> Result<Uploaded> {
+    let source = library_file(&path)?;
+    let (asset, _, existing) = upload_original(&scope, &source, move |sent, total| {
+        let _ = progress.send(sent.saturating_mul(100) / total.max(1));
+    })
+    .await?;
+    let photo = Photo::from(asset);
+    timeline::remember(&app_handle, &scope, std::slice::from_ref(&photo), None)?;
+    Ok(Uploaded { photo, existing })
+}
+
 #[tauri::command]
 pub async fn mobile_immich_import(
     app_handle: AppHandle,
@@ -103,15 +164,7 @@ pub async fn mobile_immich_import(
     path: String,
     adjustments: Value,
 ) -> Result<Imported> {
-    let client = active_session(&scope)?.ok_or("offline")?;
-    let root = get_android_internal_library_root()
-        .map_err(|_| STORAGE)?
-        .canonicalize()
-        .map_err(|_| STORAGE)?;
-    let source = Path::new(&path).canonicalize().map_err(|_| STORAGE)?;
-    if !source.starts_with(root) || !is_supported_image_file(&source) || !source.is_file() {
-        return Err("invalid");
-    }
+    let source = library_file(&path)?;
     mobile_resources::fingerprint(&path, &adjustments).map_err(|_| "render")?;
     let candidate = {
         let _guard = lock_sidecar(&get_primary_sidecar_path(&source));
@@ -119,26 +172,8 @@ pub async fn mobile_immich_import(
         serde_json::from_value::<ImageMetadata>(value.clone()).map_err(|_| STORAGE)?;
         value
     };
-    let digest = files::sha1_file(&source).map_err(|_| STORAGE)?;
-    let checksum = hex::encode(digest);
-    let id = match client
-        .check_upload(&checksum, &checksum)
-        .await
-        .map_err(request_error)?
-    {
-        Some(id) => id,
-        None => {
-            active_session(&scope)?;
-            let modified = file_time(&source);
-            client
-                .upload(&source, &modified, &modified, |_, _| {})
-                .await
-                .map_err(request_error)?
-                .id
-        }
-    };
-    let owner = client.me().await.map_err(request_error)?.id;
-    let asset = save::verified_asset(&client, &id, &checksum, &owner).await?;
+    let (asset, digest, _) = upload_original(&scope, &source, |_, _| {}).await?;
+    let id = asset.id.clone();
     let original = original_for(&app_handle, &scope, &asset)?;
     if original.asset_id != id || !is_supported_image_file(&asset.original_file_name) {
         return Err("invalid");

@@ -13,6 +13,9 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Only the protected signing job has the release keystore.
+val unsignedRelease = System.getenv("IRRIS_UNSIGNED_RELEASE") == "true"
+
 android {
     compileSdk = 36
     namespace = "io.github.CyberTimon.RapidRAW"
@@ -21,14 +24,16 @@ android {
         applicationId = "io.github.CyberTimon.RapidRAW"
         minSdk = 24
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = if (unsignedRelease) System.getenv("IRRIS_VERSION_CODE").toInt()
+            else tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
+        versionName = if (unsignedRelease) requireNotNull(System.getenv("IRRIS_VERSION_NAME"))
+            else tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
 
     signingConfigs {
         create("release") {
             val keystorePropertiesFile = rootProject.file("keystore.properties")
-            if (keystorePropertiesFile.exists()) {
+            if (!unsignedRelease && keystorePropertiesFile.exists()) {
                 val keystoreProperties = Properties()
                 keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 
@@ -54,7 +59,7 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            if (!unsignedRelease) signingConfig = signingConfigs.getByName("release")
 
             isMinifyEnabled = true
             proguardFiles(

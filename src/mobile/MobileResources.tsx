@@ -162,11 +162,11 @@ function LutPanel({ draft, setDraft }: ToolProps) {
     <>
       {draft.lutName && <p className="truncate px-3 text-center text-sm text-accent">{draft.lutName}</p>}
       {failed && <p role="alert">{t('ui.lut.importFailed')}</p>}
-      <div className="flex items-center gap-2 overflow-x-auto px-2 text-sm">
+      <div className="tool-row px-2 text-sm">
         <ImportResource refresh={refresh} />
         <button
           disabled={busy || !draft.lutPath}
-          className="min-h-touch shrink-0 px-3 disabled:opacity-40"
+          className="mode-button disabled:opacity-40"
           onClick={() =>
             setDraft({
               ...draft,
@@ -181,6 +181,8 @@ function LutPanel({ draft, setDraft }: ToolProps) {
         >
           {t('ui.lut.clearLut')}
         </button>
+      </div>
+      <div className="tool-row px-2 py-1 text-sm">
         {luts.map((entry) => (
           <button
             key={entry.path}

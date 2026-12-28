@@ -3,7 +3,7 @@ use super::{
         client::{Stack, is_asset_id},
         files, sync,
     },
-    Asset, ImmichClient, Photo, STORAGE, active_session,
+    Asset, ImmichClient, Photo, STORAGE, UPLOAD, active_session,
     edits::{self, Original},
     request_error, timeline,
 };
@@ -28,6 +28,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub struct Saved {
     pub(super) cover: Photo,
     pub(super) members: Vec<String>,
+    #[serde(default)]
+    pub(super) checksums: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -267,12 +269,14 @@ fn confirmed(stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Sa
     if expected.iter().any(|id| !members.contains(id)) {
         return Err("stack");
     }
+    let checksums = super::gallery::stack_checksums(&stack);
     let cover = stack
         .assets
         .into_iter()
         .find(|a| a.id == output && !a.is_trashed)
         .ok_or("stack")?;
     Ok(Saved {
+        checksums,
         cover: Photo::from(cover),
         members,
     })
@@ -334,6 +338,8 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
         return Err("forbidden");
     }
     let jpeg = job.jpeg(original);
+    let transfer = UPLOAD.lock().await;
+    active_session(scope)?.ok_or("offline")?;
     let output = match job.output.clone() {
         Some(id) => id,
         None => match client
@@ -361,6 +367,7 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
             }
         },
     };
+    drop(transfer);
     verify(&client, original, &output, &job.checksum, &source.owner_id).await?;
     active_session(scope)?;
     if job.output.is_none() {

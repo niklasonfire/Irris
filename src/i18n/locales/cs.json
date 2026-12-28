@@ -33,8 +33,8 @@
     },
     "importFailed": "Fotku nelze importovat",
     "libraryFailed": "Knihovnu nelze načíst",
-    "local": "Místní",
     "localUpload": {
+      "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Verze je uložená v zařízení a čeká na nahrání do Immich."
     },
+    "remoteUnavailable": "Fotka není dostupná. Zkontrolujte připojení k Immich.",
     "search": "Hledat",
     "storage": {
       "exportPair": "Exportovat fotku a .rrdata",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Konflikt úprav. Obě verze jsou uložené a synchronizace této fotografie je pozastavena."
+    },
+    "updates": {
+      "title": "Aktualizace aplikace",
+      "download": "Stáhnout aktualizaci",
+      "install": "Nainstalovat aktualizaci",
+      "network": "Aktualizace selhala. Zkontrolujte připojení a volné místo.",
+      "invalid": "Aktualizaci se nepodařilo ověřit.",
+      "permission": "V nastavení Androidu povolte aplikaci Irris instalovat aplikace.",
+      "installer": "Android nemohl nainstalovat tuto aktualizaci."
     },
     "versions": {
       "edit": "Upravit tuto verzi",

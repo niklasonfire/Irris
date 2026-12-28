@@ -17,14 +17,18 @@ use tauri::{AppHandle, ipc::Response};
 use tokio::sync::{Mutex, Semaphore, oneshot};
 
 pub mod edits;
+pub mod gallery;
 pub mod offline;
 pub mod save;
 pub mod timeline;
+
+pub(super) use gallery::library_file;
 
 const PROFILE: &str = "mobile-profile";
 const STORAGE: &str = "storage";
 static CONNECT: Mutex<()> = Mutex::const_new(());
 static ACTIVE: RwLock<Option<Session>> = RwLock::new(None);
+static UPLOAD: Mutex<()> = Mutex::const_new(());
 static DOWNLOADS: Semaphore = Semaphore::const_new(4);
 
 struct Session {
@@ -103,6 +107,7 @@ pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Strin
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
+    checksum: Option<String>,
     id: String,
     original_file_name: String,
     file_created_at: Option<String>,
@@ -115,6 +120,7 @@ pub struct Photo {
 impl From<Asset> for Photo {
     fn from(item: Asset) -> Self {
         Self {
+            checksum: gallery::checksum(&item),
             id: item.id,
             original_file_name: item.original_file_name,
             file_created_at: item.file_created_at,

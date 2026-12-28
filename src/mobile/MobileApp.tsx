@@ -1,23 +1,17 @@
+import { useMobileUpdates } from './MobileUpdates';
 import { MobileAiSettings } from './MobileModels';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import ImmichAlbums from './ImmichAlbums';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
-import {
-  ImmichStacks,
-  ImmichLibrary,
-  ImmichProfile,
-  connectionError,
-  type Timeline,
-  type ConnectionError,
-} from './ImmichLibrary';
+import { ImmichStacks, ImmichProfile, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import irrisIcon from '../assets/irris.svg';
 import { productName } from '../../src-tauri/tauri.conf.json';
-import { CircleUserRound, Images, LoaderCircle, Library, Search, Smartphone } from 'lucide-react';
+import { CircleUserRound, Images, LoaderCircle, Library, Search } from 'lucide-react';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import type { AppSettings } from '@rapidraw/types/settings';
 import { Invokes } from '@rapidraw/types/invokes';
@@ -26,14 +20,14 @@ const tabs = [
   { id: 'photos', label: 'video.timelapse.photos', Icon: Images },
   { id: 'albums', label: 'immich.section.albums', Icon: Library },
   { id: 'search', label: 'mobile.search', Icon: Search },
-  { id: 'local', label: 'mobile.local', Icon: Smartphone },
 ] as const;
 
 type Tab = (typeof tabs)[number]['id'];
 
 export default function MobileApp() {
   const { t, i18n } = useTranslation();
-  const [tab, setTab] = useState<Tab>('local');
+  const updates = useMobileUpdates();
+  const [tab, setTab] = useState<Tab>('photos');
   const [selected, setSelected] = useState<string | null>(null);
 
   const [search, setSearch] = useState<SearchSelection>();
@@ -87,7 +81,6 @@ export default function MobileApp() {
         if (!active) return;
         if (url) {
           setServer(url);
-          if (!navigation.current) setTab('photos');
           void connect(url, '', true);
         } else setBusy(false);
       })
@@ -129,7 +122,7 @@ export default function MobileApp() {
       else if (selected) setSelected(null);
       else if (tab === 'search' && search) setSearch(undefined);
       else if (tab === 'albums' && albumId) setAlbumId(undefined);
-      else if (tab !== 'local') navigate('local');
+      else if (tab !== 'photos') navigate('photos');
       else return false;
       return true;
     };
@@ -151,44 +144,56 @@ export default function MobileApp() {
     <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-zinc-50">
       <header className="flex min-h-16 items-center gap-2 px-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
-        <h1 className="text-xl font-semibold tracking-tight">{productName}</h1>
+        <h1 className="me-auto text-xl font-semibold tracking-tight">{productName}</h1>
+        {updates.notice && !profile && !selected && (
+          <button
+            className="icon-button text-accent"
+            aria-label={t('library.splash.newVersionAvailable')}
+            onClick={() => {
+              navigate(tab, true);
+              requestAnimationFrame(() => document.getElementById('updates')?.scrollIntoView());
+            }}
+          >
+            {updates.notice}
+          </button>
+        )}
         <button
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}
           disabled={!!selected}
-          className="ms-auto icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
+          className="icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
           onClick={() => navigate(tab, !profile)}
         >
           <CircleUserRound size={26} />
         </button>
       </header>
-      <section hidden={profile || tab !== 'local'} className="min-h-0 flex-1 overflow-y-auto">
-        <LocalLibrary
-          active={!profile && tab === 'local'}
-          localTarget={timeline && { scope: timeline.scope, published }}
-          selected={selected}
-          onSelect={setSelected}
-        />
-      </section>
-      {timeline && (
-        <ImmichStacks key={timeline.scope} timeline={timeline}>
-          <section key={timeline.scope} hidden={profile || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
-            <ImmichLibrary timeline={timeline} />
-          </section>
-          <section key={`albums-${timeline.scope}`} hidden={profile || tab !== 'albums'} className="min-h-0 flex-1">
-            <ImmichAlbums
-              timeline={timeline}
-              albumId={albumId}
-              onSelect={setAlbumId}
-              active={!profile && tab === 'albums'}
-            />
-          </section>
-          <section key={`search-${timeline.scope}`} hidden={profile || tab !== 'search'} className="min-h-0 flex-1">
-            <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
-          </section>
-        </ImmichStacks>
-      )}
-      {(profile || (!timeline && tab !== 'local')) && (
+      <ImmichStacks timeline={timeline}>
+        <section hidden={profile || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
+          <LocalLibrary
+            timeline={timeline}
+            active={!profile && tab === 'photos'}
+            localTarget={timeline && { scope: timeline.scope, published }}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        </section>
+        {timeline && (
+          <>
+            <section key={`albums-${timeline.scope}`} hidden={profile || tab !== 'albums'} className="min-h-0 flex-1">
+              <ImmichAlbums
+                timeline={timeline}
+                albumId={albumId}
+                onSelect={setAlbumId}
+                active={!profile && tab === 'albums'}
+              />
+            </section>
+            <section key={`search-${timeline.scope}`} hidden={profile || tab !== 'search'} className="min-h-0 flex-1">
+              <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
+            </section>
+          </>
+        )}
+      </ImmichStacks>
+      {(profile || (!timeline && tab !== 'photos')) && (
         <section className="min-h-0 flex-1 overflow-y-auto">
           {busy && !profile ? (
             <LoaderCircle
@@ -203,13 +208,14 @@ export default function MobileApp() {
               busy={busy}
               error={error}
               onConnect={connect}
-              onLocal={() => navigate('local')}
+              onLocal={() => navigate('photos')}
             />
           )}
           {profile && <MobileAiSettings />}
+          {profile && updates.settings}
         </section>
       )}
-      <nav inert={!!selected} className="grid shrink-0 grid-cols-4 border-t border-white/5 bg-panel py-2">
+      <nav inert={!!selected} className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

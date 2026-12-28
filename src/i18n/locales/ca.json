@@ -33,8 +33,8 @@
     },
     "importFailed": "No s’ha pogut importar la foto",
     "libraryFailed": "No s’ha pogut carregar la biblioteca",
-    "local": "Local",
     "localUpload": {
+      "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"
     },
     "offline": {
@@ -45,6 +45,7 @@
     "queue": {
       "saved": "Versió desada localment i pendent de pujar a Immich."
     },
+    "remoteUnavailable": "Foto no disponible. Comprova la connexió amb Immich.",
     "search": "Cerca",
     "storage": {
       "exportPair": "Exporta la foto i el fitxer .rrdata",
@@ -59,6 +60,15 @@
     },
     "sync": {
       "conflict": "Conflicte d’edició. S’han conservat les dues versions i s’ha aturat la sincronització d’aquesta foto."
+    },
+    "updates": {
+      "title": "Actualitzacions de l’aplicació",
+      "download": "Baixa l’actualització",
+      "install": "Instal·la l’actualització",
+      "network": "Ha fallat l’actualització. Comprova la connexió i l’espai lliure.",
+      "invalid": "No s’ha pogut verificar l’actualització.",
+      "permission": "Permet que Irris instal·li aplicacions a la configuració d’Android.",
+      "installer": "Android no ha pogut instal·lar aquesta actualització."
     },
     "versions": {
       "edit": "Edita aquesta versió",

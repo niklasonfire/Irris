@@ -1,0 +1,50 @@
+# Android CI on avb-1
+
+[Android CI](../../.github/workflows/android.yml) handles branch pushes, trusted pull requests and manual runs. One GitHub check shows the individual npm checks, Tauri build and APK verification. Tauri builds the web app before Gradle runs. The seven-day artifact contains a debug APK signed with the disposable Android debug key. Use a test device without an existing Irris installation. A different signing key prevents an in-place update.
+
+## Trust boundary
+
+Before registering any runner, restrict write access and branch creation to trusted maintainers. In **Settings → Actions → General**, set the [fork policy](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories) for the current visibility.
+
+- Public repository — **Require approval for all external contributors**. Never approve a fork workflow on this runner. Check this setting again after any visibility change.
+- Private repository — disable **Run workflows from fork pull requests**.
+
+Review changes to CI, build scripts and dependency pins. Do not copy unreviewed contributions to local branches on GitHub. Stop the runner before changing these policies.
+
+The workflow checks the repository, PR origin and author, skips Dependabot, requests read-only contents and discards checkout credentials. A PR can change its own workflow or add another one. The supervisor mounts a read-only [job start hook](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/run-scripts) that independently checks the workflow path, event and PR origin before any job steps. Keep the hook on the supervisor outside the checkout used by jobs. The repository settings and host isolation are essential. See [GitHub's self-hosted runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners).
+
+Use a dedicated Linux x86-64 Docker host or guest on avb-1. Block container access to host services, metadata endpoints and private networks at the firewall. Allow outbound HTTPS for GitHub Actions, GitHub, npm, Rust, Gradle, Maven, Google and the upstream runtime download. Never mount a Docker socket, home directory, release key or credential store. Keep signing credentials in a protected release environment with a separate clean execution context. CI caches are writable by build code and must never feed a signing job.
+
+## Provision the runner
+
+From a reviewed revision on the supervisor, install Docker and the GitHub CLI. Prepare a readable Android SDK with accepted licenses, platform 36, platform-tools, build-tools 35.0.0 and 36.0.0, and NDK 28.2.13676358. The SDK is mounted read-only. Build the image when the host is idle.
+
+```sh
+export ANDROID_HOME=$HOME/sdks/android-sdk
+docker build --pull -t irris-android-runner ci/android-runner
+```
+
+The image supplies Node 24, npm, JDK 17 and Rust 1.100 with the Android ARM64 target. It runs as the unprivileged user `runner`. Update the pinned Actions runner version and rebuild regularly, within [GitHub's runner update deadline](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#runner-software-updates-on-self-hosted-runners). Automatic in-job updates are disabled.
+
+Use a supervisor account with permission to obtain a short-lived repository registration token. Keep its credentials outside the container. Run this command once to register a runner for one job.
+
+```sh
+gh api --method POST repos/niklasonfire/Irris/actions/runners/registration-token --jq .token |
+  ci/android-runner/run.sh
+```
+
+Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. For continuous operation run the pipeline above as a supervised service with `Restart=always`, a 30-second restart delay, the SDK environment and a fixed, reviewed working directory. Each job unregisters its ephemeral runner and Docker removes the container. Retain supervisor logs outside the runner.
+
+## Capacity
+
+Use one supervisor and one Docker daemon. Reserve the container name `irris-android-ci` for **all** Irris builds on avb-1, including releases. The same runner may build unsigned release packages via a manual dispatch of `release.yml` on `main`. Sign them elsewhere. Docker rejects a second live container with the same name. Never parallelize cold builds on this host.
+
+The container gets two CPUs, 5 GiB RAM and up to 1 GiB additional swap. CI checks for at least 5 GiB available memory and 12 GiB free disk at job start. These are starting thresholds. Measure peak usage during the first clean build with `docker stats irris-android-ci`, `df -h` and `docker system df -v`. Pause other workloads if necessary. Cargo and Gradle each use one worker, Gradle parallel builds and persistent daemons are disabled, and Rust dev builds omit debug information and incremental files.
+
+Only the dedicated `irris-ci-*` npm, Cargo registry/git and Gradle volumes survive between jobs. The workspace, Rust target directory and debug key are disposable. Check disk use before image upgrades and clean only those dedicated caches while the supervisor is stopped. Recreate them after any suspected compromise.
+
+## Verify the installation
+
+1. Dispatch **Android CI** on a trusted branch. Confirm the pinned RapidRAW revision in the npm install log, all checks green and a downloadable `irris-arm64-debug-<sha>` artifact. The workflow checks both native libraries in the APK.
+2. On a disposable trusted branch add `export const ciProbe: number = "broken";` to `src/ci-probe.ts` and push. Expect TS2322 in the typecheck, skipped build and no artifact.
+3. Remove the probe, push and open a PR. Confirm the new push and PR checks succeed. Record the green and red run URLs and artifact name in the issue. Verify external contributors require approval and fork PRs cannot reach the runner.

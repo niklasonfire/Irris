@@ -1,0 +1,72 @@
+name: Android CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Checks and ARM64 debug APK
+    # PRs can edit this file. Keep the runner hook and fork policy in place.
+    if: >-
+      github.repository == 'niklasonfire/Irris' &&
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.type == 'User' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
+    runs-on: [self-hosted, linux, avb-1, irris-android]
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      GRADLE_OPTS: -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false
+      RUSTUP_TOOLCHAIN: '1.100'
+    steps:
+      - name: Check host capacity
+        shell: bash
+        run: |
+          awk '/^MemAvailable:/ {print; available=$2} END {exit available < 5*1024*1024}' /proc/meminfo
+          df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print; free=$4} END {exit free < 12*1024*1024}'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install dependencies and prepare RapidRAW
+        run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run i18n:check
+      - run: npm test --if-present
+
+      # Tauri runs npm run build via beforeBuildCommand.
+      - name: Build web assets and Android ARM64
+        run: npm run android:build -- --debug
+
+      - name: Check packaged native libraries
+        shell: bash
+        run: |
+          apks=(src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk)
+          test "${#apks[@]}" -eq 1
+          entries=$(unzip -Z1 "${apks[0]}")
+          grep -Fx 'lib/arm64-v8a/libirris_lib.so' <<< "$entries"
+          grep -Fx 'lib/arm64-v8a/libonnxruntime.so' <<< "$entries"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: irris-arm64-debug-${{ github.sha }}
+          path: src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

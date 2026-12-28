@@ -24,6 +24,8 @@ The install runs `npm run prepare` and initializes the submodule if needed. Run 
 
 ## Android
 
+[Android CI](ci/android-runner/README.md) runs the project checks and builds an ARM64 debug APK on avb-1 for branch pushes and trusted pull requests. Download the artifact from the Actions run. It uses a disposable debug key.
+
 The full-color icon lives in `src/assets/irris.svg`. After changing it, run `npm run icons` to refresh the Tauri and Android icons. The themed icon has a separate monochrome vector in `res/drawable/ic_irris_mono.xml`.
 
 Install JDK 17 or newer, Android SDK 36 with build tools and platform tools, NDK 28.2.13676358 and Rust via rustup. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` to the corresponding directories. Gradle uses the included wrapper. The first native build downloads dependencies and the SHA-256-checked ONNX runtime through the upstream build script.

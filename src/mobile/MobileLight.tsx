@@ -3,11 +3,24 @@ import { mobileError } from './MobileDiagnostics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Camera, FileUp, LoaderCircle, Palette, Sparkles, Sun, Thermometer, WandSparkles } from 'lucide-react';
+import {
+  Camera,
+  FileUp,
+  LoaderCircle,
+  Palette,
+  Sparkles,
+  Sun,
+  Thermometer,
+  WandSparkles,
+  Undo2,
+  Redo2,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PreviewThumbnail, { renderPreviewUrl } from '@rapidraw/components/ui/PreviewThumbnail';
 import { usePresets } from '@rapidraw/hooks/usePresets';
 import type { Preset } from '@rapidraw/types/editor';
+import { MAX_HISTORY } from '@rapidraw/store/useEditorStore';
+import { isSameValue } from '@rapidraw/utils/editHistory';
 import { Invokes } from '@rapidraw/types/invokes';
 import {
   applyPresetAdjustments,
@@ -146,7 +159,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
     <>
       <div className="flex items-start gap-1 px-2">
         <button
-          className="icon-button sticky top-2 bg-white/10 text-accent disabled:opacity-40"
+          className="icon-button sticky top-2 bg-control"
           aria-label={t('editor.presets.tooltips.import')}
           disabled={isLoading}
           onClick={importLooks}
@@ -165,7 +178,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
               data-index={i}
               aria-pressed={selected === preset.id}
               disabled={!defaults}
-              className="w-22 shrink-0 rounded-control p-1 aria-pressed:bg-accent aria-pressed:text-ink disabled:opacity-50"
+              className="w-22 shrink-0 rounded-control p-1 aria-pressed:bg-control aria-pressed:ring-1 aria-pressed:ring-inset"
               onClick={() => select(preset)}
             >
               <PreviewThumbnail alt="" url={previews[preset.id]} />
@@ -339,6 +352,7 @@ export const lightTools: MobileTool[] = [
     label: 'adjustments.basic.exposure',
     Icon: Sun,
     Panel: ToneMapper,
+    compact: true,
     parameters: [
       slider(BasicAdjustment.Exposure, 'adjustments.basic.exposure', -5, 5, 0.01),
       slider(BasicAdjustment.Contrast, 'adjustments.basic.contrast', -100, 100),
@@ -353,6 +367,7 @@ export const lightTools: MobileTool[] = [
     label: 'adjustments.color.whiteBalance',
     Icon: Thermometer,
     Panel: Balance,
+    compact: true,
     parameters: (image, base) => balanceParameters(image, !!base.whiteBalance),
   },
   {
@@ -365,3 +380,106 @@ export const lightTools: MobileTool[] = [
   },
   { label: 'contextMenus.editor.autoAdjust', Icon: WandSparkles, Panel: Auto },
 ];
+
+// Light has its own draft history. Only confirmed edits enter the photo history.
+export function LightHistory({ draft, setDraft, busy }: Pick<ToolProps, 'draft' | 'setDraft'> & { busy: boolean }) {
+  const { t } = useTranslation();
+  const [steps, setSteps] = useState([draft]);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (busy || isSameValue(draft, steps[index])) return;
+    const updated = [...steps.slice(0, index + 1), draft].slice(-MAX_HISTORY);
+    setSteps(updated);
+    setIndex(updated.length - 1);
+  }, [busy, draft, index, steps]);
+  function go(next: number) {
+    setIndex(next);
+    setDraft(steps[next]);
+  }
+  return (
+    <>
+      <button
+        className="icon-button"
+        disabled={busy || index === 0}
+        aria-label={t('contextMenus.editor.undo')}
+        onClick={() => go(index - 1)}
+      >
+        <Undo2 />
+      </button>
+      <button
+        className="icon-button"
+        disabled={busy || index === steps.length - 1}
+        aria-label={t('contextMenus.editor.redo')}
+        onClick={() => go(index + 1)}
+      >
+        <Redo2 />
+      </button>
+    </>
+  );
+}
+
+export function AutoLight({
+  draft,
+  setDraft,
+  setPending,
+  disabled,
+}: Pick<ToolProps, 'draft' | 'setDraft' | 'setPending'> & { disabled: boolean }) {
+  const { t } = useTranslation();
+  const [request, setRequest] = useState<Adjustments>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!request) return;
+    let active = true;
+    async function apply(input: Adjustments) {
+      try {
+        const patch = await invoke<Partial<Adjustments>>(Invokes.CalculateAutoAdjustments, {
+          jsAdjustments: input,
+          mode: AutoAdjustMode.Normal,
+        });
+        if (!active) return;
+        // The global Auto tool can also adjust colour. Light only owns basic corrections.
+        const next = { ...input };
+        for (const key of Object.values(BasicAdjustment)) {
+          const value = patch[key];
+          if (typeof value === 'number') next[key] = value;
+        }
+        setDraft(activate(next, 'basic'));
+      } catch (reason) {
+        if (active) setError(t('contextMenus.toasts.failedApplyAuto', { err: mobileError(reason) }));
+      } finally {
+        if (active) {
+          setRequest(undefined);
+          setPending(false);
+        }
+      }
+    }
+    void apply(request);
+    return () => {
+      active = false;
+    };
+  }, [request, setDraft, setPending, t]);
+  return (
+    <>
+      <button
+        className="icon-button"
+        disabled={disabled}
+        aria-label={t('contextMenus.editor.autoAdjust')}
+        onClick={() => {
+          setError('');
+          setPending(true);
+          setRequest(draft);
+        }}
+      >
+        <WandSparkles />
+      </button>
+      {error && (
+        <button
+          className="absolute inset-x-4 bottom-14 max-h-32 overflow-y-auto bg-sheet p-2 text-sm"
+          onClick={() => setError('')}
+        >
+          <span role="alert">{error}</span>
+        </button>
+      )}
+    </>
+  );
+}

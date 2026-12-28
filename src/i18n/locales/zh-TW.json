@@ -29,6 +29,9 @@
       "unavailable": "Immich 伺服器無法使用此搜尋功能。"
     },
     "editor": {
+      "light": "光線",
+      "gestures": "手勢",
+      "tips": "左右滑動調整數值，上下滑動切換參數。長按查看原圖。點一下數值可輸入數字，點兩下刻度尺可歸零。",
       "saveFailed": "無法儲存變更"
     },
     "importFailed": "無法匯入相片",

@@ -29,6 +29,9 @@
       "unavailable": "Immich 服务器暂不支持此搜索。"
     },
     "editor": {
+      "light": "光线",
+      "gestures": "手势",
+      "tips": "左右滑动调整数值，上下滑动切换参数。长按查看原图。轻点数值可输入数字，轻点两次刻度尺可归零。",
       "saveFailed": "无法保存更改"
     },
     "importFailed": "无法导入照片",

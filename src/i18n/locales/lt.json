@@ -29,6 +29,9 @@
       "unavailable": "Ši paieška „Immich“ serveryje nepasiekiama."
     },
     "editor": {
+      "light": "Šviesa",
+      "gestures": "Gestai",
+      "tips": "Braukite horizontaliai, kad pakeistumėte reikšmę, ir vertikaliai, kad pasirinktumėte kitą parametrą. Palaikykite nuspaudę, kad pamatytumėte originalą. Palieskite reikšmę, kad įvestumėte skaičių, arba dukart palieskite skalę, kad nustatytumėte nulį.",
       "saveFailed": "Nepavyko išsaugoti pakeitimų"
     },
     "importFailed": "Nepavyko importuoti nuotraukos",

@@ -12,7 +12,7 @@ import { geometryTools } from './MobileGeometry';
 import { colorTools } from './MobileColor';
 import { lightTools } from './MobileLight';
 
-export { looks } from './MobileLight';
+export { AutoLight, LightHistory, looks } from './MobileLight';
 export { useDetailPreview } from './MobileDetails';
 
 export interface MobileImage {
@@ -55,6 +55,7 @@ export interface MobileTool {
   label: ParseKeys;
   Icon: LucideIcon;
   parameters?: Parameter[] | ((image: MobileImage, base: Adjustments) => Parameter[]);
+  compact?: boolean;
   uncropped?: boolean;
   requiresAi?: boolean;
   historyKind?: 'snapshot' | 'paste';

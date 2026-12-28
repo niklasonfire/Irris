@@ -29,6 +29,9 @@
       "unavailable": "Den här sökningen är inte tillgänglig på Immich-servern."
     },
     "editor": {
+      "light": "Ljus",
+      "gestures": "Gester",
+      "tips": "Svep i sidled för att justera värdet och uppåt eller nedåt för att byta parameter. Håll ned för att se originalet. Tryck på värdet för att ange ett tal eller dubbeltryck på skalan för att nollställa.",
       "saveFailed": "Det gick inte att spara ändringarna"
     },
     "importFailed": "Kunde inte importera fotot",

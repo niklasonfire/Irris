@@ -29,6 +29,9 @@
       "unavailable": "Máy chủ Immich không hỗ trợ tìm kiếm này."
     },
     "editor": {
+      "light": "Ánh sáng",
+      "gestures": "Cử chỉ",
+      "tips": "Vuốt ngang để chỉnh giá trị, vuốt dọc để đổi thông số. Nhấn giữ để xem ảnh gốc. Chạm vào giá trị để nhập số hoặc chạm hai lần vào thang đo để đặt về 0.",
       "saveFailed": "Không thể lưu thay đổi"
     },
     "importFailed": "Không thể nhập ảnh",

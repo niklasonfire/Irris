@@ -29,6 +29,9 @@
       "unavailable": "Diese Suche ist auf dem Immich-Server nicht verfügbar."
     },
     "editor": {
+      "light": "Licht",
+      "gestures": "Gestenhilfe",
+      "tips": "Wische nach links oder rechts, um den Wert zu ändern, und nach oben oder unten, um den Parameter zu wechseln. Halte den Finger auf dem Bild für das Original. Tippe auf den Wert zur Eingabe oder zweimal auf die Skala für null.",
       "saveFailed": "Änderungen konnten nicht gespeichert werden"
     },
     "importFailed": "Foto konnte nicht importiert werden",

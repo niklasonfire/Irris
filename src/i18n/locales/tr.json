@@ -29,6 +29,9 @@
       "unavailable": "Bu arama Immich sunucusunda kullanılamıyor."
     },
     "editor": {
+      "light": "Işık",
+      "gestures": "Hareketler",
+      "tips": "Değeri ayarlamak için yatay, parametreyi değiştirmek için dikey kaydırın. Orijinali görmek için basılı tutun. Sayı girmek için değere, sıfırlamak için ölçeğe iki kez dokunun.",
       "saveFailed": "Değişiklikler kaydedilemedi"
     },
     "importFailed": "Fotoğraf içe aktarılamadı",

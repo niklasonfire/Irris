@@ -29,6 +29,9 @@
       "unavailable": "Toto vyhledávání není na serveru Immich dostupné."
     },
     "editor": {
+      "light": "Světlo",
+      "gestures": "Gesta",
+      "tips": "Vodorovným tahem upravíte hodnotu, svislým změníte parametr. Podržením zobrazíte originál. Klepnutím na hodnotu zadáte číslo, dvojím klepnutím na stupnici ji vynulujete.",
       "saveFailed": "Změny se nepodařilo uložit"
     },
     "importFailed": "Fotku nelze importovat",

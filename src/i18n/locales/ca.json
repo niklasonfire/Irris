@@ -29,6 +29,9 @@
       "unavailable": "Aquesta cerca no està disponible al servidor d’Immich."
     },
     "editor": {
+      "light": "Llum",
+      "gestures": "Gestos",
+      "tips": "Llisca en horitzontal per ajustar el valor i en vertical per canviar de paràmetre. Mantén premut per veure l’original. Toca el valor per introduir un número o toca dos cops l’escala per tornar a zero.",
       "saveFailed": "No s’han pogut desar els canvis"
     },
     "importFailed": "No s’ha pogut importar la foto",

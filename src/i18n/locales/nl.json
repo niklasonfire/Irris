@@ -29,6 +29,9 @@
       "unavailable": "Deze zoekfunctie is niet beschikbaar op de Immich-server."
     },
     "editor": {
+      "light": "Licht",
+      "gestures": "Gebaren",
+      "tips": "Veeg horizontaal om de waarde aan te passen en verticaal om van parameter te wisselen. Houd ingedrukt om het origineel te zien. Tik op de waarde om een getal in te voeren of tik tweemaal op de schaal om terug te gaan naar nul.",
       "saveFailed": "Kan wijzigingen niet opslaan"
     },
     "importFailed": "Kan foto niet importeren",

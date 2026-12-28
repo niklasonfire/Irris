@@ -1,3 +1,4 @@
+import { digits, fitPreview, parseValue, steppedValue } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
 import MobileHistory from './MobileHistory';
@@ -9,7 +10,11 @@ import {
   ChartNoAxesCombined,
   ArrowLeft,
   Check,
-  ChevronDown,
+  ChevronsUpDown,
+  Columns2,
+  CircleHelp,
+  Ellipsis,
+  RotateCcw,
   History,
   LayoutGrid,
   LoaderCircle,
@@ -41,6 +46,8 @@ import { isSameValue } from '@rapidraw/utils/editHistory';
 import { calculateTargetResolution } from '@rapidraw/utils/previewResolution';
 import MobileExport, { type OutputActions } from './MobileExport';
 import {
+  AutoLight,
+  LightHistory,
   looks,
   tools,
   useDetailPreview,
@@ -180,7 +187,7 @@ function usePreview(
 }
 
 const iconButton = 'icon-button';
-const badge = 'relative rounded-control bg-sheet/90 px-5 py-3 text-accent shadow-xl';
+const badge = 'rounded-control bg-sheet/90 px-4 py-2';
 const alertStyle = 'absolute bottom-3 mx-4 rounded-control bg-sheet/95 p-3 text-center text-error';
 
 export default function MobileEditor(props: MobileEditorProps) {
@@ -241,7 +248,7 @@ export default function MobileEditor(props: MobileEditorProps) {
       role="dialog"
       aria-modal="true"
       aria-label={t('contextMenus.editor.editImage')}
-      className="fixed inset-0 z-20 flex flex-col bg-black select-none"
+      className="fixed inset-0 z-20 flex flex-col bg-canvas select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
       {session ? (
         <Studio {...props} session={session} />
@@ -271,7 +278,6 @@ export default function MobileEditor(props: MobileEditorProps) {
 const fit = { x: 0, y: 0, scale: 1 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const parameterHeight = 44;
-const digits = (p: Parameter) => String(p.step).split('.')[1]?.length ?? 0;
 const display = (p: Parameter, a: Adjustments) =>
   (p.min < 0 && p.read(a) > 0 ? '+' : '') + p.read(a).toFixed(digits(p));
 const position = (p: Parameter, value: number) => {
@@ -279,8 +285,9 @@ const position = (p: Parameter, value: number) => {
   return (100 * (scale(value) - scale(p.min))) / (scale(p.max) - scale(p.min));
 };
 type Point = { x: number; y: number };
-type Sheet = 'tools' | 'history' | 'snapshots' | 'export' | 'parameters';
+type Sheet = 'tools' | 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
 type Gesture = Point & {
+  ruler?: boolean;
   stroke?: Stroke;
   start: Adjustments;
   parameter?: Parameter;
@@ -309,6 +316,7 @@ function Studio({
   const free = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [tool, setTool] = useState<MobileTool>();
   const [selectedIndex, setIndex] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   const [sheet, setSheet] = useState<Sheet>();
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -322,11 +330,13 @@ function Studio({
   const [aspect, setAspect] = useState(image.width / image.height);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
+  const lastTap = useRef<{ parameter: Parameter; time: number }>(undefined);
   const timer = useRef<number>(0);
   const [parameters, setParameters] = useState<Parameter[]>([]);
   const index = selectedIndex < parameters.length ? selectedIndex : 0;
   const param = parameters[index];
   const { Panel, Overlay } = tool ?? {};
+  const light = tool?.label === 'adjustments.basic.exposure';
   const [pending, setPending] = useState(false);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const props = {
@@ -343,8 +353,7 @@ function Studio({
     setParameters,
     setDragging,
   };
-  const width = Math.min(size.width, size.height * aspect);
-  const height = width / aspect;
+  const { width, height, top } = fitPreview(size, aspect, !!tool);
   const resolution =
     width &&
     calculateTargetResolution(
@@ -431,6 +440,8 @@ function Studio({
     setSheet(undefined);
     setSaveFailed(false);
     setIndex(0);
+    setExpanded(!next.compact);
+    lastTap.current = undefined;
     setParameters(typeof next.parameters === 'function' ? next.parameters(image, base) : (next.parameters ?? []));
     setTool(next);
   }
@@ -500,13 +511,13 @@ function Studio({
       ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) }
       : { ...a, distance: 0 };
   }
-  function start(event: PointerEvent, stroke?: Stroke) {
+  function start(event: PointerEvent, stroke?: Stroke, ruler = false) {
     const points = pointers.current;
     if (!ready || points.size >= 2 || (!gesture.current && points.size)) return;
     area.current!.setPointerCapture(event.pointerId);
     points.set(event.pointerId, { x: event.clientX, y: event.clientY });
     window.clearTimeout(timer.current);
-    const touch: Gesture = { ...location(), start: draft, parameter: param, index, view };
+    const touch: Gesture = { ...location(), start: draft, parameter: param, index, view, ruler };
     gesture.current?.stroke?.(0, 0, 'cancel');
     gesture.current = touch;
     if (points.size === 2) {
@@ -516,7 +527,7 @@ function Studio({
     } else if (stroke) {
       touch.stroke = stroke;
       setDragging(true);
-    } else {
+    } else if (!ruler) {
       timer.current = window.setTimeout(() => {
         touch.axis = 'hold';
         setOriginal(true);
@@ -534,21 +545,24 @@ function Studio({
     if (!touch.axis) {
       if (!touch.distance && Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
       window.clearTimeout(timer.current);
-      touch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      touch.axis = touch.ruler || Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     }
     const param = touch.parameter;
     if (touch.distance || !param) {
       const rect = event.currentTarget.getBoundingClientRect();
       const zoom = clamp(touch.view.scale * (touch.distance ? point.distance / touch.distance : 1), 1, 12);
       const ratio = zoom / touch.view.scale;
-      const limitX = Math.max(0, (width * zoom - size.width) / 2),
-        limitY = Math.max(0, (height * zoom - size.height) / 2);
+      const limitX = Math.max(0, (width * zoom - size.width) / 2);
+      const centerY = top + height / 2;
+      const limitY = Math.max(0, (height * zoom - size.height) / 2);
+      // Zoom around the actual photo center. Restore the top inset at fit.
+      const offsetY = Math.min(((zoom - 1) * height) / 2, size.height / 2 - centerY);
       const x = touch.x - rect.left - rect.width / 2,
-        y = touch.y - rect.top - rect.height / 2;
+        y = touch.y - rect.top - centerY;
       setView({
         scale: zoom,
         x: clamp(x + dx - (x - touch.view.x) * ratio, -limitX, limitX),
-        y: clamp(y + dy - (y - touch.view.y) * ratio, -limitY, limitY),
+        y: clamp(y + dy - (y - touch.view.y) * ratio, offsetY - limitY, offsetY + limitY),
       });
     } else if (touch.axis === 'y') {
       const next = clamp(touch.index - dy / parameterHeight, 0, parameters.length - 1);
@@ -564,13 +578,20 @@ function Studio({
       const next = fromPosition(
         scale(param.read(touch.start)) + (dx * (scale(param.max) - scale(param.min)) * 0.4) / size.width,
       );
-      const rounded = Number((Math.round(next / param.step) * param.step).toFixed(digits(param)));
       setDragging(true);
-      setDraft(param.write(touch.start, clamp(rounded, param.min, param.max)));
+      setDraft(param.write(touch.start, steppedValue(next, param)));
     }
   }
   function end(event: PointerEvent<HTMLDivElement>) {
     if (!pointers.current.delete(event.pointerId)) return;
+    const touch = gesture.current;
+    if (touch?.ruler && param && !touch.axis && event.type === 'pointerup') {
+      const time = event.timeStamp;
+      if (lastTap.current?.parameter === param && time - lastTap.current.time < 320) {
+        resetValue();
+        lastTap.current = undefined;
+      } else lastTap.current = { parameter: param, time };
+    } else lastTap.current = undefined;
     if (gesture.current?.stroke) {
       gesture.current.stroke(event.clientX, event.clientY, event.type === 'pointerup' ? 'finish' : 'cancel');
       gesture.current = null;
@@ -591,43 +612,49 @@ function Studio({
     history: 'editor.toolbar.history',
     snapshots: 'editor.snapshots.title',
     export: 'export.title',
+    gestures: 'mobile.editor.gestures',
+    value: param?.label ?? 'editor.adjustments.title',
     parameters: tool?.label ?? 'mobile.studio.tools',
   } as const;
-  const value = param?.read(draft);
-  const zero = param ? position(param, clamp(0, param.min, param.max)) : 0;
+  function resetValue() {
+    if (param && param.min <= 0 && param.max >= 0 && param.read(draft) !== 0) setDraft(param.write(draft, 0));
+  }
   return (
     <>
       <div inert={!!sheet || saving} className="relative flex min-h-0 flex-1 flex-col">
-        <header className="relative flex min-h-14 shrink-0 items-center justify-center bg-panel px-2">
+        <header className="flex min-h-14 shrink-0 items-center px-2">
           {tool ? (
             <>
+              <h2 className="mx-2 flex-1 truncate text-lg font-medium">
+                {t(light ? 'mobile.editor.light' : tool.label)}
+              </h2>
+              {light && <LightHistory draft={draft} setDraft={setDraft} busy={pending || dragging || original} />}
               <button
-                disabled={parameters.length < 2}
-                onClick={() => setSheet('parameters')}
-                className="flex min-h-touch min-w-0 items-center gap-2 px-2 font-medium"
+                className="icon-button touch-manipulation"
+                aria-label={t('modals.collage.original')}
+                aria-pressed={original}
+                onPointerDown={(event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setOriginal(true);
+                }}
+                onLostPointerCapture={() => setOriginal(false)}
+                onKeyDown={(event) => {
+                  if (event.key === ' ' || event.key === 'Enter') setOriginal(true);
+                }}
+                onKeyUp={() => setOriginal(false)}
+                onBlur={() => setOriginal(false)}
+                onContextMenu={(event) => event.preventDefault()}
               >
-                <span className="truncate">{t(param?.label ?? tool.label)}</span>
-                {param && (
-                  <output
-                    dir="ltr"
-                    className="rounded-control bg-accent/15 px-3 py-1 font-semibold text-accent tabular-nums"
-                  >
-                    {display(param, draft)}
-                  </output>
-                )}
-                {parameters.length > 1 && <ChevronDown className="shrink-0" size={18} />}
+                <Columns2 />
               </button>
-              {value !== undefined && (
-                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
-                  <div className="absolute -top-1 h-2 w-px bg-white" style={{ left: zero + '%' }} />
-                  <div
-                    className="absolute h-full bg-accent"
-                    style={{
-                      left: Math.min(zero, position(param, value)) + '%',
-                      width: Math.abs(position(param, value) - zero) + '%',
-                    }}
-                  />
-                </div>
+              {light && (
+                <button
+                  className={iconButton}
+                  aria-label={t('mobile.editor.gestures')}
+                  onClick={() => setSheet('gestures')}
+                >
+                  <CircleHelp />
+                </button>
               )}
             </>
           ) : (
@@ -635,9 +662,9 @@ function Studio({
               <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
                 <ArrowLeft className="rtl:rotate-180" />
               </button>
-              <span className="mx-1 flex-1 truncate text-sm text-zinc-300">{path.split('/').pop()}</span>
+              <span className="mx-1 flex-1 truncate text-sm text-muted">{path.split('/').pop()}</span>
               <button
-                className={iconButton + ' aria-pressed:text-accent'}
+                className={iconButton + ' aria-pressed:bg-control aria-pressed:ring-1 aria-pressed:ring-inset'}
                 aria-pressed={analytics}
                 aria-label={t('editor.masks.toggleAnalyticsTooltip')}
                 onClick={() => setAnalytics(!analytics)}
@@ -672,7 +699,7 @@ function Studio({
           )}
         </header>
         {analytics && (
-          <div className="h-[min(11rem,28%)] shrink-0 [&_button]:min-h-10">
+          <div className={'h-[min(11rem,28%)] shrink-0 ' + (tool ? '[@media(max-height:500px)]:hidden' : '')}>
             <Waveform
               touch
               displayMode={channel}
@@ -699,6 +726,7 @@ function Studio({
             ref={setStage}
             className="absolute"
             style={{
+              top,
               width,
               height,
               transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')',
@@ -732,13 +760,13 @@ function Studio({
                   <div
                     key={p.label}
                     className={
-                      'flex items-center justify-between gap-2 font-semibold ' +
-                      (i === index ? 'text-accent' : 'text-muted')
+                      'flex items-center justify-between gap-2 ' +
+                      (i === index ? 'bg-control font-medium text-ink' : 'text-muted')
                     }
                     style={{ height: parameterHeight }}
                   >
                     <span className="truncate">{t(p.label)}</span>
-                    <span dir="ltr" className="w-[7ch] shrink-0 text-right tabular-nums">
+                    <span dir="ltr" className="w-[7ch] shrink-0 text-right font-medium tabular-nums">
                       {display(p, draft)}
                     </span>
                   </div>
@@ -755,7 +783,7 @@ function Studio({
               role={details.failed ? 'alert' : 'status'}
               className={
                 'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-control bg-sheet/95 p-2 text-sm [overflow-wrap:anywhere] ' +
-                (details.failed ? 'text-error' : 'text-accent')
+                (details.failed ? 'text-error' : 'text-ink')
               }
             >
               {details.message}
@@ -770,18 +798,71 @@ function Studio({
           )}
         </div>
         {Panel && (
-          <div inert={pending} className="max-h-[36%] overflow-y-auto bg-panel">
+          <div
+            hidden={!!param && !expanded}
+            inert={pending}
+            className={
+              'shrink-0 overflow-y-auto bg-panel ' +
+              (param ? 'max-h-[min(36%,max(48px,calc(100%-260px)))]' : 'max-h-[36%]')
+            }
+          >
             <Panel {...props} />
           </div>
         )}
+        {param && (
+          <div inert={pending} className="shrink-0">
+            <div className="flex items-center justify-between px-2">
+              {parameters.length > 1 ? (
+                <button onClick={() => setSheet('parameters')} className="flex min-w-0 items-center gap-1 px-2">
+                  <ChevronsUpDown className="shrink-0" size={22} />
+                  <span className="truncate">{t(param.label)}</span>
+                </button>
+              ) : (
+                <span className="truncate px-2">{t(param.label)}</span>
+              )}
+              <button className="shrink-0 px-2 text-lg tabular-nums" onClick={() => setSheet('value')}>
+                <output dir="ltr">
+                  {display(param, draft)}
+                  {light && index === 0 && ' EV'}
+                </output>
+              </button>
+            </div>
+            <Ruler
+              parameter={param}
+              value={param.read(draft)}
+              start={(event) => start(event, undefined, true)}
+              change={(value) => setDraft(param.write(draft, value))}
+            />
+          </div>
+        )}
         {tool ? (
-          <footer className="flex min-h-16 shrink-0 items-center justify-between gap-2 bg-panel px-3 py-2">
+          <footer className="flex min-h-touch shrink-0 items-center justify-between px-2">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
               <X />
             </button>
-            <tool.Icon size={22} className="text-muted" />
+            {light && <AutoLight {...props} disabled={!ready || dragging || original} />}
+            {param && param.min <= 0 && param.max >= 0 && (
+              <button
+                className={iconButton}
+                disabled={pending || !param.read(draft)}
+                aria-label={t('ui.slider.reset')}
+                onClick={resetValue}
+              >
+                <RotateCcw />
+              </button>
+            )}
+            {Panel && param && (
+              <button
+                className={iconButton + ' aria-expanded:bg-control aria-expanded:ring-1 aria-expanded:ring-inset'}
+                aria-expanded={expanded}
+                aria-label={t('library.folders.tooltips.moreOptions')}
+                onClick={() => setExpanded(!expanded)}
+              >
+                <Ellipsis />
+              </button>
+            )}
             <button
-              className={iconButton + ' bg-action text-ink'}
+              className={iconButton}
               disabled={!confirmable}
               aria-label={t('modals.confirm.confirm')}
               onClick={() => commit()}
@@ -795,10 +876,10 @@ function Studio({
               <button
                 key={label}
                 disabled={!ready}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-zinc-200 active:text-accent disabled:opacity-40"
+                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium active:bg-control"
                 onClick={action}
               >
-                <Icon size={22} className="text-accent" />
+                <Icon size={22} />
                 <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
               </button>
             ))}
@@ -807,7 +888,7 @@ function Studio({
       </div>
       {sheet && (
         <div
-          className="absolute inset-0 flex items-end bg-black/40"
+          className="absolute inset-0 flex items-end bg-black/40 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
           onClick={(event) => {
             if (event.target === event.currentTarget) cancel();
           }}
@@ -829,20 +910,28 @@ function Studio({
               )}
             </header>
             <div inert={saving} className="overflow-y-auto">
+              {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
+              {sheet === 'value' && param && (
+                <PrecisionEntry
+                  parameter={param}
+                  value={param.read(draft)}
+                  apply={(value) => {
+                    setDraft(param.write(draft, value));
+                    setSheet(undefined);
+                  }}
+                />
+              )}
               {sheet === 'tools' && (
-                <div
-                  lang={i18n.language}
-                  className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,48%),1fr))] gap-1"
-                >
+                <div lang={i18n.language} className="grid grid-cols-3 gap-y-4">
                   {tools
                     .filter((item) => !free || !item.requiresAi)
                     .map((item) => (
                       <button
                         key={item.label}
-                        className="flex min-h-20 flex-col items-center gap-1 rounded-control px-1 py-3 text-center text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
+                        className="flex min-h-touch flex-col items-center gap-2 px-1 py-2 text-center text-xs text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-control"
                         onClick={() => openTool(item)}
                       >
-                        <item.Icon className="text-accent" />
+                        <item.Icon size={24} />
                         <span className="max-w-full">{t(item.label)}</span>
                       </button>
                     ))}
@@ -877,7 +966,7 @@ function Studio({
                       <button
                         key={i}
                         disabled={i === cursor}
-                        className="flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-accent/10 disabled:text-accent disabled:opacity-100"
+                        className="flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-control disabled:text-ink disabled:opacity-100"
                         onClick={() => commit(i)}
                       >
                         <span className="w-6 shrink-0 text-muted">{i}</span>
@@ -893,7 +982,7 @@ function Studio({
                   <button
                     key={p.label}
                     aria-pressed={i === index}
-                    className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-4 aria-pressed:bg-accent/10 aria-pressed:text-accent"
+                    className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-4 aria-pressed:bg-control aria-pressed:font-medium"
                     onClick={() => {
                       setIndex(i);
                       setSheet(undefined);
@@ -918,5 +1007,129 @@ function Studio({
         </div>
       )}
     </>
+  );
+}
+
+function Ruler({
+  parameter: p,
+  value,
+  start,
+  change,
+}: {
+  parameter: Parameter;
+  value: number;
+  start: (event: PointerEvent) => void;
+  change: (value: number) => void;
+}) {
+  const { t } = useTranslation();
+  const zero = position(p, clamp(0, p.min, p.max));
+  const pin = clamp(position(p, value), 0, 100);
+  return (
+    <div
+      dir="ltr"
+      role="slider"
+      tabIndex={0}
+      aria-label={t(p.label)}
+      aria-valuenow={value}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
+      className="relative flex h-touch touch-none items-center px-gutter focus-visible:outline"
+      onPointerDown={start}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        let next;
+        switch (event.key) {
+          case 'ArrowRight':
+          case 'ArrowUp':
+            next = value + p.step;
+            break;
+          case 'ArrowLeft':
+          case 'ArrowDown':
+            next = value - p.step;
+            break;
+          case 'Home':
+            next = p.min;
+            break;
+          case 'End':
+            next = p.max;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        change(steppedValue(next, p));
+      }}
+    >
+      <div className="relative h-3 w-full border-r border-muted bg-[repeating-linear-gradient(90deg,var(--color-muted)_0_1px,transparent_1px_2.5%)]">
+        <div className="absolute -top-1 h-5 w-0.5 bg-ink" style={{ left: zero + '%' }} />
+        <div
+          className="absolute h-full bg-marker"
+          style={{ left: Math.min(pin, zero) + '%', width: Math.abs(pin - zero) + '%' }}
+        />
+        <div className="absolute -top-2 h-7 w-1 -translate-x-1/2 bg-marker" style={{ left: pin + '%' }} />
+      </div>
+    </div>
+  );
+}
+
+function PrecisionEntry({
+  parameter: p,
+  value,
+  apply,
+}: {
+  parameter: Parameter;
+  value: number;
+  apply: (next: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(value.toFixed(digits(p)));
+  const next = parseValue(text, p);
+  return (
+    <form
+      className="p-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (next !== undefined) apply(next);
+      }}
+    >
+      <input
+        autoFocus
+        onFocus={(event) => event.currentTarget.select()}
+        inputMode="decimal"
+        dir="ltr"
+        className="w-full bg-control px-4 text-lg"
+        aria-label={t(p.label)}
+        aria-invalid={next === undefined}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <div className="mt-2 flex items-center justify-between gap-1">
+        <button
+          type="button"
+          className={iconButton}
+          onClick={() => setText(steppedValue((next ?? value) - p.step, p).toFixed(digits(p)))}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className={iconButton}
+          onClick={() => setText(steppedValue((next ?? value) + p.step, p).toFixed(digits(p)))}
+        >
+          +
+        </button>
+        <span dir="ltr" className={next === undefined ? 'text-error' : 'text-muted'}>
+          {p.min} … {p.max}
+        </span>
+        <button
+          type="submit"
+          className={iconButton}
+          disabled={next === undefined}
+          aria-label={t('modals.confirm.confirm')}
+        >
+          <Check />
+        </button>
+      </div>
+    </form>
   );
 }

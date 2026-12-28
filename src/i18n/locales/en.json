@@ -29,6 +29,9 @@
       "unavailable": "This search is unavailable on the Immich server."
     },
     "editor": {
+      "light": "Light",
+      "gestures": "Gestures",
+      "tips": "Swipe left or right to adjust the value and up or down to switch parameters. Hold to see the original. Tap the value to enter a number. Double-tap the scale to reset to zero.",
       "saveFailed": "Could not save changes"
     },
     "importFailed": "Could not import photo",

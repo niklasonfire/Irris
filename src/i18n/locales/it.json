@@ -29,6 +29,9 @@
       "unavailable": "Questa ricerca non è disponibile sul server Immich."
     },
     "editor": {
+      "light": "Luce",
+      "gestures": "Gesti",
+      "tips": "Scorri in orizzontale per regolare il valore e in verticale per cambiare parametro. Tieni premuto per vedere l’originale. Tocca il valore per inserire un numero o tocca due volte la scala per azzerarlo.",
       "saveFailed": "Impossibile salvare le modifiche"
     },
     "importFailed": "Impossibile importare la foto",

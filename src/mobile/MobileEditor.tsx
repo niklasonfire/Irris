@@ -805,7 +805,7 @@ function Studio({
             className={
               'shrink-0 overflow-y-auto bg-panel ' +
               (param
-                ? 'max-h-[min(36%,max(48px,calc(100%-260px)))] [@media(min-width:540px)_and_(max-height:500px)]:max-h-[36%]'
+                ? 'max-h-[min(36%,max(48px,calc(100%-260px)))] [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[36%]'
                 : 'max-h-[36%]')
             }
           >
@@ -817,7 +817,7 @@ function Studio({
             inert={pending}
             className={
               'shrink-0 ' +
-              (Panel && expanded ? '[@media(min-width:540px)_and_(max-height:500px)]:grid grid-cols-2' : '')
+              (Panel && expanded ? '[@media(orientation:landscape)_and_(max-height:500px)]:grid grid-cols-2' : '')
             }
           >
             <div className="flex items-center justify-between px-2">

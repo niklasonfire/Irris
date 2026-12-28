@@ -343,7 +343,7 @@ test('double-tapping the ruler preserves Grain Size, whose default is not zero',
   assert.equal(await button('Reset').count(), 0);
 });
 
-test('Straighten Apply sits outside the fitted photograph', async (t) => {
+test('Straighten keeps Apply off the photo and hides its line during original comparison', async (t) => {
   const { page, button } = await openTools(t, { width: 360, height: 640 }, { width: 300, height: 600 }, 1);
   await button('Straighten Tool').click();
   const apply = button('Apply');
@@ -351,6 +351,20 @@ test('Straighten Apply sits outside the fitted photograph', async (t) => {
   const image = page.getByRole('dialog', { name: 'Edit Image' }).locator('img').first();
   const photo = await image.boundingBox();
   assert.ok((await apply.boundingBox()).y >= photo.y + photo.height);
+  const stage = image.locator('..');
+  const line = stage.locator('svg:has(line)');
+  const handles = stage.locator('.icon-button');
+  await line.waitFor();
+  assert.equal(await handles.count(), 2);
+  await page.mouse.move(photo.x + photo.width / 2, photo.y + photo.height / 4);
+  await page.mouse.down();
+  await stage.locator('img').nth(1).waitFor();
+  assert.equal(await line.count(), 0);
+  assert.equal(await handles.count(), 0);
+  assert.ok(await apply.isDisabled());
+  await page.mouse.up();
+  await line.waitFor();
+  assert.equal(await handles.count(), 2);
   await apply.click();
 });
 
@@ -358,18 +372,21 @@ test('Color Grading exposes the entire wheel in a short landscape viewport', asy
   const { page, button } = await openTools(t, { width: 640, height: 320 }, { width: 450, height: 300 }, 1.25);
   await button('Color Grading').click();
   const wheel = page.locator('.w-color-wheel').first();
-  await wheel.scrollIntoViewIfNeeded();
-  const fraction = await wheel.evaluate(
-    (el) =>
-      new Promise((resolve) => {
-        const observer = new IntersectionObserver(([entry]) => {
-          observer.disconnect();
-          resolve(entry.intersectionRatio);
-        });
-        observer.observe(el);
-      }),
-  );
-  assert.ok(fraction > 0.99);
+  for (const width of [640, 533]) {
+    await page.setViewportSize({ width, height: 320 });
+    await wheel.scrollIntoViewIfNeeded();
+    const fraction = await wheel.evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect();
+            resolve(entry.intersectionRatio);
+          });
+          observer.observe(el);
+        }),
+    );
+    assert.ok(fraction > 0.99, String(width));
+  }
 });
 
 test('Auto in Light limits its edits to basic corrections while global Auto can adjust color', async (t) => {

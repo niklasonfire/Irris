@@ -1,4 +1,4 @@
-import { offlineMatches, type CachedMatches } from './gallery';
+import { useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
@@ -55,8 +55,6 @@ export default function LocalLibrary({
   localTarget,
 }: LocalLibraryProps) {
   const { t } = useTranslation();
-  const [cached, setCached] = useState<CachedMatches>();
-  const [checksums, setChecksums] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const virtual = selected?.includes('?vc=');
   const [images, setImages] = useState<ImageFile[]>();
@@ -237,40 +235,7 @@ export default function LocalLibrary({
     };
   }, [revision]);
 
-  const scope = timeline?.offline ? timeline.scope : undefined;
-  useEffect(() => {
-    setCached(undefined);
-    if (!images) return;
-    let active = true;
-    async function scan(paths: string[]) {
-      const known: Record<string, string> = {};
-      for (let i = 0; active && i < paths.length; i += 32) {
-        const scanned = paths.slice(i, i + 32);
-        const batch = await invoke<Record<string, string>>('mobile_gallery_checksums', { paths: scanned });
-        Object.assign(known, batch);
-        if (active) {
-          setChecksums((current) => {
-            const next = { ...current };
-            for (const path of scanned) {
-              if (batch[path]) next[path] = batch[path];
-              else delete next[path];
-            }
-            return next;
-          });
-        }
-      }
-      if (active && scope && paths.length) {
-        const matches = await invoke<string[]>('mobile_gallery_matches', { scope, checksums: Object.values(known) });
-        if (active) setCached({ scope, matches: new Set(matches) });
-      }
-    }
-    void scan(images.filter((image) => !image.is_virtual_copy).map((image) => image.path)).catch(() => {
-      if (active) setFailed(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [images, scope]);
+  const { checksums, cached } = useGalleryChecksums(images, timeline, () => setFailed(true));
 
   function openLocal(path: string | null) {
     setLinked(undefined);
@@ -364,7 +329,7 @@ export default function LocalLibrary({
           local={{
             images,
             checksums,
-            cached: offlineMatches(timeline, cached),
+            cached,
             selected,
             selecting: !!selection,
             inert: !!selected || choosing,

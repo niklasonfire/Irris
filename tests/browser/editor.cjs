@@ -124,3 +124,91 @@ test('Light gives the photo the space above the controls and restores the normal
   const nav = await editor.locator('nav').boundingBox();
   assert.ok(Math.abs(2 * normal.y + normal.height - (header.y + header.height + nav.y)) < 1);
 });
+
+test('vertical swipes follow the finger and horizontal swipes edit only the highlighted parameter', async (t) => {
+  const { page, editor, slider, image } = await openLight(
+    t,
+    { width: 360, height: 640 },
+    { width: 450, height: 300 },
+    1.25,
+  );
+  const photo = await image.boundingBox();
+  const header = await editor.locator('header').boundingBox();
+  assert.ok(photo.y - header.y - header.height >= 12 && photo.y - header.y - header.height <= 28);
+  assert.equal(photo.width, 360);
+  const cdp = await page.context().newCDPSession(page);
+  // Start below the photo so the spare stage is exercised too.
+  async function send(type, dx = 0, dy = 0) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: 180 + dx, y: 370 + dy }],
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+  }
+  const up = () => send('touchEnd');
+  const down = () => send('touchStart');
+  const vertical = (dy) => send('touchMove', 0, dy);
+  const check = async (label) => await editor.getByRole('slider', { name: label }).waitFor();
+  const row = async (label) =>
+    editor
+      .getByText(label, { exact: true })
+      .first()
+      .evaluate((el) => {
+        const value = el.nextElementSibling.getBoundingClientRect();
+        return {
+          top: el.getBoundingClientRect().y,
+          x: value.x,
+          width: value.width,
+          list: el.parentNode.getBoundingClientRect().width,
+        };
+      });
+  await down();
+  await vertical(-44);
+  await check('Contrast');
+  const before = await row('Highlights');
+  await vertical(-54);
+  assert.equal(before.top - (await row('Highlights')).top, 10);
+  await vertical(-67);
+  await vertical(-65);
+  await check('Contrast');
+  await vertical(-280);
+  await check('Brightness');
+  await vertical(-302);
+  await check('Brightness');
+  await vertical(-258);
+  await check('Blacks');
+  await up();
+  await down();
+  await vertical(230);
+  await check('Exposure');
+  await up();
+  for (const [label, dx, expected] of [
+    ['Exposure', 135, '1.5'],
+    ['Highlights', -135, '-30'],
+    ['Whites', 135, '30'],
+  ]) {
+    if (label !== 'Exposure') {
+      await down();
+      await vertical(-88);
+      await up();
+    }
+    await down();
+    await send('touchMove', dx, 9);
+    await up();
+    await check(label);
+    assert.equal(await slider.getAttribute('aria-valuenow'), expected);
+  }
+  await down();
+  for (const [dy, label, expected] of [
+    [176, 'Exposure', '1.5'],
+    [88, 'Highlights', '-30'],
+    [0, 'Whites', '30'],
+  ]) {
+    await vertical(dy);
+    await check(label);
+    assert.equal(await slider.getAttribute('aria-valuenow'), expected);
+    const metrics = await row(label);
+    assert.deepEqual(metrics, { ...before, top: metrics.top });
+  }
+  await up();
+});

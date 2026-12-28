@@ -1,4 +1,6 @@
-# RapidRAW Mobile
+# Irris
+
+<img src="./src/assets/irris.svg" width="104" height="104" alt="Irris">
 
 An independent Android photo editor for Immich and local files. Open a photo in the viewer, choose **Edit** and adjust it with RapidRAW’s processing engine. The app reads and writes RapidRAW sidecars, supports offline edits and can stack rendered versions in Immich.
 
@@ -21,6 +23,8 @@ npm run build
 The install runs `npm run prepare` and initializes the submodule if needed. Run it again after changing the core revision, a patch or a mobile translation. Vite builds the web assets. Opening photos and rendering require the native Android host.
 
 ## Android
+
+The full-color icon lives in `src/assets/irris.svg`. After changing it, run `npm run icons` to refresh the Tauri and Android icons. The themed icon has a separate monochrome vector in `res/drawable/ic_irris_mono.xml`.
 
 Install JDK 17 or newer, Android SDK 36 with build tools and platform tools, NDK 28.2.13676358 and Rust via rustup. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` to the corresponding directories. Gradle uses the included wrapper. The first native build downloads dependencies and the SHA-256-checked ONNX runtime through the upstream build script.
 

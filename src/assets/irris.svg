@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 416 416" width="1024" height="1024">
+  <title>Irris</title>
+  <defs>
+    <path id="filter" d="M80 136 Q85 116 104 109 L203 72 C222 65 234 72 229 92 L191 242 Q186 262 167 269 L68 306 C49 313 37 306 42 286Z"/>
+    <clipPath id="overlap"><use xlink:href="#filter"/></clipPath>
+  </defs>
+  <rect id="background" width="416" height="416" rx="98" fill="#071144"/>
+  <use xlink:href="#filter" fill="#06D5F5"/>
+  <use xlink:href="#filter" x="72" y="19" fill="#F32338"/>
+  <g clip-path="url(#overlap)"><use xlink:href="#filter" x="72" y="19" fill="#B857C7"/></g>
+  <g transform="translate(72 19)">
+    <use xlink:href="#filter" x="72" y="19" fill="#FFD100"/>
+    <g clip-path="url(#overlap)"><use xlink:href="#filter" x="72" y="19" fill="#FF8510"/></g>
+  </g>
+</svg>

@@ -15,7 +15,9 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
-import { Aperture, CircleUserRound, Images, LoaderCircle, Library, Search, Smartphone } from 'lucide-react';
+import irrisIcon from '../assets/irris.svg';
+import { productName } from '../../src-tauri/tauri.conf.json';
+import { CircleUserRound, Images, LoaderCircle, Library, Search, Smartphone } from 'lucide-react';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import type { AppSettings } from '@rapidraw/types/settings';
 import { Invokes } from '@rapidraw/types/invokes';
@@ -148,8 +150,8 @@ export default function MobileApp() {
   return (
     <main dir={i18n.dir()} className="flex h-full flex-col bg-[#101113] font-[Poppins,sans-serif] text-zinc-50">
       <header className="flex min-h-16 items-center gap-2 px-5">
-        <Aperture className="text-amber-300" />
-        <h1 className="text-xl font-semibold tracking-tight">{t('library.splash.brand')}</h1>
+        <img src={irrisIcon} className="size-8" alt="" />
+        <h1 className="text-xl font-semibold tracking-tight">{productName}</h1>
         <button
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}

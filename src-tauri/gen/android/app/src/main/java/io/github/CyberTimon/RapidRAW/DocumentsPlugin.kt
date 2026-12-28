@@ -66,7 +66,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
     host.runOnUiThread {
       try {
         val text = invoke.getArgs().getString("text")
-        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("RapidRAW", text))
+        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(host.getString(R.string.app_name), text))
         invoke.resolve()
       } catch (e: Exception) {
         invoke.reject("clipboard")

@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "prepare": "node scripts/prepare-core.mjs",
+    "icons": "node scripts/generate-icons.mjs",
     "dev": "vite",
     "build": "vite build",
     "tauri": "tauri",

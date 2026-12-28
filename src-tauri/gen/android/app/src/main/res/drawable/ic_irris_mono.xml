@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="656" android:viewportHeight="656">
+    <!-- The three transparent filters need visible gaps when Android applies one tint. -->
+    <group android:translateX="120" android:translateY="120">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M80 136 Q85 116 104 109 L203 72 Q228 63 230 82 L169 105 Q140 116 133 146 L98 286 L68 297 Q34 310 42 277Z"/>
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M152 155 Q157 135 176 128 L275 91 Q300 82 302 101 L241 124 Q212 135 205 165 L170 305 L140 316 Q106 329 114 296Z"/>
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M224 174 Q229 154 248 147 L347 110 C366 103 378 110 373 130 L335 280 Q330 300 311 307 L212 344 C193 351 181 344 186 324Z"/>
+    </group>
+</vector>

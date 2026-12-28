@@ -17,12 +17,15 @@ npm ci
 npm run typecheck
 npm run lint
 npm run i18n:check
+npm test
 npm run build
 ```
 
 The install runs `npm run prepare` and initializes the submodule if needed. Run it again after changing the core revision, a patch or a mobile translation. Vite builds the web assets. Opening photos and rendering require the native Android host.
 
 ## Android
+
+The [Android CI setup](ci/android-runner/README.md) describes the isolated ARM64 build on avb-1, its resource limits and the trust policy for pull requests.
 
 [Android CI](ci/android-runner/README.md) runs the project checks and builds an ARM64 debug APK on avb-1 for branch pushes and trusted pull requests. Download the artifact from the Actions run. It uses a disposable debug key.
 

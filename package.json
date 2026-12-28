@@ -10,6 +10,7 @@
     "android:dev": "tauri android dev",
     "android:build": "tauri android build --ci --apk --target aarch64",
     "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "lint": "eslint src --max-warnings=0",
     "format": "prettier --write src scripts *.json *.mjs index.html",
     "i18n:check": "node .rapidraw/src/i18n/check-runtime.mjs"

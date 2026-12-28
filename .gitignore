@@ -1,5 +1,6 @@
 /.rapidraw/
 /.rapidraw-*/
+/.codex-attachments/
 /node_modules/
 /dist/
 /target/

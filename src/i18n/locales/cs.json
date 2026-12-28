@@ -33,7 +33,6 @@
     },
     "importFailed": "Fotku nelze importovat",
     "libraryFailed": "Knihovnu nelze načíst",
-    "local": "Místní",
     "localUpload": {
       "save": "Uložit do Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Verze je uložená v zařízení a čeká na nahrání do Immich."
     },
+    "remoteUnavailable": "Fotka není dostupná. Zkontrolujte připojení k Immich.",
     "search": "Hledat",
     "storage": {
       "exportPair": "Exportovat fotku a .rrdata",

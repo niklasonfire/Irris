@@ -28,6 +28,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub struct Saved {
     pub(super) cover: Photo,
     pub(super) members: Vec<String>,
+    #[serde(default)]
+    pub(super) checksums: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -267,12 +269,14 @@ fn confirmed(stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Sa
     if expected.iter().any(|id| !members.contains(id)) {
         return Err("stack");
     }
+    let checksums = super::gallery::stack_checksums(&stack);
     let cover = stack
         .assets
         .into_iter()
         .find(|a| a.id == output && !a.is_trashed)
         .ok_or("stack")?;
     Ok(Saved {
+        checksums,
         cover: Photo::from(cover),
         members,
     })

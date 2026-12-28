@@ -33,7 +33,6 @@
     },
     "importFailed": "写真を読み込めませんでした",
     "libraryFailed": "ライブラリを読み込めませんでした",
-    "local": "ローカル",
     "localUpload": {
       "save": "Immich に保存"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "バージョンを端末に保存しました。Immich へのアップロード待ちです。"
     },
+    "remoteUnavailable": "写真を表示できません。Immich への接続を確認してください。",
     "search": "検索",
     "storage": {
       "exportPair": "写真と .rrdata を書き出す",

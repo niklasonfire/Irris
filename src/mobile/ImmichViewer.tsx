@@ -19,6 +19,7 @@ import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
+  checksums?: string[];
   cover: Photo;
   members: string[];
 }
@@ -39,11 +40,11 @@ interface ViewerProps {
   stacks: Map<string, Saved>;
   onSaved: (saved: Saved) => void;
   scope: string;
-  items: Photo[];
-  children: (open: (photo: Photo, stack?: boolean) => void) => ReactNode;
+  navigate: (id: string, step: number, select: (photo?: Photo) => void) => void;
+  children: (open: (photo?: Photo, stack?: boolean) => void) => ReactNode;
 }
 
-export function ImmichViewer({ stacks, scope, items, children, onSaved }: ViewerProps) {
+export function ImmichViewer({ stacks, scope, navigate, children, onSaved }: ViewerProps) {
   const [autoStack, setAutoStack] = useState(false);
   const [selected, setSelected] = useState<Photo>();
   const [stack, setStack] = useState<Stack>();
@@ -80,13 +81,10 @@ export function ImmichViewer({ stacks, scope, items, children, onSaved }: Viewer
             select(saved.cover);
           }}
           navigate={(step) => {
-            const list = stack?.photos ?? items;
-            const index = list.findIndex((p) => p.id === (stack ? photo.id : (cover?.id ?? photo.id)));
-            const next = index >= 0 && list[index + step];
-            if (next) {
-              if (stack) setMember(next);
-              else select(next);
-            }
+            if (!stack) return navigate(cover?.id ?? photo.id, step, select);
+            const index = stack.photos.findIndex((p) => p.id === photo.id);
+            const next = index >= 0 && stack.photos[index + step];
+            if (next) setMember(next);
           }}
           close={() => select(stack ? cover : undefined)}
         />
@@ -486,8 +484,11 @@ function PhotoView({
         </button>
         <span className="truncate font-medium">{photo.originalFileName}</span>
         {preview === null || failed ? (
-          <span role="alert" className="text-sm text-error">
-            {t('mobile.openFailed')}
+          <span
+            role="alert"
+            className="pointer-events-none absolute inset-x-4 top-full rounded-control bg-black/80 p-3 text-center text-sm"
+          >
+            {t('mobile.remoteUnavailable')}
           </span>
         ) : (
           !ready && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />

@@ -1,15 +1,16 @@
+import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
 import { PhotoInfo, usePhotoGestures } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
 import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, ImagePlus, ArrowLeft, ImageOff, Images, LoaderCircle, SlidersHorizontal } from 'lucide-react';
+import { FolderOpen, ImagePlus, ArrowLeft, ImageOff, LoaderCircle, SlidersHorizontal } from 'lucide-react';
 import { Invokes } from '@rapidraw/types/invokes';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
@@ -35,6 +36,7 @@ interface Thumbnail {
 
 interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
+  timeline?: Timeline;
   selected: string | null;
   onSelect: (path: string | null) => void;
 }
@@ -43,9 +45,16 @@ function nameOf(path: string) {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
-export default function LocalLibrary({ active: visible, selected, onSelect, localTarget }: LocalLibraryProps) {
+export default function LocalLibrary({
+  active: visible,
+  timeline,
+  selected,
+  onSelect,
+  localTarget,
+}: LocalLibraryProps) {
   const { t } = useTranslation();
-  const grid = useRef<HTMLDivElement>(null);
+  const [cached, setCached] = useState<{ scope: string; matches: Set<string> }>();
+  const [checksums, setChecksums] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const virtual = selected?.includes('?vc=');
   const [images, setImages] = useState<ImageFile[]>();
@@ -207,28 +216,45 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
     };
   }, [revision]);
 
+  const scope = timeline?.scope;
   useEffect(() => {
-    if (!grid.current || !images) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const paths = entries
-          .filter((entry) => entry.isIntersecting)
-          .map((entry) => entry.target.getAttribute('data-path')!);
-        if (paths.length) void invoke('update_thumbnail_queue', { paths }).catch(() => setFailed(true));
-      },
-      { root: grid.current, rootMargin: '200px' },
-    );
-    grid.current.querySelectorAll('[data-path]').forEach((button) => observer.observe(button));
-    return () => observer.disconnect();
-  }, [images, importing, files, single, showingBatch]);
-
-  useEffect(() => {
-    if (selected) {
-      grid.current
-        ?.querySelector<HTMLButtonElement>(`[data-path="${CSS.escape(selected)}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
+    if (!images) return;
+    let active = true;
+    async function scan(paths: string[]) {
+      const known: Record<string, string> = {};
+      for (let i = 0; active && i < paths.length; i += 32) {
+        const scanned = paths.slice(i, i + 32);
+        const batch = await invoke<Record<string, string>>('mobile_gallery_checksums', { paths: scanned });
+        Object.assign(known, batch);
+        if (active) {
+          setChecksums((current) => {
+            const next = { ...current };
+            for (const path of scanned) {
+              if (batch[path]) next[path] = batch[path];
+              else delete next[path];
+            }
+            return next;
+          });
+        }
+      }
+      if (active && scope && paths.length) {
+        const matches = await invoke<string[]>('mobile_gallery_matches', { scope, checksums: Object.values(known) });
+        if (active) setCached({ scope, matches: new Set(matches) });
+      }
     }
-  }, [selected]);
+    void scan(images.filter((image) => !image.is_virtual_copy).map((image) => image.path)).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [images, scope]);
+
+  function openLocal(path: string | null) {
+    setLinked(undefined);
+    setExported(undefined);
+    onSelect(path);
+  }
 
   const photo = selected ? thumbnails[selected] : undefined;
   const action = (
@@ -256,10 +282,11 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
       </button>
     </div>
   );
+  const picker = !!(batch || (importing && !selected) || files || single);
   return (
     <>
-      <div ref={grid} className="h-full overflow-y-auto" inert={!!selected || choosing}>
-        {importError && (
+      <div hidden={!picker} className="h-full overflow-y-auto">
+        {importError && picker && (
           <p role="alert" className="px-gutter py-2 text-center text-sm text-error">
             {t('mobile.importFailed')}
           </p>
@@ -303,92 +330,152 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
               t('library.grid.emptyViews.all')
             )}
           </div>
-        ) : failed ? (
-          <div role="alert" className="flex flex-col items-center gap-4 p-6 text-center">
-            {t('mobile.libraryFailed')}
-            <button
-              className="min-h-touch px-gutter text-accent"
-              onClick={() => {
-                setFailed(false);
-                setRevision((value) => value + 1);
-              }}
-            >
-              {t('ui.errors.retry')}
-            </button>
-          </div>
-        ) : !images ? (
-          <LoaderCircle className="mx-auto mt-12 animate-spin" />
-        ) : images.length === 0 ? (
-          <div className="flex min-h-full flex-col items-center justify-center gap-5 p-6 text-center text-zinc-300">
-            <Images size={60} strokeWidth={1.2} className="text-accent" />
-            {t('library.grid.emptyViews.all')}
-            {action}
-          </div>
-        ) : (
-          <>
-            {selection ? (
-              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-canvas px-gutter pb-2 text-sm">
-                <button className="min-h-touch" onClick={() => setSelection(undefined)}>
-                  {t('library.header.cancel')}
-                </button>
+        ) : null}
+      </div>
+      <div hidden={picker} className="h-full">
+        <ImmichLibrary
+          key={timeline?.scope}
+          timeline={timeline}
+          local={{
+            images,
+            checksums,
+            cached: cached?.scope === scope ? cached?.matches : undefined,
+            selected,
+            selecting: !!selection,
+            inert: !!selected || choosing,
+            open: openLocal,
+            failed: () => setFailed(true),
+            toolbar: (
+              <>
+                {importError && (
+                  <p role="alert" className="text-center text-error">
+                    {t('mobile.importFailed')}
+                  </p>
+                )}
+                {failed && (
+                  <div role="alert" className="flex flex-col items-center gap-4 p-6 text-center">
+                    {t('mobile.libraryFailed')}
+                    <button
+                      className="min-h-touch px-gutter text-accent"
+                      onClick={() => {
+                        setFailed(false);
+                        setRevision((value) => value + 1);
+                      }}
+                    >
+                      {t('ui.errors.retry')}
+                    </button>
+                  </div>
+                )}
+                {!images && !failed && <LoaderCircle className="mx-auto animate-spin" />}
+                {selection ? (
+                  <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-canvas px-gutter pb-2 text-sm">
+                    <button className="min-h-touch" onClick={() => setSelection(undefined)}>
+                      {t('library.header.cancel')}
+                    </button>
+                    <button
+                      className="min-h-touch text-accent disabled:opacity-40"
+                      disabled={!selection.length}
+                      onClick={() => setChoosing(true)}
+                    >
+                      {t('contextMenus.merge.title')} · {selection.length}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-gutter pb-4">
+                    <h2 className="text-xl font-medium">{t('video.timelapse.photos')}</h2>
+                    {action}
+                  </div>
+                )}
+              </>
+            ),
+            tile: ({ path }) => {
+              const thumbnail = thumbnails[path];
+              return (
                 <button
-                  className="min-h-touch text-accent disabled:opacity-40"
-                  disabled={!selection.length}
-                  onClick={() => setChoosing(true)}
+                  key={path}
+                  data-path={path}
+                  aria-label={nameOf(path)}
+                  aria-pressed={selection?.includes(path)}
+                  className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-control active:opacity-70"
+                  onClick={() => {
+                    if (selection) {
+                      setSelection(
+                        selection.includes(path) ? selection.filter((item) => item !== path) : [...selection, path],
+                      );
+                      return;
+                    }
+                    openLocal(path);
+                  }}
                 >
-                  {t('contextMenus.merge.title')} · {selection.length}
+                  {selection?.includes(path) && (
+                    <CheckCircle className="absolute end-2 top-2 rounded-full bg-canvas text-accent" />
+                  )}
+                  {thumbnail ? (
+                    <img
+                      src={convertFileSrc(thumbnail.thumbnailPath)}
+                      onError={() => setThumbnails((previous) => ({ ...previous, [path]: null }))}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : thumbnail === null ? (
+                    <ImageOff />
+                  ) : null}
                 </button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-gutter pb-4">
-                <h2 className="text-xl font-medium">
-                  {t('mobile.local')} <span className="text-sm text-muted">{images.length}</span>
-                </h2>
-                {action}
-              </div>
-            )}
-            <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-5 lg:grid-cols-7">
-              {images.map(({ path }) => {
-                const thumbnail = thumbnails[path];
-                return (
-                  <button
-                    key={path}
-                    data-path={path}
-                    aria-label={nameOf(path)}
-                    aria-pressed={selection?.includes(path)}
-                    className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-control active:opacity-70"
-                    onClick={() => {
-                      if (selection) {
-                        setSelection(
-                          selection.includes(path) ? selection.filter((item) => item !== path) : [...selection, path],
-                        );
-                        return;
-                      }
-                      setLinked(undefined);
-                      setExported(undefined);
-                      onSelect(path);
-                    }}
-                  >
-                    {selection?.includes(path) && (
-                      <CheckCircle className="absolute end-2 top-2 rounded-full bg-canvas text-accent" />
+              );
+            },
+            viewer: (navigate) =>
+              selected &&
+              !editing && (
+                <LocalViewer
+                  key={selected}
+                  path={selected}
+                  image={images?.find((item) => item.path === selected)}
+                  photo={photo}
+                  failed={() => setThumbnails((previous) => ({ ...previous, [selected]: null }))}
+                  close={() => onSelect(null)}
+                  navigate={(direction) => {
+                    if (!importing) navigate(direction);
+                  }}
+                >
+                  <div className="absolute inset-x-0 bottom-0 flex max-h-[60%] flex-col items-center overflow-y-auto bg-gradient-to-t from-black via-black/80 to-transparent px-gutter pb-4 pt-8 text-center">
+                    {linked === false && (
+                      <div role="status" className="text-xs text-zinc-300">
+                        {t('mobile.storage.localCopy')}
+                        <div dir="ltr" className="break-all">
+                          {selected}
+                        </div>
+                      </div>
                     )}
-                    {thumbnail ? (
-                      <img
-                        src={convertFileSrc(thumbnail.thumbnailPath)}
-                        onError={() => setThumbnails((previous) => ({ ...previous, [path]: null }))}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : thumbnail === null ? (
-                      <ImageOff />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+                    {exported !== undefined && (
+                      <p role="status" className="text-sm">
+                        {t(exported ? 'export.status.success' : 'export.status.failed')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap justify-center gap-2 pt-2">
+                      {!virtual && (
+                        <button
+                          disabled={importing}
+                          className="min-h-touch rounded-control bg-sheet/90 px-gutter text-sm"
+                          onClick={exportPair}
+                        >
+                          {t('mobile.storage.exportPair')}
+                        </button>
+                      )}
+                      <button
+                        disabled={importing}
+                        className="flex min-h-touch items-center gap-2 rounded-control bg-sheet/90 px-5 font-medium text-accent active:bg-control"
+                        onClick={() => setEditing(true)}
+                      >
+                        <SlidersHorizontal size={20} />
+                        {t('contextMenus.editor.editImage')}
+                      </button>
+                    </div>
+                  </div>
+                </LocalViewer>
+              ),
+          }}
+        />
       </div>
       {choosing && selection && (
         <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/70">
@@ -445,7 +532,7 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
           />
         )}
       </Suspense>
-      {selected && editing ? (
+      {selected && editing && (
         <MobileEditor
           key={selected}
           path={selected}
@@ -460,61 +547,6 @@ export default function LocalLibrary({ active: visible, selected, onSelect, loca
           localTarget={virtual ? undefined : localTarget}
           onClose={() => setEditing(false)}
         />
-      ) : (
-        selected && (
-          <LocalViewer
-            key={selected}
-            path={selected}
-            image={images?.find((item) => item.path === selected)}
-            photo={photo}
-            failed={() => setThumbnails((previous) => ({ ...previous, [selected]: null }))}
-            close={() => onSelect(null)}
-            navigate={(direction) => {
-              if (!images || importing) return;
-              const index = images.findIndex((item) => item.path === selected);
-              const next = index >= 0 && images[index + direction];
-              if (!next) return;
-              setLinked(undefined);
-              setExported(undefined);
-              onSelect(next.path);
-            }}
-          >
-            <div className="absolute inset-x-0 bottom-0 flex max-h-[60%] flex-col items-center overflow-y-auto bg-gradient-to-t from-black via-black/80 to-transparent px-gutter pb-4 pt-8 text-center">
-              {linked === false && (
-                <div role="status" className="text-xs text-zinc-300">
-                  {t('mobile.storage.localCopy')}
-                  <div dir="ltr" className="break-all">
-                    {selected}
-                  </div>
-                </div>
-              )}
-              {exported !== undefined && (
-                <p role="status" className="text-sm">
-                  {t(exported ? 'export.status.success' : 'export.status.failed')}
-                </p>
-              )}
-              <div className="flex flex-wrap justify-center gap-2 pt-2">
-                {!virtual && (
-                  <button
-                    disabled={importing}
-                    className="min-h-touch rounded-control bg-sheet/90 px-gutter text-sm"
-                    onClick={exportPair}
-                  >
-                    {t('mobile.storage.exportPair')}
-                  </button>
-                )}
-                <button
-                  disabled={importing}
-                  className="flex min-h-touch items-center gap-2 rounded-control bg-sheet/90 px-5 font-medium text-accent active:bg-control"
-                  onClick={() => setEditing(true)}
-                >
-                  <SlidersHorizontal size={20} />
-                  {t('contextMenus.editor.editImage')}
-                </button>
-              </div>
-            </div>
-          </LocalViewer>
-        )
       )}
     </>
   );

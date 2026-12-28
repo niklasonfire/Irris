@@ -22,11 +22,13 @@ pub async fn mobile_immich_stacks(app_handle: AppHandle, scope: String) -> Resul
         .into_iter()
         .filter_map(|stack| {
             let members = stack.assets.iter().map(|a| a.id.clone()).collect();
+            let checksums = super::super::gallery::stack_checksums(&stack);
             let cover = stack
                 .assets
                 .into_iter()
                 .find(|a| a.id == stack.primary_asset_id && a.kind == "IMAGE" && !a.is_trashed)?;
             Some(Saved {
+                checksums,
                 cover: Photo::from(cover),
                 members,
             })

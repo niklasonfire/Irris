@@ -33,7 +33,6 @@
     },
     "importFailed": "Không thể nhập ảnh",
     "libraryFailed": "Không thể tải thư viện",
-    "local": "Cục bộ",
     "localUpload": {
       "save": "Lưu vào Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Đã lưu phiên bản trên thiết bị và đưa vào hàng đợi tải lên Immich."
     },
+    "remoteUnavailable": "Ảnh không khả dụng. Hãy kiểm tra kết nối với Immich.",
     "search": "Tìm kiếm",
     "storage": {
       "exportPair": "Xuất ảnh và .rrdata",

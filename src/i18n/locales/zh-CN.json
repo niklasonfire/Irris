@@ -33,7 +33,6 @@
     },
     "importFailed": "无法导入照片",
     "libraryFailed": "无法加载图库",
-    "local": "本地",
     "localUpload": {
       "save": "保存到 Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "版本已保存在本机，等待上传到 Immich。"
     },
+    "remoteUnavailable": "照片不可用。请检查与 Immich 的连接。",
     "search": "搜索",
     "storage": {
       "exportPair": "导出照片和 .rrdata",

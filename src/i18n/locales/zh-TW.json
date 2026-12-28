@@ -33,7 +33,6 @@
     },
     "importFailed": "無法匯入相片",
     "libraryFailed": "無法載入圖庫",
-    "local": "本機",
     "localUpload": {
       "save": "儲存至 Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "版本已儲存在裝置上，等待上傳至 Immich。"
     },
+    "remoteUnavailable": "相片無法使用。請檢查與 Immich 的連線。",
     "search": "搜尋",
     "storage": {
       "exportPair": "匯出照片與 .rrdata",

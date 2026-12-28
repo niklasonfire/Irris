@@ -101,7 +101,7 @@
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,
-@@ -861,8 +896,60 @@
+@@ -861,8 +896,64 @@
              integrations::tethering::tether_get_preview,
              integrations::tethering::tether_autofocus,
              adjustments::guided_perspective::calculate_guided_perspective,
@@ -146,6 +146,10 @@
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::timeline::mobile_immich_cities,
 +            #[cfg(target_os = "android")]
++            integrations::immich::mobile::gallery::mobile_gallery_checksums,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::gallery::mobile_gallery_matches,
++            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::timeline::mobile_immich_page,
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::timeline::mobile_immich_months,
@@ -162,7 +166,7 @@
              integrations::immich::commands::immich_test_connection,
              integrations::immich::commands::immich_list_albums,
              integrations::immich::commands::immich_create_album,
-@@ -942,7 +1029,7 @@
+@@ -942,7 +1033,7 @@
              video::ai_maps::video_prepare_scene,
              video::ai_maps::video_depth_preview,
          ])

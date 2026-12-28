@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { thumbHashToDataURL } from 'thumbhash';
 
 export interface Photo {
+  checksum?: string | null;
   id: string;
   originalFileName: string;
   fileCreatedAt: string | null;

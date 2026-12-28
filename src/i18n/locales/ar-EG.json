@@ -33,7 +33,6 @@
     },
     "importFailed": "تعذّر استيراد الصورة",
     "libraryFailed": "تعذّر تحميل المكتبة",
-    "local": "محلي",
     "localUpload": {
       "save": "حفظ في Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "حُفظ الإصدار محليًا وهو بانتظار الرفع إلى Immich."
     },
+    "remoteUnavailable": "الصورة غير متاحة. تحقّق من الاتصال بـ Immich.",
     "search": "بحث",
     "storage": {
       "exportPair": "تصدير الصورة وملف ‎.rrdata",

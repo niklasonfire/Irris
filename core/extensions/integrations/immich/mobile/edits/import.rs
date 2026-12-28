@@ -1,10 +1,10 @@
 use super::{
-    super::{super::uploads::file_time, save},
+    super::{super::uploads::file_time, library_file, save},
     AppHandle, ImageMetadata, Original, Result, STORAGE, Serialize, Value, active_session,
     conflict, files, fs, get_primary_sidecar_path, is_supported_image_file, json, lock_sidecar,
     offline, original_for, read_edits, request_error, sync, write_file_atomic,
 };
-use crate::{adjustments::mobile_resources, platform::android::get_android_internal_library_root};
+use crate::adjustments::mobile_resources;
 use std::path::Path;
 
 #[derive(Serialize)]
@@ -104,14 +104,7 @@ pub async fn mobile_immich_import(
     adjustments: Value,
 ) -> Result<Imported> {
     let client = active_session(&scope)?.ok_or("offline")?;
-    let root = get_android_internal_library_root()
-        .map_err(|_| STORAGE)?
-        .canonicalize()
-        .map_err(|_| STORAGE)?;
-    let source = Path::new(&path).canonicalize().map_err(|_| STORAGE)?;
-    if !source.starts_with(root) || !is_supported_image_file(&source) || !source.is_file() {
-        return Err("invalid");
-    }
+    let source = library_file(&path)?;
     mobile_resources::fingerprint(&path, &adjustments).map_err(|_| "render")?;
     let candidate = {
         let _guard = lock_sidecar(&get_primary_sidecar_path(&source));

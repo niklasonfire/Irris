@@ -33,7 +33,6 @@
     },
     "importFailed": "Kan foto niet importeren",
     "libraryFailed": "Kan bibliotheek niet laden",
-    "local": "Lokaal",
     "localUpload": {
       "save": "Opslaan in Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Versie lokaal opgeslagen en in de wachtrij voor upload naar Immich."
     },
+    "remoteUnavailable": "Foto niet beschikbaar. Controleer de verbinding met Immich.",
     "search": "Zoeken",
     "storage": {
       "exportPair": "Foto en .rrdata exporteren",

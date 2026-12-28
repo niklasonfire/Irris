@@ -33,7 +33,6 @@
     },
     "importFailed": "Fotoğraf içe aktarılamadı",
     "libraryFailed": "Kitaplık yüklenemedi",
-    "local": "Yerel",
     "localUpload": {
       "save": "Immich’e kaydet"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Sürüm cihaza kaydedildi ve Immich’e yüklenmeyi bekliyor."
     },
+    "remoteUnavailable": "Fotoğraf kullanılamıyor. Immich bağlantınızı kontrol edin.",
     "search": "Arama",
     "storage": {
       "exportPair": "Fotoğrafı ve .rrdata dosyasını dışa aktar",

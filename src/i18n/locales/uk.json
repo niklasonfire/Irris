@@ -33,7 +33,6 @@
     },
     "importFailed": "Не вдалося імпортувати фото",
     "libraryFailed": "Не вдалося завантажити бібліотеку",
-    "local": "Локальні",
     "localUpload": {
       "save": "Зберегти в Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Версію збережено на пристрої. Вона очікує на надсилання в Immich."
     },
+    "remoteUnavailable": "Фото недоступне. Перевірте з’єднання з Immich.",
     "search": "Пошук",
     "storage": {
       "exportPair": "Експорт фото й .rrdata",

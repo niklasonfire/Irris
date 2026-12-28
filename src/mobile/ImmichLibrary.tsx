@@ -4,13 +4,16 @@ import type { SearchSelection } from './ImmichSearch';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved } from './ImmichViewer';
 import { Thumbnail, type Photo } from './ImmichThumbnail';
-import { LoaderCircle, Layers } from 'lucide-react';
+import type { ImageFile } from '@rapidraw/types/library';
+import { mergeGallery, type GalleryItem } from './gallery';
+import { Cloud, LoaderCircle, Layers } from 'lucide-react';
 import {
   createContext,
   useContext,
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -40,8 +43,8 @@ export interface Timeline extends Page {
   connectionError?: string | null;
 }
 
-function groupDays(items: Photo[]) {
-  const days = new Map<string, Photo[]>();
+function groupDays(items: GalleryItem[]) {
+  const days = new Map<string, GalleryItem[]>();
   for (const photo of items) {
     const day =
       photo.fileCreatedAt && Number.isFinite(Date.parse(photo.fileCreatedAt)) ? photo.fileCreatedAt.slice(0, 10) : '';
@@ -51,11 +54,11 @@ function groupDays(items: Photo[]) {
   return days;
 }
 
-function firstPage(timeline: Timeline, filtered: boolean) {
+function firstPage(timeline: Timeline | undefined, filtered: boolean) {
   return {
     source: timeline,
-    items: filtered ? [] : timeline.items,
-    more: filtered || timeline.more,
+    items: filtered ? [] : (timeline?.items ?? []),
+    more: filtered || !!timeline?.more,
     page: filtered ? 0 : 1,
     month: '',
   };
@@ -63,7 +66,7 @@ function firstPage(timeline: Timeline, filtered: boolean) {
 
 const StackContext = createContext<{ stacks: Map<string, Saved>; applySaved: (saved: Saved) => void } | null>(null);
 
-export function ImmichStacks({ timeline, children }: { timeline: Timeline; children: ReactNode }) {
+export function ImmichStacks({ timeline, children }: { timeline?: Timeline; children: ReactNode }) {
   const [stacks, setStacks] = useState(new Map<string, Saved>());
   const [source, setSource] = useState(timeline);
   if (source !== timeline) {
@@ -72,6 +75,7 @@ export function ImmichStacks({ timeline, children }: { timeline: Timeline; child
   }
   useEffect(() => {
     let active = true;
+    if (!timeline) return;
     void invoke<Saved[]>('mobile_immich_stacks', { scope: timeline.scope })
       .then((results) => {
         if (!active) return;
@@ -100,14 +104,28 @@ export function ImmichLibrary({
   timeline,
   albumId,
   search,
+  local,
 }: {
-  timeline: Timeline;
+  timeline?: Timeline;
+  local?: {
+    images?: ImageFile[];
+    checksums: Record<string, string>;
+    cached?: Set<string>;
+    selected: string | null;
+    selecting: boolean;
+    inert: boolean;
+    open: (path: string | null) => void;
+    failed: () => void;
+    toolbar: ReactNode;
+    tile: (image: ImageFile) => ReactNode;
+    viewer: (navigate: (step: number) => void) => ReactNode;
+  };
   albumId?: string;
   search?: SearchSelection;
 }) {
   const filtered = !!(albumId || search);
   const { t, i18n } = useTranslation();
-  const { scope } = timeline;
+  const scope = timeline?.scope ?? '';
   const { stacks, applySaved } = useContext(StackContext)!;
   const [months, setMonths] = useState<string[]>([]);
   const [visibleMonth, setVisibleMonth] = useState('');
@@ -162,7 +180,7 @@ export function ImmichLibrary({
 
   useEffect(() => {
     let active = true;
-    if (!filtered) {
+    if (!filtered && timeline) {
       void invoke<string[]>('mobile_immich_months', { scope })
         .then((values) => {
           if (active) setMonths(values);
@@ -202,21 +220,29 @@ export function ImmichLibrary({
   );
 
   useEffect(() => {
-    if (!end.current || !result.more || failed || busy) return;
+    if (!end.current || local?.selecting || !result.more || failed || busy) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) void load(result.month, result.page + 1);
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void load(result.month, result.page + 1);
       },
       { root: grid.current, rootMargin: '160px' },
     );
+    // Older local imports can extend well past the last loaded page of the timeline.
+    const remote = grid.current?.querySelectorAll('[data-remote]');
+    if (remote?.length) observer.observe(remote[remote.length - 1]);
     observer.observe(end.current);
     return () => observer.disconnect();
-  }, [result, failed, busy, load]);
+  }, [result, failed, busy, load, local?.selecting, stacks, local?.checksums]);
+
+  useLayoutEffect(() => {
+    if (!result.month || result.page !== 1) return;
+    grid.current?.querySelector(`[data-month="${result.month}"]`)?.scrollIntoView({ block: 'start' });
+  }, [result]);
 
   function jump(index: number) {
     const month = months[index];
     const target = grid.current!.querySelector<HTMLElement>(`[data-month="${month}"]`);
-    if (target) {
+    if (target && result.items.some((item) => item.fileCreatedAt?.startsWith(month))) {
       generation.current++;
       setBusy(false);
       setFailed(undefined);
@@ -227,7 +253,7 @@ export function ImmichLibrary({
 
   const [replay, setReplay] = useState<Replay>();
   useEffect(() => {
-    if (filtered) return;
+    if (filtered || !timeline) return;
     let active = true;
     let running = false;
     let next: boolean | undefined;
@@ -266,102 +292,150 @@ export function ImmichLibrary({
     };
   }, [scope, timeline, filtered, applySaved]);
 
-  const problem = replay?.error || timeline.connectionError;
+  const problem = replay?.error || timeline?.connectionError;
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' });
-  const items = useMemo(
-    () =>
-      Array.from(
-        new Map(
-          result.items.map((item) => {
-            const photo = stacks.get(item.id)?.cover ?? item;
-            return [photo.id, photo];
-          }),
-        ).values(),
-      ),
-    [result.items, stacks],
-  );
+  const items = useMemo(() => {
+    const merged = mergeGallery(local?.images ?? [], local?.checksums ?? {}, result.items, stacks, local?.cached);
+    return local?.selecting ? merged.filter((item) => item.local) : merged;
+  }, [local?.images, local?.checksums, local?.cached, local?.selecting, result.items, stacks]);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
+  const reportFailure = useEffectEvent(() => local?.failed());
+  useEffect(() => {
+    if (!grid.current || !local?.images?.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const paths = entries
+          .filter((entry) => entry.isIntersecting)
+          .map((entry) => entry.target.getAttribute('data-path')!);
+        if (paths.length) void invoke('update_thumbnail_queue', { paths }).catch(() => reportFailure());
+      },
+      { root: grid.current, rootMargin: '200px' },
+    );
+    grid.current.querySelectorAll('[data-path]').forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, [days, local?.images]);
+
+  useEffect(() => {
+    if (local?.selected) {
+      grid.current
+        ?.querySelector<HTMLButtonElement>(`[data-path="${CSS.escape(local.selected)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [local?.selected, days]);
+
+  function navigate(id: string, step: number, select: (photo?: Photo) => void) {
+    const index = items.findIndex((item) => item.key === id || item.local?.path === id);
+    const next = index >= 0 && items[index + step];
+    if (!next) return;
+    local?.open(next.local?.path ?? null);
+    select(next.local ? undefined : next.remote);
+  }
+
   return (
-    <ImmichViewer stacks={stacks} scope={scope} items={items} onSaved={applySaved}>
+    <ImmichViewer stacks={stacks} scope={scope} navigate={navigate} onSaved={applySaved}>
       {(open) => (
-        <div className="relative flex h-full flex-col">
-          {timeline.offline && (
-            <div role="status" className="px-4 py-1 text-sm text-accent">
-              {t('immich.sync.offline')}
-            </div>
-          )}
-          {!filtered && (problem || !!replay?.pending) && (
-            <button
-              className="min-h-touch px-4 text-sm text-accent"
-              onClick={() => window.dispatchEvent(new Event('immich-retry'))}
-            >
-              {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
-              {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
-              {t('ui.errors.retry')}
-            </button>
-          )}
-          {failed && (
-            <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
-              {t(failed.message)} · {t('ui.errors.retry')}
-            </button>
-          )}
-          <div
-            ref={grid}
-            onTouchStart={zoom}
-            onTouchMove={zoom}
-            onTouchEnd={zoom}
-            onTouchCancel={zoom}
-            className="min-h-0 flex-1 touch-pan-y overflow-y-auto"
-            onScroll={(event) => {
-              const area = event.currentTarget.getBoundingClientRect();
-              const month = document
-                .elementFromPoint(area.left + area.width / 2, area.top + 12)
-                ?.closest<HTMLElement>('[data-month]')?.dataset.month;
-              if (month) setVisibleMonth(month);
-            }}
-          >
-            {!items.length && !result.more && (
-              <p className="p-5 text-muted">
-                {t(
-                  search
-                    ? 'library.search.noResults'
-                    : albumId
-                      ? 'library.grid.emptyAlbum'
-                      : 'library.grid.emptyViews.all',
-                )}
-              </p>
-            )}
-            {Array.from(days, ([day, photos]) => (
-              <div key={day} data-month={day.slice(0, 7)}>
-                {day && <h2 className="px-4 pt-4 pb-2 text-sm font-medium">{dates.format(new Date(day))}</h2>}
-                <div
-                  className="grid grid-cols-3 gap-0.5 landscape:grid-cols-6"
-                  style={{ gridTemplateColumns: columns ? `repeat(${columns},minmax(0,1fr))` : undefined }}
-                >
-                  {photos.map((photo) => (
-                    <div className="relative" key={photo.id}>
-                      <button className="block w-full" aria-label={photo.originalFileName} onClick={() => open(photo)}>
-                        <Thumbnail scope={scope} photo={photo} />
-                      </button>
-                      {stacks.has(photo.id) && (
-                        <button
-                          aria-label={t('mobile.versions.stack')}
-                          className="absolute end-0 top-0 icon-button"
-                          onClick={() => open(photo, true)}
-                        >
-                          <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+        <>
+          {local?.viewer((step) => navigate(local.selected!, step, open))}
+          <div inert={local?.inert} className="relative flex h-full flex-col">
+            {timeline?.offline && (
+              <div role="status" className="px-4 py-1 text-sm text-accent">
+                {t('immich.sync.offline')}
               </div>
-            ))}
-            <div ref={end} className="h-px" />
+            )}
+            {!filtered && (problem || !!replay?.pending) && (
+              <button
+                className="min-h-touch px-4 text-sm text-accent"
+                onClick={() => window.dispatchEvent(new Event('immich-retry'))}
+              >
+                {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
+                {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
+                {t('ui.errors.retry')}
+              </button>
+            )}
+            {failed && (
+              <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
+                {t(failed.message)} · {t('ui.errors.retry')}
+              </button>
+            )}
+            <div
+              ref={grid}
+              onTouchStart={zoom}
+              onTouchMove={zoom}
+              onTouchEnd={zoom}
+              onTouchCancel={zoom}
+              className="min-h-0 flex-1 touch-pan-y overflow-y-auto"
+              onScroll={(event) => {
+                const area = event.currentTarget.getBoundingClientRect();
+                const month = document
+                  .elementFromPoint(area.left + area.width / 2, area.top + 12)
+                  ?.closest<HTMLElement>('[data-month]')?.dataset.month;
+                if (month) setVisibleMonth(month);
+              }}
+            >
+              {local?.toolbar}
+              {!items.length && !result.more && (!local || local.images) && (
+                <p className="p-5 text-muted">
+                  {t(
+                    search
+                      ? 'library.search.noResults'
+                      : albumId
+                        ? 'library.grid.emptyAlbum'
+                        : 'library.grid.emptyViews.all',
+                  )}
+                </p>
+              )}
+              {Array.from(days, ([day, photos]) => (
+                <div key={day} data-month={day.slice(0, 7)}>
+                  {day && <h2 className="px-4 pt-4 pb-2 text-sm font-medium">{dates.format(new Date(day))}</h2>}
+                  <div
+                    className="grid grid-cols-3 gap-0.5 landscape:grid-cols-6"
+                    style={{ gridTemplateColumns: columns ? `repeat(${columns},minmax(0,1fr))` : undefined }}
+                  >
+                    {photos.map(({ key, cloud, local: image, remote: photo }) => (
+                      <div className="relative" key={key} data-remote={photo?.id}>
+                        {image
+                          ? local?.tile(image)
+                          : photo && (
+                              <button
+                                className="block w-full"
+                                aria-label={photo.originalFileName}
+                                onClick={() => open(photo)}
+                              >
+                                <Thumbnail scope={scope} photo={photo} />
+                              </button>
+                            )}
+                        {cloud && (
+                          <Cloud
+                            aria-label={t('immich.settings.title')}
+                            role="img"
+                            size={23}
+                            className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
+                          />
+                        )}
+                        {photo && !local?.selecting && stacks.has(photo.id) && (
+                          <button
+                            aria-label={t('mobile.versions.stack')}
+                            className="absolute end-0 top-0 icon-button"
+                            onClick={() => open(photo, true)}
+                          >
+                            <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div ref={end} className="h-px" />
+            </div>
+            {busy && (
+              <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
+            )}
+            {!local?.selecting && months.length > 1 && (
+              <TimeRail months={months} visibleMonth={visibleMonth} jump={jump} />
+            )}
           </div>
-          {busy && <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />}
-          {months.length > 1 && <TimeRail months={months} visibleMonth={visibleMonth} jump={jump} />}
-        </div>
+        </>
       )}
     </ImmichViewer>
   );
@@ -512,7 +586,7 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
         )}
       </button>
       <button type="button" className="min-h-touch text-accent" onClick={onLocal}>
-        {t('mobile.local')}
+        {t('video.timelapse.photos')}
       </button>
     </form>
   );

@@ -33,7 +33,6 @@
     },
     "importFailed": "Could not import photo",
     "libraryFailed": "Could not load library",
-    "local": "Local",
     "localUpload": {
       "save": "Save to Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Version saved locally and queued for upload to Immich."
     },
+    "remoteUnavailable": "Photo unavailable. Check your connection to Immich.",
     "search": "Search",
     "storage": {
       "exportPair": "Export photo and .rrdata",

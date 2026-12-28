@@ -33,7 +33,6 @@
     },
     "importFailed": "Nepavyko importuoti nuotraukos",
     "libraryFailed": "Nepavyko įkelti bibliotekos",
-    "local": "Vietiniai",
     "localUpload": {
       "save": "Išsaugoti „Immich“"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."
     },
+    "remoteUnavailable": "Nuotrauka nepasiekiama. Patikrinkite ryšį su „Immich“.",
     "search": "Paieška",
     "storage": {
       "exportPair": "Eksportuoti nuotrauką ir .rrdata",

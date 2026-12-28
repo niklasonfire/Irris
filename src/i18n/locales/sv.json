@@ -33,7 +33,6 @@
     },
     "importFailed": "Kunde inte importera fotot",
     "libraryFailed": "Kunde inte läsa in biblioteket",
-    "local": "Lokalt",
     "localUpload": {
       "save": "Spara i Immich"
     },
@@ -45,6 +44,7 @@
     "queue": {
       "saved": "Versionen har sparats lokalt och väntar på uppladdning till Immich."
     },
+    "remoteUnavailable": "Fotot är inte tillgängligt. Kontrollera anslutningen till Immich.",
     "search": "Sök",
     "storage": {
       "exportPair": "Exportera foto och .rrdata",

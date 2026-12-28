@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "未完了",
+      "resume": "再開",
+      "storage": "保存できませんでした。空き容量を確認してください。",
+      "unpin": "アルバムの固定を解除"
+    },
+    "compare": {
+      "choose": "現在の編集を選択してください。もう一方はスナップショットとして残ります。",
+      "device": "この端末",
+      "updated": "編集が変更されました。もう一度比較してください。"
+    },
+    "connection": {
+      "forbidden": "このキーには必要な権限がありません。",
+      "storage": "Android の安全なストレージを利用できません。",
+      "unauthorized": "API キーを確認してください。",
+      "version": "Immich 2.5.0 以降が必要です。"
+    },
+    "diagnostics": {
+      "empty": "記録されたエラーはありません",
+      "failed": "操作に失敗しました",
+      "record": "レンダリングエラーを記録",
+      "title": "レンダリングログ"
+    },
+    "disconnected": "Immich に接続されていません",
+    "discovery": {
+      "prompt": "写真の内容を入力",
+      "unavailable": "この検索は Immich サーバーで利用できません。"
+    },
+    "editor": {
+      "saveFailed": "変更を保存できませんでした"
+    },
+    "importFailed": "写真を読み込めませんでした",
+    "libraryFailed": "ライブラリを読み込めませんでした",
+    "local": "ローカル",
+    "localUpload": {
+      "save": "Immich に保存"
+    },
+    "offline": {
+      "pin": "オフラインで利用可能にする",
+      "unpin": "オフラインの固定を解除"
+    },
+    "openFailed": "写真を開けませんでした",
+    "queue": {
+      "saved": "バージョンを端末に保存しました。Immich へのアップロード待ちです。"
+    },
+    "search": "検索",
+    "storage": {
+      "exportPair": "写真と .rrdata を書き出す",
+      "importPair": "次のファイルと一緒に読み込む {{name}}.rrdata",
+      "localCopy": "変更はローカルコピーにのみ保存されます"
+    },
+    "studio": {
+      "localExport": "端末に書き出す",
+      "looks": "ルック",
+      "share": "共有",
+      "tools": "ツール"
+    },
+    "sync": {
+      "conflict": "編集が競合しています。両方のバージョンを保存し、この写真の同期を一時停止しました。"
+    },
+    "versions": {
+      "edit": "このバージョンを編集",
+      "stack": "スタック",
+      "unlinked": "関連付けられたスナップショットはありません"
+    }
+  }
+}

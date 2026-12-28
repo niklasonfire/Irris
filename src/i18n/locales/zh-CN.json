@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "未完成",
+      "resume": "继续",
+      "storage": "保存失败。请检查可用空间。",
+      "unpin": "取消固定相册"
+    },
+    "compare": {
+      "choose": "选择当前编辑版本。另一版本将保留为快照。",
+      "device": "此设备",
+      "updated": "编辑版本已更改，请重新比较。"
+    },
+    "connection": {
+      "forbidden": "此密钥缺少所需权限。",
+      "storage": "Android 安全存储不可用。",
+      "unauthorized": "请检查 API 密钥。",
+      "version": "需要 Immich 2.5.0 或更高版本。"
+    },
+    "diagnostics": {
+      "empty": "尚未记录任何错误",
+      "failed": "操作失败",
+      "record": "记录渲染错误",
+      "title": "渲染日志"
+    },
+    "disconnected": "未连接到 Immich",
+    "discovery": {
+      "prompt": "描述照片内容",
+      "unavailable": "Immich 服务器暂不支持此搜索。"
+    },
+    "editor": {
+      "saveFailed": "无法保存更改"
+    },
+    "importFailed": "无法导入照片",
+    "libraryFailed": "无法加载图库",
+    "local": "本地",
+    "localUpload": {
+      "save": "保存到 Immich"
+    },
+    "offline": {
+      "pin": "设为离线可用",
+      "unpin": "取消离线固定"
+    },
+    "openFailed": "无法打开照片",
+    "queue": {
+      "saved": "版本已保存在本机，等待上传到 Immich。"
+    },
+    "search": "搜索",
+    "storage": {
+      "exportPair": "导出照片和 .rrdata",
+      "importPair": "同时导入 {{name}}.rrdata",
+      "localCopy": "更改仅保存在本地副本中"
+    },
+    "studio": {
+      "localExport": "导出到本地",
+      "looks": "风格",
+      "share": "分享",
+      "tools": "工具"
+    },
+    "sync": {
+      "conflict": "编辑冲突。两个版本均已保存，这张照片的同步已暂停。"
+    },
+    "versions": {
+      "edit": "编辑此版本",
+      "stack": "堆栈",
+      "unlinked": "没有关联的快照"
+    }
+  }
+}

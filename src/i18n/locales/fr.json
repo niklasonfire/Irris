@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Incomplet",
+      "resume": "Reprendre",
+      "storage": "Échec de l’enregistrement. Vérifiez l’espace libre.",
+      "unpin": "Désépingler l’album"
+    },
+    "compare": {
+      "choose": "Choisissez la version actuelle. L’autre sera conservée comme instantané.",
+      "device": "Cet appareil",
+      "updated": "Une version a changé. Comparez-les à nouveau."
+    },
+    "connection": {
+      "forbidden": "Droits insuffisants pour cette clé.",
+      "storage": "Le stockage sécurisé Android est indisponible.",
+      "unauthorized": "Vérifiez votre clé API.",
+      "version": "Immich 2.5.0 ou ultérieur requis."
+    },
+    "diagnostics": {
+      "empty": "Aucune erreur enregistrée",
+      "failed": "Échec de l’opération",
+      "record": "Enregistrer les erreurs de rendu",
+      "title": "Journal de rendu"
+    },
+    "disconnected": "Aucune connexion à Immich",
+    "discovery": {
+      "prompt": "Décrire une photo",
+      "unavailable": "Cette recherche est indisponible sur le serveur Immich."
+    },
+    "editor": {
+      "saveFailed": "Impossible d’enregistrer les modifications"
+    },
+    "importFailed": "Impossible d’importer la photo",
+    "libraryFailed": "Impossible de charger la bibliothèque",
+    "local": "Local",
+    "localUpload": {
+      "save": "Enregistrer dans Immich"
+    },
+    "offline": {
+      "pin": "Rendre disponible hors connexion",
+      "unpin": "Retirer l’épingle hors connexion"
+    },
+    "openFailed": "Impossible d’ouvrir la photo",
+    "queue": {
+      "saved": "Version enregistrée sur cet appareil, en attente d’envoi vers Immich."
+    },
+    "search": "Recherche",
+    "storage": {
+      "exportPair": "Exporter la photo et le fichier .rrdata",
+      "importPair": "Importer avec {{name}}.rrdata",
+      "localCopy": "Les modifications sont enregistrées uniquement dans la copie locale"
+    },
+    "studio": {
+      "localExport": "Exporter sur l’appareil",
+      "looks": "Styles",
+      "share": "Partager",
+      "tools": "Outils"
+    },
+    "sync": {
+      "conflict": "Conflit de modifications. Les deux versions sont conservées. La synchronisation de cette photo est suspendue."
+    },
+    "versions": {
+      "edit": "Modifier cette version",
+      "stack": "Pile",
+      "unlinked": "Aucun instantané associé"
+    }
+  }
+}

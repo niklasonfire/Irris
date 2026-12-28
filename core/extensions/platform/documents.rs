@@ -1,0 +1,165 @@
+use super::android::{get_android_internal_library_root, resolve_android_content_uri_name};
+use crate::decode::formats::is_supported_image_file;
+use crate::metadata::sidecar::{ImageMetadata, get_primary_sidecar_path, parse_sidecar};
+use serde_json::json;
+use std::path::Path;
+use tauri::{
+    Manager, State, Wry,
+    plugin::{Builder, PluginHandle, TauriPlugin},
+};
+use uuid::Uuid;
+
+pub struct Documents {
+    handle: PluginHandle<Wry>,
+}
+
+pub fn plugin() -> TauriPlugin<Wry> {
+    Builder::new("documents")
+        .setup(|app, api| {
+            app.manage(Documents {
+                handle: api
+                    .register_android_plugin("io.github.CyberTimon.RapidRAW", "DocumentsPlugin")?,
+            });
+            Ok(())
+        })
+        .build()
+}
+
+#[tauri::command]
+pub async fn mobile_copy_log(documents: State<'_, Documents>, text: String) -> Result<(), ()> {
+    documents
+        .handle
+        .run_mobile_plugin_async("copyLog", json!({"text":text}))
+        .await
+        .map_err(|_| ())
+}
+
+#[tauri::command]
+pub async fn mobile_pick_folder(
+    documents: State<'_, Documents>,
+) -> Result<Option<Vec<String>>, String> {
+    let mut files: Option<Vec<String>> = documents
+        .handle
+        .run_mobile_plugin_async("pickFolder", json!({}))
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(files) = &mut files {
+        files.retain(|file| is_supported_image_file(file));
+        files.sort_unstable();
+    }
+    Ok(files)
+}
+
+#[tauri::command]
+pub async fn mobile_import_document(
+    documents: State<'_, Documents>,
+    name: String,
+    uri: Option<String>,
+    sidecar: Option<String>,
+) -> Result<String, String> {
+    if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())
+        || !is_supported_image_file(&name)
+        || name.contains("?vc=")
+        || (uri.is_none() && sidecar.is_some())
+    {
+        return Err("Invalid photo".into());
+    }
+    if let Some(uri) = &uri
+        && resolve_android_content_uri_name(uri)? != name
+    {
+        return Err("Photo name changed".into());
+    }
+    if let Some(uri) = &sidecar
+        && resolve_android_content_uri_name(uri)? != format!("{name}.rrdata")
+    {
+        return Err("Sidecar name mismatch".into());
+    }
+    let root = get_android_internal_library_root()?;
+    let staging = tempfile::tempdir_in(root.parent().ok_or("Missing library parent")?)
+        .map_err(|e| e.to_string())?;
+    let destination = root.join(Uuid::new_v4().to_string());
+    let path = destination.join(&name);
+    let staged = staging.path().join(&name);
+    documents
+        .handle
+        .run_mobile_plugin_async::<()>(
+            "copyPhoto",
+            json!({"file": staged, "path":path, "uri":uri,"sidecar":sidecar}),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let edits = get_primary_sidecar_path(&staged);
+    if edits.try_exists().map_err(|e| e.to_string())? {
+        let data = std::fs::read_to_string(edits).map_err(|e| e.to_string())?;
+        parse_sidecar(&data).ok_or("Invalid sidecar")?;
+    }
+    std::fs::rename(staging.path(), destination).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+async fn access(
+    documents: &Documents,
+    path: String,
+    operation: &str,
+) -> Result<Option<bool>, String> {
+    let source = Path::new(&path);
+    if !source
+        .canonicalize()
+        .map_err(|e| e.to_string())?
+        .starts_with(
+            get_android_internal_library_root()?
+                .canonicalize()
+                .map_err(|e| e.to_string())?,
+        )
+        || !is_supported_image_file(source)
+    {
+        return Err("Invalid library photo".into());
+    }
+    let empty = serde_json::to_string(&ImageMetadata::default()).map_err(|e| e.to_string())?;
+    documents
+        .handle
+        .run_mobile_plugin_async(operation, json!({"path":path,"empty":empty}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mobile_document_status(
+    documents: State<'_, Documents>,
+    path: String,
+    persist: bool,
+) -> Result<Option<bool>, String> {
+    access(&documents, path, if persist { "persist" } else { "status" }).await
+}
+
+#[tauri::command]
+pub async fn mobile_export_pair(
+    documents: State<'_, Documents>,
+    path: String,
+) -> Result<Option<bool>, String> {
+    access(&documents, path, "exportPair").await
+}
+
+#[tauri::command]
+pub async fn mobile_output(
+    app: tauri::AppHandle,
+    documents: State<'_, Documents>,
+    path: String,
+    adjustments: serde_json::Value,
+    share: bool,
+    tiff: bool,
+) -> Result<Option<bool>, String> {
+    let file = crate::export::render_mobile(&app, path, adjustments, share, tiff && !share).await?;
+    let result: Option<bool> = documents
+        .handle
+        .run_mobile_plugin_async(
+            if share { "shareImage" } else { "exportImage" },
+            json!({"file": file.to_string_lossy()}),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    if share && result == Some(true) {
+        file.keep().map_err(|e| e.to_string())?;
+    }
+    Ok(result)
+}

@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Incompleto",
+      "resume": "Riprendi",
+      "storage": "Salvataggio non riuscito. Controlla lo spazio libero.",
+      "unpin": "Rimuovi album dai preferiti offline"
+    },
+    "compare": {
+      "choose": "Scegli la versione corrente. L’altra verrà salvata come istantanea.",
+      "device": "Questo dispositivo",
+      "updated": "Una versione è cambiata. Confrontale di nuovo."
+    },
+    "connection": {
+      "forbidden": "Permessi insufficienti per questa chiave.",
+      "storage": "Archivio sicuro Android non disponibile.",
+      "unauthorized": "Verifica la chiave API.",
+      "version": "Richiede Immich 2.5.0 o successivo."
+    },
+    "diagnostics": {
+      "empty": "Nessun errore registrato",
+      "failed": "Operazione non riuscita",
+      "record": "Registra errori di rendering",
+      "title": "Registro di rendering"
+    },
+    "disconnected": "Nessuna connessione a Immich",
+    "discovery": {
+      "prompt": "Descrivi il contenuto della foto",
+      "unavailable": "Questa ricerca non è disponibile sul server Immich."
+    },
+    "editor": {
+      "saveFailed": "Impossibile salvare le modifiche"
+    },
+    "importFailed": "Impossibile importare la foto",
+    "libraryFailed": "Impossibile caricare la libreria",
+    "local": "Locale",
+    "localUpload": {
+      "save": "Salva in Immich"
+    },
+    "offline": {
+      "pin": "Rendi disponibile offline",
+      "unpin": "Rimuovi il contrassegno offline"
+    },
+    "openFailed": "Impossibile aprire la foto",
+    "queue": {
+      "saved": "Versione salvata sul dispositivo, in attesa di caricamento su Immich."
+    },
+    "search": "Cerca",
+    "storage": {
+      "exportPair": "Esporta foto e .rrdata",
+      "importPair": "Importa con {{name}}.rrdata",
+      "localCopy": "Le modifiche vengono salvate solo nella copia locale"
+    },
+    "studio": {
+      "localExport": "Esporta sul dispositivo",
+      "looks": "Stili",
+      "share": "Condividi",
+      "tools": "Strumenti"
+    },
+    "sync": {
+      "conflict": "Modifiche in conflitto. Entrambe le versioni sono salvate. Sincronizzazione sospesa per questa foto."
+    },
+    "versions": {
+      "edit": "Modifica questa versione",
+      "stack": "Pila",
+      "unlinked": "Nessuna istantanea collegata"
+    }
+  }
+}

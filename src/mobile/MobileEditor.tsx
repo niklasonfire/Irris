@@ -1,0 +1,909 @@
+import Waveform from '@rapidraw/components/panel/editor/Waveform';
+import { subscribeAnalytics } from '../utils/analytics';
+import MobileHistory from './MobileHistory';
+import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
+import { ResourceAlert, useResources } from './MobileResources';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import {
+  ChartNoAxesCombined,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  History,
+  LayoutGrid,
+  LoaderCircle,
+  Redo2,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Invokes } from '@rapidraw/types/invokes';
+import type { PersistedHistoryStep } from '@rapidraw/types/editor';
+import {
+  useEditorStore,
+  MAX_HISTORY,
+  ORIGIN_STEP,
+  persistedLabel,
+  syncedHistory,
+} from '@rapidraw/store/useEditorStore';
+import { getOriginalAdjustments, type Adjustments } from '@rapidraw/utils/adjustments';
+import {
+  clearSessionCaches,
+  forgetSentPatches,
+  loadImage,
+  prepareAdjustmentsPayload,
+} from '@rapidraw/utils/backendPayload';
+import { adjustmentsFromMetadata } from '@rapidraw/utils/developDefaults';
+import { errorCause, errorText } from '@rapidraw/utils/errors';
+import { isSameValue } from '@rapidraw/utils/editHistory';
+import { calculateTargetResolution } from '@rapidraw/utils/previewResolution';
+import MobileExport, { type OutputActions } from './MobileExport';
+import {
+  looks,
+  tools,
+  useDetailPreview,
+  type MobileTool,
+  type MobileImage,
+  type Parameter,
+  type Stroke,
+} from './MobileTools';
+
+interface MobileEditorProps extends OutputActions {
+  path: string;
+  onCopyCreated?: (path: string) => void;
+  preview?: string;
+  onClose: () => void;
+  onPersist?: () => Promise<void>;
+}
+
+interface Step {
+  id?: string;
+  label: string;
+  state?: Adjustments;
+}
+
+interface Session {
+  image: MobileImage;
+  steps: Step[];
+}
+
+function failureDetail(error: unknown) {
+  const message = errorText(error);
+  const cause = errorCause(message);
+  if (cause) return cause;
+  if (/wgpu adapter/i.test(message)) return 'GPU-ADAPTER';
+  if (/device (was )?lost/i.test(message)) return 'GPU-DEVICE';
+  if (/texture limit/i.test(message)) return 'GPU-LIMIT';
+  if (/readback|mapped GPU buffer|GPU map|async map a buffer/i.test(message)) return 'GPU-READBACK';
+  if (/validation error/i.test(message)) return 'GPU-VALIDATION';
+  if (/failed to encode preview/i.test(message)) return 'JPEG';
+  if (/preview rendering panicked/i.test(message)) return 'GPU-PANIC';
+  if (/no original image loaded/i.test(message)) return 'RR-SOURCE';
+  if (/worker/i.test(message)) return 'WORKER';
+  if (/invalid args|missing required key|command .* not found/i.test(message)) return 'IPC';
+  if (/unsupported/i.test(message)) return 'FORMAT';
+  if (/structuredClone/i.test(message)) return 'WEBVIEW';
+  return '';
+}
+
+interface PreviewRequest {
+  analytics: boolean;
+  adjustments: Adjustments;
+  interactive: boolean;
+  original: boolean;
+  resolution: number;
+}
+
+async function render({ analytics, adjustments, interactive, original, resolution }: PreviewRequest) {
+  const { payload, markSent } = prepareAdjustmentsPayload(original ? getOriginalAdjustments(adjustments) : adjustments);
+  const buffer = await invoke<ArrayBuffer>(Invokes.ApplyAdjustments, {
+    jsAdjustments: payload,
+    original,
+    isInteractive: interactive,
+    targetResolution: resolution,
+    requestAnalytics: analytics,
+    computeWaveform: analytics,
+  });
+  markSent();
+  return new Blob([interactive ? buffer.slice(24) : buffer], { type: 'image/jpeg' });
+}
+
+function usePreview(
+  adjustments: Adjustments,
+  interactive: boolean,
+  original: boolean,
+  resolution: number,
+  image: MobileImage,
+  path: string,
+  analytics: boolean,
+) {
+  const [frame, setFrame] = useState<PreviewRequest & { url: string }>();
+  const [before, setBefore] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const latest = useRef<PreviewRequest | null>(null);
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!resolution) return;
+    latest.current = {
+      adjustments,
+      interactive,
+      original,
+      resolution,
+      analytics: analytics && !interactive && !original,
+    };
+    async function update() {
+      if (busy.current) return;
+      busy.current = true;
+      while (latest.current) {
+        const job: PreviewRequest = latest.current;
+        try {
+          const blob = await render(job);
+          if (latest.current === job || (job.interactive && latest.current?.interactive)) {
+            if (job.original) setBefore(URL.createObjectURL(blob));
+            else setFrame({ ...job, url: URL.createObjectURL(blob) });
+            setFailed(undefined);
+          }
+        } catch (error) {
+          const code = failureDetail(error) || 'RR-PREVIEW';
+          const format = path
+            .match(/\.(jpe?g|hei[cf]|tiff?|png|webp|avif|jxl|dng|cr[23]|arw|raf|nef|rw2|orf)$/i)?.[1]
+            ?.toUpperCase();
+          const detail = `${code} · ${format ?? (image.is_raw ? 'RAW' : 'RGB')} ${image.width}×${image.height} · preview=${job.resolution} interactive=${job.interactive} original=${job.original}\n${errorText(error)}`;
+          void invoke('mobile_render_error', { detail }).catch(() => undefined);
+          if (latest.current === job) setFailed(code);
+        }
+        if (latest.current === job) break;
+      }
+      busy.current = false;
+    }
+    if (!original) setBefore(undefined);
+    void update();
+    return () => {
+      latest.current = null;
+    };
+  }, [adjustments, interactive, original, resolution, image, path, analytics]);
+  useEffect(
+    () => () => {
+      if (frame) URL.revokeObjectURL(frame.url);
+    },
+    [frame],
+  );
+  useEffect(
+    () => () => {
+      if (before) URL.revokeObjectURL(before);
+    },
+    [before],
+  );
+  return { frame, before, failed };
+}
+
+const iconButton =
+  'grid size-[clamp(44px,12vw,3rem)] shrink-0 place-items-center rounded-full active:bg-white/15 disabled:opacity-35';
+const badge = 'relative rounded-xl bg-zinc-900/90 px-5 py-3 text-amber-200 shadow-xl';
+const alertStyle = 'absolute bottom-3 mx-4 rounded-lg bg-zinc-900/95 p-3 text-center text-red-200';
+
+export default function MobileEditor(props: MobileEditorProps) {
+  const { path, preview, onClose } = props;
+  const { t } = useTranslation();
+  const [session, setSession] = useState<Session>();
+  const [failed, setFailed] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    let stage = t('settings.processing.imageCache');
+    async function open() {
+      await clearSessionCaches();
+      if (!active) return;
+      stage = t('editor.metadata.title');
+      const metadata = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path, reconcile: true });
+      if (!active) return;
+      stage = t('modals.collage.original');
+      const image = await loadImage<MobileImage>(path);
+      if (!active) return;
+      if (image.is_embedded_preview) {
+        setFailed(t('settings.processing.rawDecoding') + ' · ' + t('export.watermark.unreadable'));
+        return;
+      }
+      stage = t('editor.adjustments.title');
+      const base = adjustmentsFromMetadata(metadata.adjustments);
+      stage = t('editor.toolbar.history');
+      const history = await invoke<PersistedHistoryStep[]>(Invokes.HistoryList, { path });
+      if (!active) return;
+      const steps: Step[] = [
+        { id: ORIGIN_STEP, label: t('editor.history.initial') },
+        ...history.map((step) => ({ id: step.id, label: persistedLabel(step) })),
+      ];
+      steps[steps.length - 1].state = base;
+      setSession({ image, steps });
+    }
+    void open().catch((error) => {
+      if (active) {
+        const detail = [stage, failureDetail(error)].filter(Boolean).join(' · ');
+        setFailed(detail);
+        void invoke('mobile_render_error', { detail: `OPEN · ${detail}\n${errorText(error)}` }).catch(() => undefined);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [path, t]);
+  useEffect(() => {
+    if (session) return;
+    function back(event: Event) {
+      event.preventDefault();
+      onClose();
+    }
+    window.addEventListener('mobile-back', back);
+    return () => window.removeEventListener('mobile-back', back);
+  }, [session, onClose]);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('contextMenus.editor.editImage')}
+      className="fixed inset-0 z-20 flex flex-col bg-black select-none"
+    >
+      {session ? (
+        <Studio {...props} session={session} />
+      ) : (
+        <>
+          {preview && <img className="absolute inset-0 h-full w-full object-contain" src={preview} alt="" />}
+          <button
+            className={iconButton + ' relative m-2 bg-black/60'}
+            aria-label={t('modals.confirm.cancel')}
+            onClick={onClose}
+          >
+            <X />
+          </button>
+          {failed ? (
+            <p role="alert" className={alertStyle}>
+              {t('mobile.openFailed')} · {failed}
+            </p>
+          ) : (
+            <LoaderCircle className="absolute inset-0 m-auto animate-spin rounded-full bg-black/60 p-2" size={44} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const fit = { x: 0, y: 0, scale: 1 };
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const digits = (p: Parameter) => String(p.step).split('.')[1]?.length ?? 0;
+const display = (p: Parameter, a: Adjustments) =>
+  (p.min < 0 && p.read(a) > 0 ? '+' : '') + p.read(a).toFixed(digits(p));
+const position = (p: Parameter, value: number) => {
+  const scale = p.scale?.toPosition ?? Number;
+  return (100 * (scale(value) - scale(p.min))) / (scale(p.max) - scale(p.min));
+};
+type Point = { x: number; y: number };
+type Sheet = 'tools' | 'history' | 'snapshots' | 'export' | 'parameters';
+type Gesture = Point & {
+  stroke?: Stroke;
+  start: Adjustments;
+  parameter?: Parameter;
+  index: number;
+  view: typeof fit;
+  distance: number;
+  axis?: 'x' | 'y' | 'hold';
+};
+
+function Studio({
+  path,
+  session,
+  preview,
+  onClose,
+  onPersist,
+  onCopyCreated,
+  ...actions
+}: MobileEditorProps & { session: Session }) {
+  const { t, i18n } = useTranslation();
+  const { image } = session;
+  const [steps, setSteps] = useState(session.steps);
+  const [cursor, setCursor] = useState(steps.length - 1);
+  const base = steps[cursor].state!;
+  const [draft, setDraft] = useState(base);
+  const resources = useResources(path, base);
+  const free = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  const [tool, setTool] = useState<MobileTool>();
+  const [selectedIndex, setIndex] = useState(0);
+  const [sheet, setSheet] = useState<Sheet>();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [view, setView] = useState(fit);
+  const [scale, setScale] = useState(1);
+  const area = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [aspect, setAspect] = useState(image.width / image.height);
+  const pointers = useRef(new Map<number, Point>());
+  const gesture = useRef<Gesture | null>(null);
+  const timer = useRef<number>(0);
+  const [parameters, setParameters] = useState<Parameter[]>([]);
+  const index = selectedIndex < parameters.length ? selectedIndex : 0;
+  const param = parameters[index];
+  const { Panel, Overlay } = tool ?? {};
+  const [pending, setPending] = useState(false);
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const props = {
+    stage: original ? null : stage,
+    startStroke: start,
+    setPending,
+    path,
+    image,
+    refreshResources: resources.refresh,
+    zoom: view.scale,
+    base,
+    draft,
+    setDraft,
+    setParameters,
+    setDragging,
+  };
+  const width = Math.min(size.width, size.height * aspect);
+  const height = width / aspect;
+  const resolution =
+    width &&
+    calculateTargetResolution(
+      null,
+      Math.max(width, height) * scale,
+      window.devicePixelRatio,
+      Math.max(image.width, image.height) *
+        (draft.aiUpscaleEnabled && draft.activeTools.superResolution !== false ? 2 : 1),
+    );
+  const details = useDetailPreview(path, draft);
+  const [analytics, setAnalytics] = useState(false);
+  const [channel, setChannel] = useState('histogram');
+  const [clipping, setClipping] = useState(base.showClipping);
+  const hasHistogram = useEditorStore((s) => !!s.histogram);
+  const hasWaveform = useEditorStore((s) => !!s.waveform);
+  useEffect(() => {
+    let active = true;
+    subscribeAnalytics((source) => active && path === source).catch((error) =>
+      console.error('Failed to subscribe to analytics:', error),
+    );
+    return () => {
+      active = false;
+      useEditorStore.getState().setEditor({ histogram: null, waveform: null });
+    };
+  }, [path]);
+  const shown = useMemo(
+    () => ({ ...draft, crop: tool?.uncropped ? null : draft.crop, showClipping: analytics && clipping }),
+    [tool, draft, resources.revision, details.revision, analytics, clipping],
+  );
+  const { frame, before, failed } = usePreview(shown, dragging, original, resolution, image, path, analytics);
+  const ready = !!frame && !failed && !saving && !pending;
+  const confirmable =
+    ready &&
+    !details.message &&
+    !dragging &&
+    !selecting &&
+    !original &&
+    frame.adjustments === shown &&
+    !frame.interactive;
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      setView(fit);
+      setScale(1);
+    });
+    observer.observe(area.current!);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+  function stop() {
+    window.clearTimeout(timer.current);
+    gesture.current?.stroke?.(0, 0, 'cancel');
+    pointers.current.clear();
+    gesture.current = null;
+    setSelecting(false);
+    setDragging(false);
+    setOriginal(false);
+    setScale(view.scale);
+  }
+  function cancel() {
+    if (saving) return;
+    stop();
+    setSaveFailed(false);
+    if (sheet) setSheet(sheet === 'snapshots' ? 'history' : undefined);
+    else if (tool) {
+      setParameters([]);
+      setPending(false);
+      if (draft.masks !== base.masks || draft.aiPatches !== base.aiPatches) forgetSentPatches();
+      setDraft(base);
+      setTool(undefined);
+    } else onClose();
+  }
+  useEffect(() => {
+    function back(event: Event) {
+      event.preventDefault();
+      cancel();
+    }
+    window.addEventListener('mobile-back', back);
+    return () => window.removeEventListener('mobile-back', back);
+  });
+  function openTool(next: MobileTool) {
+    setSheet(undefined);
+    setSaveFailed(false);
+    setIndex(0);
+    setParameters(typeof next.parameters === 'function' ? next.parameters(image, base) : (next.parameters ?? []));
+    setTool(next);
+  }
+  async function commit(target?: number) {
+    if (saving || gesture.current) return;
+    if (target === undefined) {
+      if (!confirmable) return;
+      if (isSameValue(draft, base)) return cancel();
+    }
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      const entry = target === undefined ? undefined : steps[target];
+      const next = entry
+        ? (entry.state ?? adjustmentsFromMetadata(await invoke(Invokes.HistoryState, { path, id: entry.id })))
+        : draft;
+      const label = entry?.label ?? t(tool!.label);
+      await invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
+        path,
+        adjustments: next,
+        historyKind: entry ? 'tool' : (tool?.historyKind ?? 'tool'),
+        historyLabel: label,
+      });
+      const updated =
+        target === undefined
+          ? [...steps.slice(0, cursor + 1), { label, state: next }].slice(-MAX_HISTORY)
+          : steps.map((step, i) => (i === target ? { ...step, state: next } : step));
+      const historyIndex = target ?? updated.length - 1;
+      if (updated.some((step) => !step.state)) {
+        const persisted = await invoke<PersistedHistoryStep[]>(Invokes.HistoryList, { path }).catch(() => []);
+        const synced = syncedHistory(
+          {
+            history: updated.map((step) => step.state ?? null),
+            historyLabels: updated.map((step) => step.label),
+            historySteps: updated,
+            historyIndex,
+          },
+          persisted,
+        );
+        setSteps(
+          synced.historySteps.map(({ id }, i) => ({
+            id,
+            label: synced.historyLabels[i] || t('editor.history.initial'),
+            state: synced.history[i] ?? undefined,
+          })),
+        );
+        setCursor(synced.historyIndex);
+      } else {
+        setSteps(updated);
+        setCursor(historyIndex);
+      }
+      setParameters([]);
+      if (next.masks !== draft.masks || next.aiPatches !== draft.aiPatches) forgetSentPatches();
+      setDraft(next);
+      setTool(undefined);
+      setSheet(undefined);
+      await onPersist?.();
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  function location() {
+    const [a, b] = pointers.current.values();
+    return b
+      ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) }
+      : { ...a, distance: 0 };
+  }
+  function start(event: PointerEvent, stroke?: Stroke) {
+    const points = pointers.current;
+    if (!ready || points.size >= 2 || (!gesture.current && points.size)) return;
+    area.current!.setPointerCapture(event.pointerId);
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    window.clearTimeout(timer.current);
+    const touch: Gesture = { ...location(), start: draft, parameter: param, index, view };
+    gesture.current?.stroke?.(0, 0, 'cancel');
+    gesture.current = touch;
+    if (points.size === 2) {
+      setSelecting(false);
+      setDragging(false);
+      setOriginal(false);
+    } else if (stroke) {
+      touch.stroke = stroke;
+      setDragging(true);
+    } else {
+      timer.current = window.setTimeout(() => {
+        touch.axis = 'hold';
+        setOriginal(true);
+      }, 400);
+    }
+  }
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const touch = gesture.current;
+    if (!touch || !pointers.current.has(event.pointerId) || touch.axis === 'hold') return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touch.stroke) return touch.stroke(event.clientX, event.clientY, 'move');
+    const point = location();
+    const dx = point.x - touch.x,
+      dy = point.y - touch.y;
+    if (!touch.axis) {
+      if (!touch.distance && Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      window.clearTimeout(timer.current);
+      touch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    const param = touch.parameter;
+    if (touch.distance || !param) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const zoom = clamp(touch.view.scale * (touch.distance ? point.distance / touch.distance : 1), 1, 12);
+      const ratio = zoom / touch.view.scale;
+      const limitX = Math.max(0, (width * zoom - size.width) / 2),
+        limitY = Math.max(0, (height * zoom - size.height) / 2);
+      const x = touch.x - rect.left - rect.width / 2,
+        y = touch.y - rect.top - rect.height / 2;
+      setView({
+        scale: zoom,
+        x: clamp(x + dx - (x - touch.view.x) * ratio, -limitX, limitX),
+        y: clamp(y + dy - (y - touch.view.y) * ratio, -limitY, limitY),
+      });
+    } else if (touch.axis === 'y') {
+      setSelecting(true);
+      setIndex(clamp(touch.index + Math.round(dy / 44), 0, parameters.length - 1));
+    } else {
+      const scale = param.scale?.toPosition ?? Number;
+      const fromPosition = param.scale?.fromPosition ?? Number;
+      const next = fromPosition(
+        scale(param.read(touch.start)) + (dx * (scale(param.max) - scale(param.min)) * 0.4) / size.width,
+      );
+      const rounded = Number((Math.round(next / param.step) * param.step).toFixed(digits(param)));
+      setDragging(true);
+      setDraft(param.write(touch.start, clamp(rounded, param.min, param.max)));
+    }
+  }
+  function end(event: PointerEvent<HTMLDivElement>) {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (gesture.current?.stroke) {
+      gesture.current.stroke(event.clientX, event.clientY, event.type === 'pointerup' ? 'finish' : 'cancel');
+      gesture.current = null;
+    }
+    if (!pointers.current.size) stop();
+    else {
+      gesture.current = null;
+      setScale(view.scale);
+    }
+  }
+  const nav = [
+    { label: looks.label, Icon: looks.Icon, action: () => openTool(looks) },
+    { label: 'mobile.studio.tools', Icon: LayoutGrid, action: () => setSheet('tools') },
+    { label: 'export.title', Icon: Upload, action: () => setSheet('export') },
+  ] as const;
+  const titles = {
+    tools: 'mobile.studio.tools',
+    history: 'editor.toolbar.history',
+    snapshots: 'editor.snapshots.title',
+    export: 'export.title',
+    parameters: tool?.label ?? 'mobile.studio.tools',
+  } as const;
+  const value = param?.read(draft);
+  const zero = param ? position(param, clamp(0, param.min, param.max)) : 0;
+  return (
+    <>
+      <div inert={!!sheet || saving} className="relative flex min-h-0 flex-1 flex-col">
+        <header className="relative flex min-h-14 shrink-0 items-center justify-center bg-[#141517] px-2">
+          {tool ? (
+            <>
+              <button
+                disabled={parameters.length < 2}
+                onClick={() => setSheet('parameters')}
+                className="flex min-h-12 min-w-0 items-center gap-2 px-2 font-medium"
+              >
+                <span className="truncate">{t(param?.label ?? tool.label)}</span>
+                {param && (
+                  <output
+                    dir="ltr"
+                    className="rounded-full bg-amber-300/15 px-3 py-1 font-semibold text-amber-200 tabular-nums"
+                  >
+                    {display(param, draft)}
+                  </output>
+                )}
+                {parameters.length > 1 && <ChevronDown className="shrink-0" size={18} />}
+              </button>
+              {value !== undefined && (
+                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
+                  <div className="absolute -top-1 h-2 w-px bg-white" style={{ left: zero + '%' }} />
+                  <div
+                    className="absolute h-full bg-amber-300"
+                    style={{
+                      left: Math.min(zero, position(param, value)) + '%',
+                      width: Math.abs(position(param, value) - zero) + '%',
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
+                <ArrowLeft className="rtl:rotate-180" />
+              </button>
+              <span className="mx-1 flex-1 truncate text-sm text-zinc-300">{path.split('/').pop()}</span>
+              <button
+                className={iconButton + ' aria-pressed:text-amber-200'}
+                aria-pressed={analytics}
+                aria-label={t('editor.masks.toggleAnalyticsTooltip')}
+                onClick={() => setAnalytics(!analytics)}
+              >
+                <ChartNoAxesCombined />
+              </button>
+              <button
+                disabled={!cursor || !frame}
+                className={iconButton}
+                aria-label={t('contextMenus.editor.undo')}
+                onClick={() => commit(cursor - 1)}
+              >
+                <Undo2 />
+              </button>
+              <button
+                disabled={cursor === steps.length - 1 || !frame}
+                className={iconButton}
+                aria-label={t('contextMenus.editor.redo')}
+                onClick={() => commit(cursor + 1)}
+              >
+                <Redo2 />
+              </button>
+              <button
+                disabled={!frame}
+                className={iconButton}
+                aria-label={t('editor.toolbar.history')}
+                onClick={() => setSheet('history')}
+              >
+                <History />
+              </button>
+            </>
+          )}
+        </header>
+        {analytics && (
+          <div className="h-[min(11rem,28%)] shrink-0 [&_button]:min-h-10">
+            <Waveform
+              touch
+              displayMode={channel}
+              setDisplayMode={setChannel}
+              hasHistogram={hasHistogram}
+              hasWaveform={hasWaveform}
+              showClipping={clipping}
+              onToggleClipping={() => setClipping(!clipping)}
+            />
+          </div>
+        )}
+        {!tool && <ResourceAlert resources={resources} adjustments={base} />}
+        <div
+          ref={area}
+          className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden"
+          onPointerDown={start}
+          onPointerMove={move}
+          onPointerUp={end}
+          onPointerCancel={end}
+          onLostPointerCapture={end}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div
+            ref={setStage}
+            className="absolute"
+            style={{
+              width,
+              height,
+              transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')',
+            }}
+          >
+            {(frame || preview) && (
+              <img
+                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                src={frame?.url ?? preview}
+                alt=""
+                onLoad={({ currentTarget: img }) => {
+                  if (frame) setAspect(img.naturalWidth / img.naturalHeight);
+                }}
+              />
+            )}
+            {before && original && (
+              <img className="pointer-events-none absolute inset-0 h-full w-full object-contain" src={before} alt="" />
+            )}
+            {Overlay && !original && <Overlay {...props} />}
+          </div>
+          {selecting && (
+            <div className={badge}>
+              {parameters.map(
+                (p, i) =>
+                  Math.abs(i - index) <= 2 && (
+                    <div
+                      key={p.label}
+                      className={
+                        'flex min-h-10 items-center justify-between gap-5 ' +
+                        (i === index ? 'font-semibold' : 'text-zinc-400')
+                      }
+                    >
+                      <span>{t(p.label)}</span>
+                      <span dir="ltr">{display(p, draft)}</span>
+                    </div>
+                  ),
+              )}
+            </div>
+          )}
+          {original && before && <span className={badge + ' absolute top-3'}>{t('modals.collage.original')}</span>}
+          {(!frame || saving || pending || (original && !before)) && !failed && (
+            <LoaderCircle className="relative animate-spin rounded-full bg-black/60 p-2" size={44} />
+          )}
+          {details.message && !failed && !saveFailed && !original && (
+            <p
+              role={details.failed ? 'alert' : 'status'}
+              className={
+                'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-lg bg-zinc-900/95 p-2 text-sm [overflow-wrap:anywhere] ' +
+                (details.failed ? 'text-red-200' : 'text-amber-200')
+              }
+            >
+              {details.message}
+            </p>
+          )}
+          {(failed || saveFailed) && (
+            <p role="alert" className={alertStyle}>
+              {saveFailed
+                ? t('mobile.editor.saveFailed')
+                : t('video.timelapse.failedPhoto', { file: t('export.labels.image') }) + ' · ' + failed}
+            </p>
+          )}
+        </div>
+        {Panel && (
+          <div inert={pending} className="max-h-[36%] overflow-y-auto bg-[#141517]">
+            <Panel {...props} />
+          </div>
+        )}
+        {tool ? (
+          <footer className="flex min-h-16 shrink-0 items-center justify-between gap-2 bg-[#18191c] px-3 py-2">
+            <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
+              <X />
+            </button>
+            <tool.Icon size={22} className="text-zinc-400" />
+            <button
+              className={iconButton + ' bg-amber-300 text-zinc-950 active:bg-amber-100'}
+              disabled={!confirmable}
+              aria-label={t('modals.confirm.confirm')}
+              onClick={() => commit()}
+            >
+              <Check />
+            </button>
+          </footer>
+        ) : (
+          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-[#18191c] py-2">
+            {nav.map(({ label, Icon, action }) => (
+              <button
+                key={label}
+                disabled={!ready}
+                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-zinc-200 active:text-amber-200 disabled:opacity-40"
+                onClick={action}
+              >
+                <Icon size={22} className="text-amber-200" />
+                <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+      {sheet && (
+        <div
+          className="absolute inset-0 flex items-end bg-black/40"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) cancel();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-label={t(titles[sheet])}
+            aria-modal="true"
+            className="mx-auto flex max-h-[85%] w-full max-w-xl flex-col rounded-t-3xl bg-[#1c1d21] p-3 shadow-xl"
+          >
+            <header className="flex items-center justify-between gap-2 ps-4 font-medium">
+              <h2>{t(titles[sheet])}</h2>
+              {saving ? (
+                <LoaderCircle className="m-3 animate-spin" />
+              ) : (
+                <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
+                  <X />
+                </button>
+              )}
+            </header>
+            <div inert={saving} className="overflow-y-auto">
+              {sheet === 'tools' && (
+                <div
+                  lang={i18n.language}
+                  className="grid grid-cols-[repeat(auto-fit,minmax(min(10.75rem,100%),1fr))] gap-1"
+                >
+                  {tools
+                    .filter((item) => !free || !item.requiresAi)
+                    .map((item) => (
+                      <button
+                        key={item.label}
+                        className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl px-1 py-2 text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
+                        onClick={() => openTool(item)}
+                      >
+                        <item.Icon className="text-amber-200" />
+                        {t(item.label)}
+                      </button>
+                    ))}
+                </div>
+              )}
+              {(sheet === 'history' || sheet === 'snapshots') && (
+                <MobileHistory
+                  path={path}
+                  raw={image.is_raw}
+                  base={base}
+                  snapshots={sheet === 'snapshots'}
+                  showSnapshots={() => setSheet('snapshots')}
+                  onPersist={onPersist}
+                  onCopyCreated={onCopyCreated}
+                  setSaving={setSaving}
+                  preview={(next, state) => {
+                    forgetSentPatches();
+                    openTool(next);
+                    setDraft(state);
+                  }}
+                />
+              )}
+              {sheet === 'history' && (
+                <>
+                  {saveFailed && (
+                    <p role="alert" className="p-3 text-red-200">
+                      {t('mobile.editor.saveFailed')}
+                    </p>
+                  )}
+                  {steps
+                    .map(({ label }, i) => (
+                      <button
+                        key={i}
+                        disabled={i === cursor}
+                        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-amber-300/10 disabled:text-amber-200"
+                        onClick={() => commit(i)}
+                      >
+                        <span className="w-6 shrink-0 text-zinc-400">{i}</span>
+                        {label}
+                        {i === cursor && <Check size={18} className="ms-auto shrink-0" />}
+                      </button>
+                    ))
+                    .reverse()}
+                </>
+              )}
+              {sheet === 'parameters' &&
+                parameters.map((p, i) => (
+                  <button
+                    key={p.label}
+                    aria-pressed={i === index}
+                    className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-4 aria-pressed:bg-amber-300/10 aria-pressed:text-amber-200"
+                    onClick={() => {
+                      setIndex(i);
+                      setSheet(undefined);
+                    }}
+                  >
+                    {t(p.label)}
+                    <span dir="ltr">{display(p, draft)}</span>
+                  </button>
+                ))}
+              {sheet === 'export' && (
+                <MobileExport
+                  {...actions}
+                  resources={resources}
+                  path={path}
+                  adjustments={base}
+                  setSaving={setSaving}
+                  close={() => setSheet(undefined)}
+                />
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

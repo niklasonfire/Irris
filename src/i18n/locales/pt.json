@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Incompleto",
+      "resume": "Retomar",
+      "storage": "Não foi possível salvar. Verifique o espaço livre.",
+      "unpin": "Desafixar álbum"
+    },
+    "compare": {
+      "choose": "Escolha a versão atual. A outra será salva como instantâneo.",
+      "device": "Este dispositivo",
+      "updated": "Uma versão mudou. Compare as duas novamente."
+    },
+    "connection": {
+      "forbidden": "Esta chave não tem as permissões necessárias.",
+      "storage": "O armazenamento seguro do Android está indisponível.",
+      "unauthorized": "Verifique a sua chave API.",
+      "version": "Requer Immich 2.5.0 ou posterior."
+    },
+    "diagnostics": {
+      "empty": "Nenhum erro registado",
+      "failed": "Não foi possível concluir a ação",
+      "record": "Registar erros de renderização",
+      "title": "Registo de renderização"
+    },
+    "disconnected": "Sem conexão com o Immich",
+    "discovery": {
+      "prompt": "Descreva o conteúdo da foto",
+      "unavailable": "Esta pesquisa não está disponível no servidor Immich."
+    },
+    "editor": {
+      "saveFailed": "Não foi possível guardar as alterações"
+    },
+    "importFailed": "Não foi possível importar a foto",
+    "libraryFailed": "Não foi possível carregar a biblioteca",
+    "local": "Local",
+    "localUpload": {
+      "save": "Salvar no Immich"
+    },
+    "offline": {
+      "pin": "Disponibilizar offline",
+      "unpin": "Desafixar foto offline"
+    },
+    "openFailed": "Não foi possível abrir a foto",
+    "queue": {
+      "saved": "Versão guardada localmente e a aguardar envio para o Immich."
+    },
+    "search": "Pesquisar",
+    "storage": {
+      "exportPair": "Exportar foto e .rrdata",
+      "importPair": "Importar com {{name}}.rrdata",
+      "localCopy": "As alterações são guardadas apenas na cópia local"
+    },
+    "studio": {
+      "localExport": "Exportar localmente",
+      "looks": "Estilos",
+      "share": "Compartilhar",
+      "tools": "Ferramentas"
+    },
+    "sync": {
+      "conflict": "Conflito de edições. As duas versões foram salvas. A sincronização desta foto está pausada."
+    },
+    "versions": {
+      "edit": "Editar esta versão",
+      "stack": "Pilha",
+      "unlinked": "Nenhum instantâneo vinculado"
+    }
+  }
+}

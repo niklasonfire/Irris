@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Niekompletne",
+      "resume": "Wznów",
+      "storage": "Nie udało się zapisać. Sprawdź wolne miejsce.",
+      "unpin": "Odepnij album"
+    },
+    "compare": {
+      "choose": "Wybierz bieżącą wersję. Druga zostanie zachowana jako migawka.",
+      "device": "To urządzenie",
+      "updated": "Wersja uległa zmianie. Porównaj obie ponownie."
+    },
+    "connection": {
+      "forbidden": "Klucz nie ma wymaganych uprawnień.",
+      "storage": "Bezpieczny magazyn Androida jest niedostępny.",
+      "unauthorized": "Sprawdź klucz API.",
+      "version": "Wymagana wersja Immich 2.5.0 lub nowsza."
+    },
+    "diagnostics": {
+      "empty": "Nie zarejestrowano błędów",
+      "failed": "Nie udało się wykonać operacji",
+      "record": "Rejestruj błędy renderowania",
+      "title": "Dziennik renderowania"
+    },
+    "disconnected": "Brak połączenia z Immich",
+    "discovery": {
+      "prompt": "Opisz zawartość zdjęcia",
+      "unavailable": "To wyszukiwanie jest niedostępne na serwerze Immich."
+    },
+    "editor": {
+      "saveFailed": "Nie udało się zapisać zmian"
+    },
+    "importFailed": "Nie można zaimportować zdjęcia",
+    "libraryFailed": "Nie można wczytać biblioteki",
+    "local": "Lokalne",
+    "localUpload": {
+      "save": "Zapisz w Immich"
+    },
+    "offline": {
+      "pin": "Udostępnij offline",
+      "unpin": "Odepnij zdjęcie offline"
+    },
+    "openFailed": "Nie można otworzyć zdjęcia",
+    "queue": {
+      "saved": "Wersja zapisana na urządzeniu oczekuje na przesłanie do Immich."
+    },
+    "search": "Szukaj",
+    "storage": {
+      "exportPair": "Eksportuj zdjęcie i .rrdata",
+      "importPair": "Importuj z {{name}}.rrdata",
+      "localCopy": "Zmiany są zapisywane tylko w kopii lokalnej"
+    },
+    "studio": {
+      "localExport": "Eksportuj na urządzenie",
+      "looks": "Style",
+      "share": "Udostępnij",
+      "tools": "Narzędzia"
+    },
+    "sync": {
+      "conflict": "Konflikt zmian. Zapisano obie wersje. Synchronizacja tego zdjęcia jest wstrzymana."
+    },
+    "versions": {
+      "edit": "Edytuj tę wersję",
+      "stack": "Stos",
+      "unlinked": "Brak powiązanej migawki"
+    }
+  }
+}

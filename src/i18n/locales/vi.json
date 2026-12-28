@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Chưa hoàn tất",
+      "resume": "Tiếp tục",
+      "storage": "Không thể lưu. Hãy kiểm tra dung lượng trống.",
+      "unpin": "Bỏ ghim album"
+    },
+    "compare": {
+      "choose": "Chọn bản chỉnh sửa hiện tại. Bản kia sẽ được giữ dưới dạng ảnh chụp nhanh.",
+      "device": "Thiết bị này",
+      "updated": "Một bản đã thay đổi. Hãy so sánh lại."
+    },
+    "connection": {
+      "forbidden": "Khóa này thiếu quyền cần thiết.",
+      "storage": "Bộ nhớ bảo mật Android không khả dụng.",
+      "unauthorized": "Kiểm tra khóa API.",
+      "version": "Yêu cầu Immich 2.5.0 trở lên."
+    },
+    "diagnostics": {
+      "empty": "Chưa ghi nhận lỗi nào",
+      "failed": "Không thể hoàn tất thao tác",
+      "record": "Ghi lỗi kết xuất",
+      "title": "Nhật ký kết xuất"
+    },
+    "disconnected": "Không có kết nối với Immich",
+    "discovery": {
+      "prompt": "Mô tả nội dung ảnh",
+      "unavailable": "Máy chủ Immich không hỗ trợ tìm kiếm này."
+    },
+    "editor": {
+      "saveFailed": "Không thể lưu thay đổi"
+    },
+    "importFailed": "Không thể nhập ảnh",
+    "libraryFailed": "Không thể tải thư viện",
+    "local": "Cục bộ",
+    "localUpload": {
+      "save": "Lưu vào Immich"
+    },
+    "offline": {
+      "pin": "Cho phép dùng ngoại tuyến",
+      "unpin": "Bỏ ghim ảnh ngoại tuyến"
+    },
+    "openFailed": "Không thể mở ảnh",
+    "queue": {
+      "saved": "Đã lưu phiên bản trên thiết bị và đưa vào hàng đợi tải lên Immich."
+    },
+    "search": "Tìm kiếm",
+    "storage": {
+      "exportPair": "Xuất ảnh và .rrdata",
+      "importPair": "Nhập cùng {{name}}.rrdata",
+      "localCopy": "Thay đổi chỉ được lưu trong bản sao cục bộ"
+    },
+    "studio": {
+      "localExport": "Xuất vào thiết bị",
+      "looks": "Phong cách",
+      "share": "Chia sẻ",
+      "tools": "Công cụ"
+    },
+    "sync": {
+      "conflict": "Xung đột chỉnh sửa. Đã lưu cả hai phiên bản và tạm dừng đồng bộ ảnh này."
+    },
+    "versions": {
+      "edit": "Chỉnh sửa phiên bản này",
+      "stack": "Ngăn xếp",
+      "unlinked": "Không có ảnh chụp nhanh được liên kết"
+    }
+  }
+}

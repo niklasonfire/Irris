@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Eksik",
+      "resume": "Sürdür",
+      "storage": "Kaydedilemedi. Boş alanı kontrol edin.",
+      "unpin": "Albüm sabitlemesini kaldır"
+    },
+    "compare": {
+      "choose": "Geçerli düzenlemeyi seçin. Diğeri anlık görüntü olarak saklanacak.",
+      "device": "Bu cihaz",
+      "updated": "Bir düzenleme değişti. İki sürümü tekrar karşılaştırın."
+    },
+    "connection": {
+      "forbidden": "Bu anahtar gerekli izinlere sahip değil.",
+      "storage": "Android güvenli depolama alanı kullanılamıyor.",
+      "unauthorized": "API anahtarınızı kontrol edin.",
+      "version": "Immich 2.5.0 veya üstü gerekli."
+    },
+    "diagnostics": {
+      "empty": "Kaydedilmiş hata yok",
+      "failed": "İşlem tamamlanamadı",
+      "record": "İşleme hatalarını kaydet",
+      "title": "İşleme günlüğü"
+    },
+    "disconnected": "Immich bağlantısı yok",
+    "discovery": {
+      "prompt": "Fotoğrafı tarif edin",
+      "unavailable": "Bu arama Immich sunucusunda kullanılamıyor."
+    },
+    "editor": {
+      "saveFailed": "Değişiklikler kaydedilemedi"
+    },
+    "importFailed": "Fotoğraf içe aktarılamadı",
+    "libraryFailed": "Kitaplık yüklenemedi",
+    "local": "Yerel",
+    "localUpload": {
+      "save": "Immich’e kaydet"
+    },
+    "offline": {
+      "pin": "Çevrimdışı kullanılabilir yap",
+      "unpin": "Çevrimdışı sabitlemeyi kaldır"
+    },
+    "openFailed": "Fotoğraf açılamadı",
+    "queue": {
+      "saved": "Sürüm cihaza kaydedildi ve Immich’e yüklenmeyi bekliyor."
+    },
+    "search": "Arama",
+    "storage": {
+      "exportPair": "Fotoğrafı ve .rrdata dosyasını dışa aktar",
+      "importPair": "Birlikte içe aktar {{name}}.rrdata",
+      "localCopy": "Değişiklikler yalnızca yerel kopyaya kaydedilir"
+    },
+    "studio": {
+      "localExport": "Cihaza aktar",
+      "looks": "Görünümler",
+      "share": "Paylaş",
+      "tools": "Araçlar"
+    },
+    "sync": {
+      "conflict": "Düzenlemeler çakışıyor. Her iki sürüm kaydedildi. Bu fotoğrafın eşitlemesi duraklatıldı."
+    },
+    "versions": {
+      "edit": "Bu sürümü düzenle",
+      "stack": "Yığın",
+      "unlinked": "Bağlı anlık görüntü yok"
+    }
+  }
+}

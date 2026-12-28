@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Nebaigta",
+      "resume": "Tęsti",
+      "storage": "Nepavyko išsaugoti. Patikrinkite laisvą vietą.",
+      "unpin": "Atsegti albumą"
+    },
+    "compare": {
+      "choose": "Pasirinkite dabartinę versiją. Kita bus išsaugota kaip momentinė kopija.",
+      "device": "Šis įrenginys",
+      "updated": "Versija pasikeitė. Palyginkite dar kartą."
+    },
+    "connection": {
+      "forbidden": "Šiam raktui trūksta teisių.",
+      "storage": "Saugi „Android“ saugykla nepasiekiama.",
+      "unauthorized": "Patikrinkite API raktą.",
+      "version": "Reikia „Immich“ 2.5.0 ar naujesnės versijos."
+    },
+    "diagnostics": {
+      "empty": "Klaidų neužregistruota",
+      "failed": "Veiksmo atlikti nepavyko",
+      "record": "Registruoti atvaizdavimo klaidas",
+      "title": "Atvaizdavimo žurnalas"
+    },
+    "disconnected": "Nėra ryšio su „Immich“",
+    "discovery": {
+      "prompt": "Apibūdinkite nuotrauką",
+      "unavailable": "Ši paieška „Immich“ serveryje nepasiekiama."
+    },
+    "editor": {
+      "saveFailed": "Nepavyko išsaugoti pakeitimų"
+    },
+    "importFailed": "Nepavyko importuoti nuotraukos",
+    "libraryFailed": "Nepavyko įkelti bibliotekos",
+    "local": "Vietiniai",
+    "localUpload": {
+      "save": "Išsaugoti „Immich“"
+    },
+    "offline": {
+      "pin": "Padaryti pasiekiamą neprisijungus",
+      "unpin": "Atsegti nuotrauką"
+    },
+    "openFailed": "Nepavyko atverti nuotraukos",
+    "queue": {
+      "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."
+    },
+    "search": "Paieška",
+    "storage": {
+      "exportPair": "Eksportuoti nuotrauką ir .rrdata",
+      "importPair": "Importuoti su {{name}}.rrdata",
+      "localCopy": "Pakeitimai išsaugomi tik vietinėje kopijoje"
+    },
+    "studio": {
+      "localExport": "Eksportuoti į įrenginį",
+      "looks": "Stiliai",
+      "share": "Bendrinti",
+      "tools": "Įrankiai"
+    },
+    "sync": {
+      "conflict": "Pakeitimų konfliktas. Abi versijos išsaugotos. Šios nuotraukos sinchronizavimas pristabdytas."
+    },
+    "versions": {
+      "edit": "Redaguoti šią versiją",
+      "stack": "Krūva",
+      "unlinked": "Nėra susietos momentinės kopijos"
+    }
+  }
+}

@@ -1,0 +1,1004 @@
+diff --git a/src/components/modals/CollageModal.tsx b/src/components/modals/CollageModal.tsx
+index 74dc690e..14c889b2 100644
+--- a/src/components/modals/CollageModal.tsx
++++ b/src/components/modals/CollageModal.tsx
+@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useLayoutEffect, useMemo } fr
+ import { invoke } from '@tauri-apps/api/core';
+ import { AnimatePresence, motion } from 'framer-motion';
+ import { useTranslation } from 'react-i18next';
++import { useOsPlatform } from '../../hooks/useOsPlatform';
+ import ColorField from '../ui/ColorField';
+ import {
+   CheckCircle,
+@@ -62,6 +63,7 @@ const INITIAL_BORDER_RADIUS = 0;
+ 
+ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: CollageModalProps) {
+   const { t } = useTranslation();
++  const mobile = useOsPlatform() === 'android';
+ 
+   const ASPECT_RATIO_PRESETS: AspectRatioPreset[] = useMemo(
+     () => [
+@@ -154,6 +156,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+           const metadata: any = await invoke(Invokes.LoadMetadata, { path: imageFile.path });
+           const adjustments = metadata.adjustments && !metadata.adjustments.is_null ? metadata.adjustments : {};
+ 
++          if (mobile) await invoke('mobile_check_resources', { path: imageFile.path, adjustments });
+           const imageData: Uint8Array = await invoke(Invokes.GeneratePreviewForPath, {
+             path: imageFile.path,
+             jsAdjustments: adjustments,
+@@ -199,7 +202,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+       clearTimeout(timerId);
+       Object.values(imageElementsRef.current).forEach((img) => URL.revokeObjectURL(img.src));
+     };
+-  }, [isOpen, sourceImages, t]);
++  }, [isOpen, sourceImages, t, mobile]);
+ 
+   useEffect(() => {
+     if (loadedImages.length > 0) {
+@@ -433,13 +436,13 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+     }
+   };
+ 
+-  const handlePanMouseDown = (e: React.MouseEvent<HTMLDivElement>, index: number) => {
++  const handlePanStart = (e: React.MouseEvent<HTMLDivElement>, index: number) => {
+     e.preventDefault();
+     if (!activeLayout || keepOriginalRatio) return;
+     setPanningImage({ index, startX: e.clientX, startY: e.clientY });
+   };
+ 
+-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>, index: number) => {
++  const zoomCell = (e: React.MouseEvent<HTMLDivElement>, index: number, step: number) => {
+     if (!activeLayout || keepOriginalRatio) return;
+     e.preventDefault();
+ 
+@@ -447,8 +450,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+     const currentState = imageStates[path] || { offsetX: 0, offsetY: 0, scale: 1 };
+ 
+     const oldScale = currentState.scale || 1;
+-    const scaleStep = 0.05;
+-    let newScale = oldScale + (e.deltaY > 0 ? -scaleStep : scaleStep);
++    let newScale = oldScale + step;
+     newScale = Math.min(Math.max(1, newScale), 5);
+ 
+     const img = imageElementsRef.current[path];
+@@ -495,7 +497,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+     }));
+   };
+ 
+-  const handleThumbnailMouseDown = (e: React.MouseEvent<HTMLImageElement>, path: string, url: string) => {
++  const handleThumbnailStart = (e: React.MouseEvent<HTMLImageElement>, path: string, url: string) => {
+     e.preventDefault();
+     setThumbnailDrag({ path, url, x: e.clientX, y: e.clientY });
+   };
+@@ -546,10 +548,10 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+         setPanningImage({ ...panningImage, startX: e.clientX, startY: e.clientY });
+       }
+ 
+-      if (thumbnailDrag && activeLayout && previewContainerRef.current) {
++      if (thumbnailDrag && activeLayout && previewCanvasRef.current) {
+         setThumbnailDrag((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
+ 
+-        const containerRect = previewContainerRef.current.getBoundingClientRect();
++        const containerRect = previewCanvasRef.current.getBoundingClientRect();
+         if (
+           e.clientX >= containerRect.left &&
+           e.clientX <= containerRect.right &&
+@@ -596,13 +598,20 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+       }
+     };
+ 
++    const cancel = () => {
++      setPanningImage(null);
++      setThumbnailDrag(null);
++      setHoveredCellIndex(null);
++    };
+     if (panningImage || thumbnailDrag) {
+-      window.addEventListener('mousemove', handleWindowMouseMove);
+-      window.addEventListener('mouseup', handleWindowMouseUp);
++      window.addEventListener('pointercancel', cancel);
++      window.addEventListener('pointermove', handleWindowMouseMove);
++      window.addEventListener('pointerup', handleWindowMouseUp);
+     }
+     return () => {
+-      window.removeEventListener('mousemove', handleWindowMouseMove);
+-      window.removeEventListener('mouseup', handleWindowMouseUp);
++      window.removeEventListener('pointercancel', cancel);
++      window.removeEventListener('pointermove', handleWindowMouseMove);
++      window.removeEventListener('pointerup', handleWindowMouseUp);
+     };
+   }, [panningImage, thumbnailDrag, activeLayout, previewSize, spacing, loadedImages, imageStates, hoveredCellIndex]);
+ 
+@@ -798,10 +807,15 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+                   activeLayout.map((cell, index) => (
+                     <div
+                       key={index}
+-                      onMouseDown={(e) => handlePanMouseDown(e, index)}
+-                      onWheel={(e) => handleWheel(e, index)}
++                      onPointerDown={(e) => handlePanStart(e, index)}
++                      onWheel={(e) => zoomCell(e, index, e.deltaY > 0 ? -0.05 : 0.05)}
++                      onDoubleClick={
++                        mobile
++                          ? (e) => zoomCell(e, index, imageStates[loadedImages[index].path]?.scale >= 5 ? -4 : 1)
++                          : undefined
++                      }
+                       className={clsx(
+-                        'absolute group',
++                        'absolute group touch-none',
+                         panningImage?.index === index && !keepOriginalRatio
+                           ? 'cursor-grabbing'
+                           : !keepOriginalRatio
+@@ -849,13 +863,14 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+                   key={`${sourceImg.path}-${idx}`}
+                   whileHover={{ scale: 1.05, y: -2 }}
+                   whileTap={{ scale: 0.95 }}
+-                  className="relative"
++                  className="relative shrink-0"
+                 >
+                   <img
+                     src={loadedData.url}
+                     alt=""
+-                    onMouseDown={(e) => handleThumbnailMouseDown(e, sourceImg.path, loadedData.url)}
+-                    className="h-20 w-20 shrink-0 object-cover rounded-md cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-accent transition-all select-none shadow-xs"
++                    onPointerDown={(e) => handleThumbnailStart(e, sourceImg.path, loadedData.url)}
++                    draggable={false}
++                    className="touch-pan-x h-20 w-20 shrink-0 object-cover rounded-md cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-accent transition-all select-none shadow-xs"
+                   />
+                 </motion.div>
+               );
+@@ -877,7 +892,12 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+       <AnimatePresence>
+         {show && (
+           <motion.div
+-            className="bg-surface rounded-lg shadow-xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden"
++            className={clsx(
++              'bg-surface rounded-lg shadow-xl w-full max-w-6xl flex flex-col overflow-hidden',
++              mobile
++                ? 'h-dvh [&_.modal-adjustments-pane]:min-h-0! landscape:[&_.modal-adjustments-pane]:max-w-[46%] [&_.modal-preview-pane>div:last-child]:h-14 [&_.modal-preview-pane_img]:size-11'
++                : 'h-[90vh]',
++            )}
+             onMouseDown={(e) => e.stopPropagation()}
+             initial={{ scale: 0.95, opacity: 0 }}
+             animate={{ scale: 1, opacity: 1 }}
+@@ -885,7 +905,12 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }:
+             transition={{ duration: 0.2, ease: 'easeOut' }}
+           >
+             <div className="grow min-h-0 overflow-hidden">{renderContent()}</div>
+-            <div className="shrink-0 p-4 flex justify-end gap-3 border-t border-surface bg-bg-secondary">
++            <div
++              className={clsx(
++                'shrink-0 flex justify-end border-t border-surface bg-bg-secondary',
++                mobile ? 'p-2 gap-2 text-sm flex-wrap [&>button]:px-2 [&>button]:min-h-12' : 'p-4 gap-3',
++              )}
++            >
+               <button
+                 onClick={onClose}
+                 className="px-4 py-2 rounded-md text-text-secondary hover:bg-surface transition-colors"
+diff --git a/src/components/modals/MergeModal.tsx b/src/components/modals/MergeModal.tsx
+index c4323094..453d213e 100644
+--- a/src/components/modals/MergeModal.tsx
++++ b/src/components/modals/MergeModal.tsx
+@@ -34,6 +34,7 @@ import {
+   PanoramaProjectionMode,
+   PanoramaSettings,
+ } from '../../types/library';
++import { useOsPlatform } from '../../hooks/useOsPlatform';
+ import { MergeModalState, useModalGate } from '../../store/useUIStore';
+ 
+ const SETTINGS_COMMIT_DELAY_MS = 250;
+@@ -142,6 +143,7 @@ export default function MergeModal({
+   const { t } = useTranslation();
+   const { error, isOpen, isProcessing, isUpdatingPreview, kind, preview, progressMessage, settings, sourcePaths } =
+     state;
++  const isAndroid = useOsPlatform() === 'android';
+   const tool = TOOL_ICONS[kind];
+   const text = useToolText(kind, sourcePaths.length);
+   const [isMounted, setIsMounted] = useState(false);
+@@ -369,10 +371,12 @@ export default function MergeModal({
+             {column}
+           </div>
+         ))}
+-        <div className="flex flex-col gap-4 md:col-start-3">
+-          {sharedColumn && <div className={settingsClass}>{sharedColumn}</div>}
+-          <div className="mt-auto">{renderButtons()}</div>
+-        </div>
++        {(sharedColumn || showsInlineButtons) && (
++          <div className="flex flex-col gap-4 md:col-start-3">
++            {sharedColumn && <div className={settingsClass}>{sharedColumn}</div>}
++            {showsInlineButtons && <div className="mt-auto">{renderButtons()}</div>}
++          </div>
++        )}
+       </div>
+     );
+   };
+@@ -383,7 +387,7 @@ export default function MergeModal({
+     const ToolIcon = tool.icon;
+     return (
+       <div
+-        className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-black/70 backdrop-blur-md p-1.5 rounded-full border border-white/10 shadow-xl z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
++        className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-black/70 backdrop-blur-md p-1.5 rounded-full border border-white/10 shadow-xl z-20 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 transition-opacity duration-200"
+         onMouseDown={(e) => e.stopPropagation()}
+       >
+         {[
+@@ -410,7 +414,7 @@ export default function MergeModal({
+   const renderContent = () => {
+     if (error) {
+       return (
+-        <div className="flex flex-col items-center justify-center py-10 h-[460px]">
++        <div className="flex flex-col items-center justify-center py-10 min-h-[min(460px,55dvh)]">
+           <div className="flex items-center justify-center mb-6">
+             <XCircle className="w-12 h-12 text-red-500" />
+           </div>
+@@ -428,7 +432,7 @@ export default function MergeModal({
+       const imageSrc = showOverlay && preview.overlayBase64 ? preview.overlayBase64 : preview.base64;
+       return (
+         <div className="w-full">
+-          <div className="group relative w-full h-[360px] bg-[#111] rounded-lg overflow-hidden border border-surface flex items-center justify-center select-none">
++          <div className="group relative w-full h-[min(360px,55dvh)] bg-[#111] rounded-lg overflow-hidden border border-surface flex items-center justify-center select-none">
+             <img src={imageSrc} alt={text.title} className="max-w-full max-h-full object-contain" draggable={false} />
+             {renderOverlayToggle()}
+             <AnimatePresence>
+@@ -492,15 +496,15 @@ export default function MergeModal({
+ 
+     if (isProcessing) {
+       return (
+-        <div className="flex h-[460px] overflow-hidden rounded-lg border border-surface">
+-          <div className="w-2/5 relative overflow-hidden shrink-0 bg-[#0a0a0a] flex items-center justify-center">
++        <div className="flex min-h-[min(460px,55dvh)] overflow-hidden rounded-lg border border-surface">
++          <div className="hidden sm:flex w-2/5 relative overflow-hidden shrink-0 bg-[#0a0a0a] items-center justify-center">
+             {loadingImageUrl ? (
+               <img src={loadingImageUrl} alt="Source preview" className="w-full h-full object-cover" />
+             ) : (
+               <div className="w-full h-full bg-surface/50" />
+             )}
+           </div>
+-          <div className="flex-1 flex flex-col items-center justify-center px-12 bg-bg-primary">
++          <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-12 py-4 min-w-0 bg-bg-primary">
+             <motion.div
+               initial={{ opacity: 0, y: 20 }}
+               animate={{ opacity: 1, y: 0 }}
+@@ -510,11 +514,11 @@ export default function MergeModal({
+               <Text variant={TextVariants.title} className="mb-2 text-center">
+                 {text.processing}
+               </Text>
+-              <Text className="text-center font-mono h-6 flex justify-center items-center">
++              <Text className="text-center font-mono min-h-6 flex justify-center items-center">
+                 {progressMessage || t('modals.merge.initializing')}
+               </Text>
+ 
+-              <div className="mt-8 w-64 relative">
++              <div className="mt-8 w-full max-w-64 relative">
+                 <div className="h-1 bg-surface rounded-full overflow-hidden relative w-full shadow-xs">
+                   <motion.div
+                     className="absolute inset-y-0 w-[80%] bg-linear-to-r from-transparent via-accent to-transparent mix-blend-screen"
+@@ -542,7 +546,7 @@ export default function MergeModal({
+ 
+     const ToolIcon = tool.icon;
+     return (
+-      <div className="flex flex-col items-center justify-center h-[460px]">
++      <div className="flex flex-col items-center justify-center min-h-[min(460px,55dvh)]">
+         <div className="flex items-center justify-center mb-6">
+           <ToolIcon className="w-12 h-12 text-accent" />
+         </div>
+@@ -580,7 +584,12 @@ export default function MergeModal({
+     const ToolIcon = tool.icon;
+ 
+     return (
+-      <div className={clsx('w-full flex items-center justify-end gap-2', isSaving && 'opacity-50 pointer-events-none')}>
++      <div
++        className={clsx(
++          'w-full flex flex-wrap items-center justify-end gap-2',
++          isSaving && 'opacity-50 pointer-events-none',
++        )}
++      >
+         <button
+           onClick={handleClose}
+           className="px-4 py-2 rounded-md text-text-secondary hover:bg-card-active transition-colors text-sm"
+@@ -609,7 +618,7 @@ export default function MergeModal({
+ 
+   if (!isMounted) return null;
+ 
+-  const showsInlineButtons = !error && !savedPath && !isProcessing && !!preview;
++  const showsInlineButtons = !isAndroid && !error && !savedPath && !isProcessing && !!preview;
+ 
+   return (
+     <div
+@@ -622,16 +631,21 @@ export default function MergeModal({
+     >
+       <div
+         className={clsx(
+-          'bg-surface rounded-xl shadow-2xl p-6 w-full max-w-4xl transform transition-all duration-300 ease-out',
++          'bg-surface rounded-xl shadow-2xl modal-panel flex flex-col max-w-4xl transform transition-all duration-300 ease-out',
+           show ? 'scale-100 opacity-100 translate-y-0' : 'scale-95 opacity-0 -translate-y-4',
+         )}
+         onClick={(e) => e.stopPropagation()}
+         onMouseDown={(e) => e.stopPropagation()}
+       >
+-        <div className="flex flex-col">
+-          {renderContent()}
++        <div className="flex flex-col min-h-0">
++          <div className="overflow-y-auto -m-1 p-1">{renderContent()}</div>
+           {!showsInlineButtons && (
+-            <div className={clsx('mt-4 flex justify-end gap-3', !savedPath && 'pt-4 border-t border-surface/50')}>
++            <div
++              className={clsx(
++                'mt-4 flex flex-wrap shrink-0 justify-end gap-3',
++                !savedPath && 'pt-4 border-t border-surface/50',
++              )}
++            >
+               {renderButtons()}
+             </div>
+           )}
+diff --git a/src/components/panel/editor/Waveform.tsx b/src/components/panel/editor/Waveform.tsx
+index 3fcd4753..fb23ee64 100644
+--- a/src/components/panel/editor/Waveform.tsx
++++ b/src/components/panel/editor/Waveform.tsx
+@@ -14,6 +14,7 @@ interface WaveformProps {
+   showClipping?: boolean;
+   onToggleClipping?: () => void;
+   theme?: string;
++  touch?: boolean;
+ }
+ 
+ const modeButtons = [
+@@ -76,7 +77,7 @@ const SdrWhiteMarker = memo(({ horizontal }: { horizontal: boolean }) => {
+ });
+ 
+ const HistogramView = memo(() => {
+-  const histogram: any = useEditorStore((state) => state.histogram);
++  const histogram = useEditorStore((state) => state.histogram);
+   if (!histogram || !histogram.red || !histogram.green || !histogram.blue) return null;
+ 
+   const redMax = Math.max(...(histogram.red || [0]));
+@@ -468,6 +469,7 @@ function Waveform({
+   showClipping,
+   onToggleClipping,
+   theme,
++  touch,
+ }: WaveformProps) {
+   const { t } = useTranslation();
+   const [isHovered, setIsHovered] = useState(false);
+@@ -520,7 +522,9 @@ function Waveform({
+       onMouseLeave={handleMouseLeave}
+     >
+       <div
+-        className="absolute inset-0 z-0 pointer-events-none"
++        className={
++          touch ? 'absolute inset-x-0 top-0 bottom-14 pointer-events-none' : 'absolute inset-0 z-0 pointer-events-none'
++        }
+         style={{
+           isolation: 'isolate',
+           filter: isLightTheme ? 'invert(1) hue-rotate(180deg)' : 'none',
+@@ -584,7 +588,7 @@ function Waveform({
+       </div>
+ 
+       <AnimatePresence>
+-        {isHovered && (
++        {(touch || isHovered) && (
+           <motion.div
+             initial={{ opacity: 0, y: 8 }}
+             animate={{ opacity: 1, y: 0 }}
+@@ -602,6 +606,9 @@ function Waveform({
+               {onToggleClipping && (
+                 <>
+                   <button
++                    aria-label={t(
++                      showClipping ? 'ui.waveform.tooltips.hideClipping' : 'ui.waveform.tooltips.showClipping',
++                    )}
+                     onClick={onToggleClipping}
+                     data-tooltip={
+                       showClipping ? t('ui.waveform.tooltips.hideClipping') : t('ui.waveform.tooltips.showClipping')
+@@ -621,6 +628,8 @@ function Waveform({
+                   <button
+                     key={mode}
+                     onClick={() => setDisplayMode(mode)}
++                    aria-label={t(tooltip)}
++                    aria-pressed={displayMode === mode}
+                     data-tooltip={t(tooltip)}
+                     className={`${baseButtonClass} ${displayMode === mode ? textActiveClass : inactiveButtonClass}`}
+                   >
+diff --git a/src/components/ui/Switch.tsx b/src/components/ui/Switch.tsx
+index 0088dc9a..8df9266e 100644
+--- a/src/components/ui/Switch.tsx
++++ b/src/components/ui/Switch.tsx
+@@ -10,6 +10,7 @@ interface SwitchProps {
+   disabled?: boolean;
+   id?: string;
+   label?: string;
++  role?: 'switch';
+   onChange(val: boolean): any;
+   tooltip?: string;
+   trackClassName?: string;
+@@ -31,6 +32,7 @@ const Switch = ({
+   disabled = false,
+   id,
+   label,
++  role,
+   onChange,
+   tooltip,
+   trackClassName,
+@@ -54,6 +56,8 @@ const Switch = ({
+     <div className="relative w-10 h-5 shrink-0">
+       <input
+         checked={checked}
++        role={role}
++        aria-checked={role && checked}
+         className="sr-only"
+         disabled={disabled}
+         id={uniqueId}
+diff --git a/src/store/useEditorStore.ts b/src/store/useEditorStore.ts
+index 6f16bb04..500652b2 100644
+--- a/src/store/useEditorStore.ts
++++ b/src/store/useEditorStore.ts
+@@ -169,9 +169,9 @@ export const getZoomPercent = (
+ 
+ type StoredHistory = Pick<EditorState, 'history' | 'historyLabels' | 'historySteps' | 'historyIndex'>;
+ 
+-const MAX_HISTORY = 50;
++export const MAX_HISTORY = 50;
+ const MAX_STORED_HISTORIES = 20;
+-const ORIGIN_STEP = 'origin';
++export const ORIGIN_STEP = 'origin';
+ const storedHistories = new Map<string, StoredHistory>();
+ const loadingSteps = new Set<string>();
+ let historyPath: string | null = null;
+@@ -194,7 +194,7 @@ const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHi
+   return { ...stored, history };
+ };
+ 
+-const persistedLabel = ({ kind, label, keys }: PersistedHistoryStep) => {
++export const persistedLabel = ({ kind, label, keys }: PersistedHistoryStep) => {
+   if (label) {
+     if (kind === 'snapshot') return i18n.t('editor.snapshots.historyLabel', { name: label });
+     return kind === 'preset' ? `${i18n.t('editor.presets.types.preset')}: ${label}` : label;
+@@ -254,9 +254,13 @@ const loadHistoryEntry = (index: number) => {
+ 
+ export const prefetchHistoryEntry = (index: number) => loadHistoryEntry(index);
+ 
+-const syncedHistory = (state: EditorState, steps: PersistedHistoryStep[], failedId: string): StoredHistory => {
++export const syncedHistory = (
++  state: StoredHistory,
++  steps: PersistedHistoryStep[],
++  failedId?: string,
++): StoredHistory => {
+   const live = new Set(steps.map((step) => step.id));
+-  live.delete(failedId);
++  if (failedId) live.delete(failedId);
+   const first = indexOfStep(state.historySteps, steps[0]?.id ?? null);
+   const originMoved = first < 0 || state.historySteps[first - 1]?.id !== ORIGIN_STEP;
+   const synced: StoredHistory = { history: [], historyLabels: [], historySteps: [], historyIndex: 0 };
+diff --git a/src/styles.css b/src/styles.css
+index 13545048..6ef4820f 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -428,6 +428,10 @@
+   }
+ }
+ 
++@utility modal-panel {
++  @apply w-full max-h-[calc(100dvh-1rem)] overflow-y-auto p-6 max-sm:p-4;
++}
++
+ @utility slider-input {
+   &::-webkit-slider-thumb {
+     @apply h-4 w-4 appearance-none rounded-full bg-accent;
+@@ -780,7 +784,9 @@
+     border-left-width: 0;
+     border-top-width: 1px;
+   }
++}
+ 
++@media (orientation: portrait), (max-width: 64rem) {
+   .library-view-options-menu {
+     position: fixed;
+     top: 5rem;
+diff --git a/src/types/editor.ts b/src/types/editor.ts
+index 7e811c12..70343366 100644
+--- a/src/types/editor.ts
++++ b/src/types/editor.ts
+@@ -42,7 +42,7 @@ export interface SelectedImage {
+   width: number;
+ }
+ 
+-type PersistedHistoryKind = 'edit' | 'paste' | 'preset' | 'reset' | 'auto' | 'snapshot' | 'import';
++type PersistedHistoryKind = 'edit' | 'tool' | 'paste' | 'preset' | 'reset' | 'auto' | 'snapshot' | 'import';
+ 
+ export interface PersistedHistoryStep {
+   id: string;
+@@ -64,6 +64,7 @@ export interface HistoryStep {
+ }
+ 
+ export interface Snapshot {
++  linked: boolean;
+   id: string;
+   name: string;
+   at: number;
+@@ -84,18 +85,7 @@ export interface WaveformData {
+   width: number;
+ }
+ 
+-export interface ChannelConfig {
+-  [index: string]: ColorData;
+-  [ActiveChannel.Luma]: ColorData;
+-  [ActiveChannel.Red]: ColorData;
+-  [ActiveChannel.Green]: ColorData;
+-  [ActiveChannel.Blue]: ColorData;
+-}
+-
+-interface ColorData {
+-  color: string;
+-  data: any;
+-}
++export type ChannelConfig = Record<ActiveChannel, number[]>;
+ 
+ export type OverlayMode =
+   'none' | 'thirds' | 'goldenTriangle' | 'goldenSpiral' | 'phiGrid' | 'armature' | 'diagonal' | 'center';
+diff --git a/src/utils/adjustments.ts b/src/utils/adjustments.ts
+index 594111ea..1542d626 100644
+--- a/src/utils/adjustments.ts
++++ b/src/utils/adjustments.ts
+@@ -1,3 +1,5 @@
++import type { Preset } from '../types/editor';
++import originalAdjustmentKeys from './originalAdjustmentKeys.json';
+ import type { ClipSettings } from '../types/video';
+ import { Crop } from 'react-image-crop';
+ import { v4 as uuidv4 } from 'uuid';
+@@ -5,7 +7,7 @@ import { Mask, SubMask, SubMaskMode } from '../types/masks';
+ import type { AdjustmentLayout, AppSettings } from '../types/settings';
+ import type { WhiteBalance } from './whiteBalance';
+ import defaultAdjustments from './defaultAdjustments.json';
+-import { withAnchors } from './maskUtils';
++import { hasAiSubMasks, stripAiMaskResults, withAnchors } from './maskUtils';
+ import type { ParseKeys } from 'i18next';
+ 
+ export enum ActiveChannel {
+@@ -245,7 +247,7 @@ export enum CreativeAdjustment {
+   FlareAmount = 'flareAmount',
+ }
+ 
+-enum TransformAdjustment {
++export enum TransformAdjustment {
+   TransformDistortion = 'transformDistortion',
+   TransformVertical = 'transformVertical',
+   TransformHorizontal = 'transformHorizontal',
+@@ -256,7 +258,7 @@ enum TransformAdjustment {
+   TransformYOffset = 'transformYOffset',
+ }
+ 
+-enum LensAdjustment {
++export enum LensAdjustment {
+   LensCorrectionMode = 'lensCorrectionMode',
+   LensMaker = 'lensMaker',
+   LensModel = 'lensModel',
+@@ -1515,6 +1517,19 @@ export const getActiveTools = (adjustments: ToolStateSource): ActiveTools =>
+     .filter(([, visible]) => !visible)
+     .reduce((activeTools, [id]) => setToolActive(activeTools, id, false), {});
+ 
++export const withLut = (
++  adjustments: Adjustments,
++  lut: { path: string; name: string; isBuiltIn: boolean; size?: number },
++): Adjustments => ({
++  ...adjustments,
++  lutPath: lut.path,
++  lutName: lut.name,
++  lutSize: lut.size ?? adjustments.lutSize,
++  lutIntensity: adjustments.lutPath ? (adjustments.lutIntensity ?? 100) : 100,
++  lutIsSceneReferred: lut.isBuiltIn,
++  activeTools: setToolActive(getActiveTools(adjustments), 'lut', true),
++});
++
+ export const mergeActiveTools = (base: ToolStateSource, overrides: ToolStateSource): ActiveTools => ({
+   ...getActiveTools(base),
+   ...getActiveTools(overrides),
+@@ -1522,3 +1537,115 @@ export const mergeActiveTools = (base: ToolStateSource, overrides: ToolStateSour
+ 
+ export const getAdjustmentToolOrder = (section: string, toolOrder?: Record<string, string[]>): string[] =>
+   reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]?.map(currentToolId));
++
++const ORIGINAL_PRESERVED_KEYS = [...originalAdjustmentKeys.preserved, ...originalAdjustmentKeys.crop] as Array<
++  keyof Adjustments
++>;
++
++export const getOriginalAdjustments = (adjustments: Adjustments): Adjustments => {
++  const original = { ...INITIAL_ADJUSTMENTS };
++  ORIGINAL_PRESERVED_KEYS.forEach((key) => {
++    Object.assign(original, { [key]: adjustments[key] });
++  });
++  return original;
++};
++
++export const presetPatch = (preset: Preset): Partial<Adjustments> => {
++  const presetMasks = preset.adjustments.masks || [];
++  return {
++    ...preset.adjustments,
++    ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
++  };
++};
++
++export const applyPresetAdjustments = (adjustments: Adjustments, preset: Preset): Adjustments => ({
++  ...adjustments,
++  ...presetPatch(preset),
++});
++
++const evaluateCurveY = (curve: Array<{ x: number; y: number }>, targetX: number): number => {
++  const len = curve.length;
++  if (len === 1) return curve[0].y;
++  if (targetX <= curve[0].x) return curve[0].y;
++  if (targetX >= curve[len - 1].x) return curve[len - 1].y;
++
++  for (let i = 0; i < len - 1; i++) {
++    const p2 = curve[i + 1];
++    if (targetX <= p2.x) {
++      const p1 = curve[i];
++      const range = p2.x - p1.x;
++      return range === 0 ? p1.y : p1.y + ((targetX - p1.x) / range) * (p2.y - p1.y);
++    }
++  }
++  return targetX;
++};
++
++export const mixAdjustments = (presetObj: object, intensity: number, initialObj: object): Partial<Adjustments> => {
++  const fraction = intensity / 100;
++
++  if (fraction === 1) return { ...presetObj };
++
++  const result: Record<string, unknown> = {};
++  const defaults = initialObj as Record<string, unknown>;
++  for (const [key, presetVal] of Object.entries(presetObj as Record<string, unknown>)) {
++    const initialVal = defaults[key] !== undefined ? defaults[key] : INITIAL_ADJUSTMENTS[key as keyof Adjustments];
++    if (fraction === 0) {
++      result[key] = initialVal;
++    } else if (typeof presetVal === 'number') {
++      result[key] = typeof initialVal === 'number' ? initialVal + (presetVal - initialVal) * fraction : presetVal;
++    } else if (Array.isArray(presetVal)) {
++      if (!Array.isArray(initialVal)) {
++        result[key] = fraction > 0 ? presetVal : initialVal;
++        continue;
++      }
++
++      if (presetVal.length > 0 && presetVal[0].x !== undefined && presetVal[0].y !== undefined) {
++        const xVals: number[] = [];
++        let p1 = 0,
++          p2 = 0;
++        const len1 = initialVal.length,
++          len2 = presetVal.length;
++
++        while (p1 < len1 && p2 < len2) {
++          const x1 = initialVal[p1].x,
++            x2 = presetVal[p2].x;
++          if (x1 < x2) {
++            xVals.push(x1);
++            p1++;
++          } else if (x1 > x2) {
++            xVals.push(x2);
++            p2++;
++          } else {
++            xVals.push(x1);
++            p1++;
++            p2++;
++          }
++        }
++        while (p1 < len1) xVals.push(initialVal[p1++].x);
++        while (p2 < len2) xVals.push(presetVal[p2++].x);
++
++        const newCurve = new Array(xVals.length);
++
++        for (let j = 0; j < xVals.length; j++) {
++          const x = xVals[j];
++          const yInit = evaluateCurveY(initialVal, x);
++          const yPreset = evaluateCurveY(presetVal, x);
++          const yInterp = yInit + (yPreset - yInit) * fraction;
++
++          newCurve[j] = {
++            x,
++            y: yInterp < 0 ? 0 : yInterp > 255 ? 255 : yInterp,
++          };
++        }
++        result[key] = newCurve;
++      } else {
++        result[key] = fraction > 0 ? presetVal : initialVal;
++      }
++    } else if (presetVal !== null && typeof presetVal === 'object') {
++      result[key] = mixAdjustments(presetVal, intensity, (initialVal || {}) as object);
++    } else {
++      result[key] = fraction > 0 ? presetVal : initialVal;
++    }
++  }
++  return result;
++};
+diff --git a/src/utils/cropUtils.ts b/src/utils/cropUtils.ts
+index 76937764..6c475ff7 100644
+--- a/src/utils/cropUtils.ts
++++ b/src/utils/cropUtils.ts
+@@ -1,3 +1,4 @@
++import type { Adjustments } from './adjustments';
+ import { Crop } from 'react-image-crop';
+ 
+ // aspectRatio 0 locks the crop to the image's own ratio, null leaves it free.
+@@ -479,3 +480,24 @@ export function zoomCrop(
+ 
+   return bestCrop;
+ }
++
++export const withRotation = (
++  adjustments: Adjustments,
++  image: { width: number; height: number } | null,
++  rotation: number,
++): Adjustments => ({
++  ...adjustments,
++  rotation,
++  crop:
++    image?.width && image?.height
++      ? calculateAutoCropForRotation(
++          image.width,
++          image.height,
++          adjustments.orientationSteps || 0,
++          adjustments.aspectRatio,
++          rotation,
++          adjustments.crop,
++          rotation - (adjustments.rotation || 0),
++        )
++      : adjustments.crop,
++});
+diff --git a/src/utils/errors.ts b/src/utils/errors.ts
+index a37e2935..851a3505 100644
+--- a/src/utils/errors.ts
++++ b/src/utils/errors.ts
+@@ -28,7 +28,7 @@ export class KnownError extends Error {}
+ 
+ export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+ 
+-const errorCause = (error: unknown) => {
++export const errorCause = (error: unknown) => {
+   if (error instanceof KnownError) return error.message;
+   const text = errorText(error);
+   const cause = CAUSES.find(([pattern]) => pattern.test(text));
+diff --git a/src/utils/hslMixer.ts b/src/utils/hslMixer.ts
+index 82780106..74a1fad1 100644
+--- a/src/utils/hslMixer.ts
++++ b/src/utils/hslMixer.ts
+@@ -1,3 +1,5 @@
++import type { MonochromeToning } from './adjustments';
++
+ export const HSL_MIXER_BANDS = [
+   'reds',
+   'oranges',
+@@ -67,3 +69,57 @@ export const sampleHslPresence = (probe: Uint8Array, mode: HslPresenceMode): Hsl
+   });
+   return presence;
+ };
++
++export const MIXER_SWATCHES: Record<HslMixerBand, { color: string; hue: number }> = {
++  reds: { color: '#f87171', hue: 0 },
++  oranges: { color: '#fb923c', hue: 30 },
++  yellows: { color: '#facc15', hue: 60 },
++  greens: { color: '#4ade80', hue: 120 },
++  aquas: { color: '#2dd4bf', hue: 180 },
++  blues: { color: '#60a5fa', hue: 240 },
++  purples: { color: '#a78bfa', hue: 300 },
++  magentas: { color: '#f472b6', hue: 340 },
++};
++
++export const MONOCHROME_FILTERS = [
++  { name: 'none', color: '#8a8a8a', hue: 0, strength: 0 },
++  { name: 'red', color: '#f87171', hue: 0, strength: 100 },
++  { name: 'orange', color: '#fb923c', hue: 30, strength: 85 },
++  { name: 'yellow', color: '#facc15', hue: 55, strength: 60 },
++  { name: 'green', color: '#4ade80', hue: 120, strength: 70 },
++  { name: 'blue', color: '#60a5fa', hue: 225, strength: 80 },
++] as const;
++
++export const MONOCHROME_TONINGS = [
++  { name: 'none', color: '#8a8a8a', toning: { highlightSaturation: 0, shadowSaturation: 0 } },
++  {
++    name: 'sepia',
++    color: '#a9825a',
++    toning: { highlightHue: 40, highlightSaturation: 30, shadowHue: 30, shadowSaturation: 35, balance: 0 },
++  },
++  {
++    name: 'selenium',
++    color: '#7d6a78',
++    toning: { highlightHue: 40, highlightSaturation: 0, shadowHue: 310, shadowSaturation: 22, balance: 0 },
++  },
++  {
++    name: 'platinum',
++    color: '#b4a58f',
++    toning: { highlightHue: 42, highlightSaturation: 12, shadowHue: 32, shadowSaturation: 16, balance: 0 },
++  },
++  {
++    name: 'gold',
++    color: '#7f93a8',
++    toning: { highlightHue: 215, highlightSaturation: 14, shadowHue: 215, shadowSaturation: 20, balance: 0 },
++  },
++  {
++    name: 'cyanotype',
++    color: '#3f6f9e',
++    toning: { highlightHue: 210, highlightSaturation: 50, shadowHue: 210, shadowSaturation: 60, balance: 0 },
++  },
++  {
++    name: 'split',
++    color: 'linear-gradient(135deg, #d0a060 50%, #5a7fa8 50%)',
++    toning: { highlightHue: 45, highlightSaturation: 25, shadowHue: 215, shadowSaturation: 25, balance: 0 },
++  },
++] as const satisfies ReadonlyArray<{ name: string; color: string; toning: Partial<MonochromeToning> }>;
+diff --git a/src/utils/maskUtils.ts b/src/utils/maskUtils.ts
+index 4b7dd908..7d7a0e09 100644
+--- a/src/utils/maskUtils.ts
++++ b/src/utils/maskUtils.ts
+@@ -1,9 +1,20 @@
++import i18n from 'i18next';
+ import { v4 as uuidv4 } from 'uuid';
+ import { Mask, SubMask, SubMaskMode } from '../types/masks';
+ import { ImageDimensions } from '../hooks/useImageRenderSize';
+ import type { Adjustments, AiPatch, Coord, MaskContainer } from './adjustments';
+ import { formatMaskTypeName } from './maskNames';
+ 
++export const unretouched = (adjustments: Adjustments) => ({
++  ...adjustments,
++  aiPatches: [],
++  masks: [],
++  lensBlurDepthMap: null,
++  relightNormalMap: null,
++  fogDepthMap: null,
++  motionBlurDepthMap: null,
++});
++
+ export const MAX_BRUSH_SIZE = 300;
+ 
+ const AI_MASK_TYPES = new Set<string>([
+@@ -15,7 +26,7 @@ const AI_MASK_TYPES = new Set<string>([
+   Mask.AiFace,
+ ]);
+ 
+-const isAiSubMask = (subMask: SubMask) => AI_MASK_TYPES.has(subMask.type);
++export const isAiSubMask = (subMask: SubMask) => AI_MASK_TYPES.has(subMask.type);
+ 
+ const ANCHOR_KEYS = [
+   'rotation',
+@@ -290,3 +301,12 @@ export const getStrokeCenter = (lines: Array<{ points: Array<Coord> }> | undefin
+ 
+ export const countPatchesOfType = (patches: Array<AiPatch> | undefined, type: Mask) =>
+   (patches || []).filter((p) => p.subMasks.some((sm: SubMask) => sm.type === type)).length;
++
++export function newPatchName(patches: AiPatch[] = [], type: Mask) {
++  const count = countPatchesOfType(patches, type) + 1;
++  if (type === Mask.Clone) return i18n.t('editor.ai.patches.clone', { count });
++  if (type === Mask.Heal) return i18n.t('editor.ai.patches.heal', { count });
++  if (type === Mask.Liquify) return i18n.t('editor.ai.patches.liquify', { count });
++  if (type === Mask.Retouch) return i18n.t('editor.ai.patches.retouch', { count });
++  return i18n.t('editor.ai.patches.aiEdit', { count: patches.length + 1 });
++}
+diff --git a/src/utils/themes.ts b/src/utils/themes.ts
+index 6169b865..98ae52e5 100644
+--- a/src/utils/themes.ts
++++ b/src/utils/themes.ts
+@@ -80,3 +80,13 @@ export const resolveThemeId = (themeId: string | undefined | null): Theme => {
+   if (themeId === SYSTEM_THEME_ID) return Theme.Dark;
+   return (themeId as Theme) || DEFAULT_THEME_ID;
+ };
++
++export function applyTheme(resolvedTheme: string) {
++  const baseTheme =
++    THEMES.find((t: ThemeProps) => t.id === resolvedTheme) || THEMES.find((t: ThemeProps) => t.id === DEFAULT_THEME_ID);
++  if (!baseTheme) return;
++
++  Object.entries(baseTheme.cssVariables).forEach(([key, value]) => {
++    document.documentElement.style.setProperty(key, value as string);
++  });
++}
+diff --git a/src/utils/warpGrid.ts b/src/utils/warpGrid.ts
+index 829b073e..ed051d27 100644
+--- a/src/utils/warpGrid.ts
++++ b/src/utils/warpGrid.ts
+@@ -1,4 +1,4 @@
+-import { Coord } from './adjustments';
++import type { Adjustments, Coord } from './adjustments';
+ 
+ const INVERSION_STEPS = 16;
+ const INVERSION_TOLERANCE = 1e-7;
+@@ -74,3 +74,106 @@ export const warpUv = (grid: WarpGrid | null, raw: Coord): Coord => {
+   const start = inside(raw) && Number.isFinite(guess.x) && Number.isFinite(guess.y) ? guess : raw;
+   return invert(grid, raw, start);
+ };
++
++function orientPoint(x: number, y: number, w: number, h: number, steps: number) {
++  const s = ((steps % 4) + 4) % 4;
++  if (s === 0) return { x, y };
++  if (s === 1) return { x: h - y, y: x };
++  if (s === 2) return { x: w - x, y: h - y };
++  return { x: y, y: w - x };
++}
++
++function unorientPoint(x: number, y: number, w: number, h: number, steps: number) {
++  const s = ((steps % 4) + 4) % 4;
++  const inv = (4 - s) % 4;
++  return orientPoint(x, y, w, h, inv);
++}
++
++type Dimensions = { width: number; height: number };
++export function imageCoordinates(
++  selectedImage: Dimensions | null | undefined,
++  adjustments: Adjustments,
++  uncroppedImageRenderSize: Partial<Dimensions> | null | undefined,
++  warpGrid: WarpGrid | null,
++  liveRotation?: number | null,
++) {
++  const mapUvToScreen = (uv: Coord, isWarped = false) => {
++    if (!uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return { x: 0, y: 0 };
++    const Ow = selectedImage?.width || 1920;
++    const Oh = selectedImage?.height || 1080;
++    const orientationSteps = adjustments.orientationSteps || 0;
++    const Dw = orientationSteps % 2 !== 0 ? Oh : Ow;
++    const Dh = orientationSteps % 2 !== 0 ? Ow : Oh;
++
++    const shifted = isWarped ? uv : warpUv(warpGrid, uv);
++    const warped = { x: shifted.x * Ow, y: shifted.y * Oh };
++
++    let { x: px, y: py } = orientPoint(warped.x, warped.y, Ow, Oh, orientationSteps);
++    if (adjustments.flipHorizontal) px = Dw - px;
++    if (adjustments.flipVertical) py = Dh - py;
++
++    const sx = (px / Dw) * uncroppedImageRenderSize.width;
++    const sy = (py / Dh) * uncroppedImageRenderSize.height;
++
++    const activeRotation =
++      liveRotation !== null && liveRotation !== undefined ? liveRotation : adjustments.rotation || 0;
++    if (Math.abs(activeRotation) > 1e-4) {
++      const rad = (activeRotation * Math.PI) / 180;
++      const cos = Math.cos(rad);
++      const sin = Math.sin(rad);
++      const cx = uncroppedImageRenderSize.width / 2;
++      const cy = uncroppedImageRenderSize.height / 2;
++      const dx = sx - cx;
++      const dy = sy - cy;
++      return {
++        x: cx + dx * cos - dy * sin,
++        y: cy + dx * sin + dy * cos,
++      };
++    }
++
++    return { x: sx, y: sy };
++  };
++
++  const mapScreenToUv = (stageX: number, stageY: number, isWarped = false): Coord => {
++    if (!uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return { x: 0, y: 0 };
++    const Ow = selectedImage?.width || 1920;
++    const Oh = selectedImage?.height || 1080;
++    const orientationSteps = adjustments.orientationSteps || 0;
++    const Dw = orientationSteps % 2 !== 0 ? Oh : Ow;
++    const Dh = orientationSteps % 2 !== 0 ? Ow : Oh;
++
++    const activeRotation =
++      liveRotation !== null && liveRotation !== undefined ? liveRotation : adjustments.rotation || 0;
++    let sx = stageX;
++    let sy = stageY;
++
++    if (Math.abs(activeRotation) > 1e-4) {
++      const rad = (activeRotation * Math.PI) / 180;
++      const cos = Math.cos(rad);
++      const sin = Math.sin(rad);
++      const cx = uncroppedImageRenderSize.width / 2;
++      const cy = uncroppedImageRenderSize.height / 2;
++      const dx = stageX - cx;
++      const dy = stageY - cy;
++      sx = cx + dx * cos + dy * sin;
++      sy = cy - dx * sin + dy * cos;
++    }
++
++    let px = (sx / uncroppedImageRenderSize.width) * Dw;
++    let py = (sy / uncroppedImageRenderSize.height) * Dh;
++
++    if (adjustments.flipHorizontal) px = Dw - px;
++    if (adjustments.flipVertical) py = Dh - py;
++
++    const unoriented = unorientPoint(px, py, Dw, Dh, orientationSteps);
++    const shown = { x: unoriented.x / Ow, y: unoriented.y / Oh };
++    const orig = isWarped ? shown : unwarpUv(warpGrid, shown);
++
++    return {
++      x: Math.max(0, Math.min(1, orig.x)),
++      y: Math.max(0, Math.min(1, orig.y)),
++    };
++  };
++
++  return { mapUvToScreen, mapScreenToUv };
++}

@@ -1,0 +1,249 @@
+package io.github.CyberTimon.RapidRAW
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract as Documents
+import android.provider.DocumentsContract.Document
+import android.util.Base64
+import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.Plugin
+import java.io.File
+import java.io.InputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.Executors
+
+@TauriPlugin
+class DocumentsPlugin(activity: Activity) : Plugin(activity) {
+  private val host = activity
+  private val resolver = activity.contentResolver
+  private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
+  private val io = Executors.newSingleThreadExecutor()
+  private var selected: Uri? = null
+
+  override fun onDestroy(activity: AppCompatActivity) {
+    io.shutdown()
+  }
+
+  private fun run(invoke: Invoke, action: () -> Any?) {
+    io.execute {
+      try {
+        val result = action()
+        if (result == null) invoke.resolve() else invoke.resolveObject(result)
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: "Document access failed")
+      }
+    }
+  }
+
+  private fun children(tree: Uri): Map<String, Uri> {
+    val folder = Documents.buildChildDocumentsUriUsingTree(tree, Documents.getTreeDocumentId(tree))
+    val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE)
+    val entries = mutableMapOf<String, Uri>()
+    requireNotNull(resolver.query(folder, columns, null, null, null)).use { cursor ->
+      check(!cursor.extras.getBoolean(Documents.EXTRA_LOADING) && !cursor.extras.containsKey(Documents.EXTRA_ERROR))
+      while (cursor.moveToNext()) {
+        if (cursor.getString(2) == Document.MIME_TYPE_DIR) continue
+        val uri = Documents.buildDocumentUriUsingTree(tree, cursor.getString(1))
+        check(entries.put(cursor.getString(0), uri) == null)
+      }
+    }
+    return entries
+  }
+
+  @Command
+  fun copyLog(invoke: Invoke) {
+    host.runOnUiThread {
+      try {
+        val text = invoke.getArgs().getString("text")
+        host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("RapidRAW", text))
+        invoke.resolve()
+      } catch (e: Exception) {
+        invoke.reject("clipboard")
+      }
+    }
+  }
+
+  @Command
+  fun pickFolder(invoke: Invoke) {
+    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "folderPicked")
+  }
+
+  @ActivityCallback
+  fun folderPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
+    val data = result.data ?: return@run null
+    val tree = data.data ?: return@run null
+    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+      resolver.takePersistableUriPermission(tree, flags)
+    }
+    selected = tree
+    children(tree).keys.toList()
+  }
+
+  private fun input(uri: Uri) = requireNotNull(resolver.openInputStream(uri))
+
+  private fun digest(stream: InputStream, copy: File? = null): String {
+    val hash = MessageDigest.getInstance("SHA-256")
+    DigestInputStream(stream, hash).use { source ->
+      if (copy != null) copy.outputStream().use { source.copyTo(it) }
+      else {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (source.read(buffer) != -1) continue
+      }
+    }
+    return Base64.encodeToString(hash.digest(), Base64.NO_WRAP)
+  }
+
+  @Command
+  fun copyPhoto(invoke: Invoke) = run(invoke) {
+    val args = invoke.getArgs()
+    val file = File(args.getString("file"))
+    val tree = if (args.isNull("uri")) requireNotNull(selected) else null
+    val files = tree?.let { children(it) }
+    val photo = if (files != null) files.getValue(file.name) else Uri.parse(args.getString("uri"))
+    val edits = files?.get(file.name + ".rrdata") ?: args.getString("sidecar", null)?.let { Uri.parse(it) }
+    input(photo).use { source -> file.outputStream().use { source.copyTo(it) } }
+    check(file.length() > 0)
+    val version = edits?.let { digest(input(it), File(file.path + ".rrdata")) }
+    if (tree != null) {
+      val path = args.getString("path")
+      check(links.edit().putString(path, tree.toString()).putString("$path/photo", photo.toString())
+        .putString("$path/version", version).commit())
+    }
+    null
+  }
+
+  private fun create(tree: Uri, name: String, data: InputStream, mime: String = "application/octet-stream"): Uri = data.use { source ->
+    val parent = Documents.buildDocumentUriUsingTree(tree, Documents.getTreeDocumentId(tree))
+    val uri = requireNotNull(Documents.createDocument(resolver, parent, mime, name))
+    try {
+      check(children(tree)[name] == uri)
+      requireNotNull(resolver.openOutputStream(uri)).use { source.copyTo(it) }
+      uri
+    } catch (e: Exception) {
+      Documents.deleteDocument(resolver, uri)
+      throw e
+    }
+  }
+
+  private fun edits(invoke: Invoke): InputStream {
+    val args = invoke.getArgs()
+    val file = File(args.getString("path") + ".rrdata")
+    return if (file.exists()) file.inputStream() else args.getString("empty").byteInputStream()
+  }
+
+  private fun replace(tree: Uri, name: String, previous: Uri?, invoke: Invoke): String {
+    val id = UUID.randomUUID()
+    val staged = create(tree, "$id.tmp", edits(invoke))
+    try {
+      val version = digest(input(staged))
+      check(version == digest(edits(invoke)))
+      val backup = previous?.let { requireNotNull(Documents.renameDocument(resolver, it, "$id.bak")) }
+      try {
+        if (backup != null) {
+          val path = invoke.getArgs().getString("path")
+          check(digest(input(backup)) == links.getString("$path/version", null))
+        }
+        val published = requireNotNull(Documents.renameDocument(resolver, staged, name))
+        check(children(tree)[name] == published && digest(input(published)) == version)
+      } catch (e: Exception) {
+        if (backup != null) Documents.renameDocument(resolver, backup, name)
+        throw e
+      }
+      if (backup != null) Documents.deleteDocument(resolver, backup)
+      return version
+    } catch (e: Exception) {
+      runCatching { Documents.deleteDocument(resolver, staged) }
+      throw e
+    }
+  }
+
+  private fun linked(invoke: Invoke, write: Boolean) = run(invoke) {
+    val path = invoke.getArgs().getString("path")
+    val tree = links.getString(path, null)?.let { Uri.parse(it) } ?: return@run false
+    if (write) check(links.edit().putBoolean("$path/pending", true).commit())
+    else if (links.getBoolean("$path/pending", false)) return@run false
+    val files = children(tree)
+    val name = File(path).name
+    check(files[name]?.toString() == links.getString("$path/photo", null))
+    val target = "$name.rrdata"
+    val previous = files[target]
+    check(previous?.let { digest(input(it)) } == links.getString("$path/version", null))
+    if (write) {
+      val version = replace(tree, target, previous, invoke)
+      check(links.edit().putString("$path/version", version).remove("$path/pending").commit())
+    }
+    resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+  }
+
+  @Command
+  fun status(invoke: Invoke) = linked(invoke, false)
+
+  @Command
+  fun persist(invoke: Invoke) = linked(invoke, true)
+
+  @Command
+  fun shareImage(invoke: Invoke) {
+    try {
+      val file = File(invoke.getArgs().getString("file"))
+      val uri = FileProvider.getUriForFile(host, "${host.packageName}.fileprovider", file)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = "image/jpeg"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newUri(resolver, file.name, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      host.startActivity(Intent.createChooser(send, null))
+      invoke.resolveObject(true)
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "Sharing failed")
+    }
+  }
+
+  @Command
+  fun exportImage(invoke: Invoke) {
+    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "imageFolderPicked")
+  }
+
+  @ActivityCallback
+  fun imageFolderPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
+    val tree = result.data?.data ?: return@run null
+    val file = File(invoke.getArgs().getString("file"))
+    check(file.name !in children(tree))
+    create(tree, file.name, file.inputStream(), if (file.extension == "tiff") "image/tiff" else "image/jpeg")
+    true
+  }
+
+  @Command
+  fun exportPair(invoke: Invoke) {
+    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "exportPicked")
+  }
+
+  @ActivityCallback
+  fun exportPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
+    val tree = result.data?.data ?: return@run null
+    val photo = File(invoke.getArgs().getString("path"))
+    val name = photo.name + ".rrdata"
+    val files = children(tree)
+    check(photo.name !in files && name !in files)
+    val original = create(tree, photo.name, photo.inputStream())
+    try {
+      create(tree, name, edits(invoke))
+    } catch (e: Exception) {
+      Documents.deleteDocument(resolver, original)
+      throw e
+    }
+    true
+  }
+}

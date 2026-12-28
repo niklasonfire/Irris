@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Incomplete",
+      "resume": "Resume",
+      "storage": "Could not save. Check free space.",
+      "unpin": "Unpin album"
+    },
+    "compare": {
+      "choose": "Choose the current edit. The other will be kept as a snapshot.",
+      "device": "This device",
+      "updated": "An edit changed. Compare both versions again."
+    },
+    "connection": {
+      "forbidden": "This key lacks the required permissions.",
+      "storage": "Android secure storage is unavailable.",
+      "unauthorized": "Check your API key.",
+      "version": "Requires Immich 2.5.0 or later."
+    },
+    "diagnostics": {
+      "empty": "No errors recorded",
+      "failed": "Could not complete the action",
+      "record": "Record rendering errors",
+      "title": "Render log"
+    },
+    "disconnected": "No connection to Immich",
+    "discovery": {
+      "prompt": "Describe a photo",
+      "unavailable": "This search is unavailable on the Immich server."
+    },
+    "editor": {
+      "saveFailed": "Could not save changes"
+    },
+    "importFailed": "Could not import photo",
+    "libraryFailed": "Could not load library",
+    "local": "Local",
+    "localUpload": {
+      "save": "Save to Immich"
+    },
+    "offline": {
+      "pin": "Make available offline",
+      "unpin": "Unpin offline photo"
+    },
+    "openFailed": "Could not open photo",
+    "queue": {
+      "saved": "Version saved locally and queued for upload to Immich."
+    },
+    "search": "Search",
+    "storage": {
+      "exportPair": "Export photo and .rrdata",
+      "importPair": "Import with {{name}}.rrdata",
+      "localCopy": "Changes are saved only in the local copy"
+    },
+    "studio": {
+      "localExport": "Export locally",
+      "looks": "Looks",
+      "share": "Share",
+      "tools": "Tools"
+    },
+    "sync": {
+      "conflict": "Conflicting edits. Both versions are saved. Sync is paused for this photo."
+    },
+    "versions": {
+      "edit": "Edit this version",
+      "stack": "Stack",
+      "unlinked": "No linked snapshot"
+    }
+  }
+}

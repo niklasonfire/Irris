@@ -1,0 +1,698 @@
+import { formatBytes } from '@rapidraw/utils/formatBytes';
+import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import ImmichConflict, { syncError } from './ImmichConflict';
+import MobileEditor from './MobileEditor';
+import {
+  Layers,
+  CloudDownload,
+  CloudCheck,
+  Pencil,
+  ArrowLeft,
+  LoaderCircle,
+  Info,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+
+export interface Saved {
+  cover: Photo;
+  members: string[];
+}
+
+interface Snapshot {
+  sourceId: string;
+  snapshotId: string;
+  outputId: string | null;
+  fingerprint: string;
+  link: string | null;
+  name: string;
+}
+interface Stack {
+  photos: Photo[];
+  snapshots: Snapshot[];
+}
+interface ViewerProps {
+  stacks: Map<string, Saved>;
+  onSaved: (saved: Saved) => void;
+  scope: string;
+  items: Photo[];
+  children: (open: (photo: Photo, stack?: boolean) => void) => ReactNode;
+}
+
+export function ImmichViewer({ stacks, scope, items, children, onSaved }: ViewerProps) {
+  const [autoStack, setAutoStack] = useState(false);
+  const [selected, setSelected] = useState<Photo>();
+  const [stack, setStack] = useState<Stack>();
+  const [member, setMember] = useState<Photo>();
+  const photo = member ?? selected;
+  const cover = selected && stacks.get(selected.id)?.cover;
+  function select(item?: Photo, auto = false) {
+    setAutoStack(auto);
+    setMember(undefined);
+    setStack(undefined);
+    setSelected(item);
+  }
+  return (
+    <>
+      {children(select)}
+      {photo && (
+        <PhotoView
+          key={JSON.stringify([scope, photo.id, photo.version])}
+          scope={scope}
+          photo={photo}
+          autoStack={autoStack && !stack}
+          stack={stack}
+          onStack={
+            cover
+              ? (next) => {
+                  setStack(next);
+                  setMember(next.photos.find((p) => p.id === cover.id) ?? next.photos[0]);
+                }
+              : undefined
+          }
+          selectMember={setMember}
+          onSaved={(saved) => {
+            onSaved(saved);
+            select(saved.cover);
+          }}
+          navigate={(step) => {
+            const list = stack?.photos ?? items;
+            const index = list.findIndex((p) => p.id === (stack ? photo.id : (cover?.id ?? photo.id)));
+            const next = index >= 0 && list[index + step];
+            if (next) {
+              if (stack) setMember(next);
+              else select(next);
+            }
+          }}
+          close={() => select(stack ? cover : undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+function useImage(scope: string, { id, version }: Photo, preview: boolean) {
+  const [src, setSrc] = useState<string | null>();
+  useEffect(() => {
+    const request = acquireThumbnail({ scope, assetId: id, version, preview });
+    let active = true;
+    let url: string | undefined;
+    void request.promise.then((blob) => {
+      if (!active) return;
+      if (blob) url = URL.createObjectURL(blob);
+      setSrc(url ?? null);
+    });
+    return () => {
+      active = false;
+      request.release?.();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [scope, id, version, preview]);
+  return src;
+}
+
+interface PhotoViewProps {
+  autoStack: boolean;
+  stack?: Stack;
+  onStack?: (stack: Stack) => void;
+  selectMember: (photo: Photo) => void;
+  onSaved: ViewerProps['onSaved'];
+  scope: string;
+  photo: Photo;
+  navigate: (step: number) => void;
+  close: () => void;
+}
+
+const button = 'grid size-12 shrink-0 place-items-center rounded-full active:bg-white/20';
+export function PhotoInfo({
+  photo,
+  close,
+}: {
+  photo: Pick<Photo, 'width' | 'height' | 'fileCreatedAt' | 'originalFileName'>;
+  close: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const date = photo.fileCreatedAt ? new Date(photo.fileCreatedAt) : null;
+  return (
+    <section className="absolute inset-x-0 bottom-0 mx-auto max-h-[75%] max-w-lg overflow-auto rounded-t-3xl bg-zinc-900/95 px-6 pb-8 pt-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-medium text-amber-200">{t('editor.metadata.title')}</h2>
+        <button className={button} onClick={close} aria-label={t('modals.culling.close')}>
+          <X size={20} />
+        </button>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm [overflow-wrap:anywhere] [&_dt]:text-zinc-400">
+        <dt>{t('library.sort.fileName')}</dt>
+        <dd>{photo.originalFileName}</dd>
+        {date && Number.isFinite(date.getTime()) && (
+          <>
+            <dt>{t('library.sort.dateTaken')}</dt>
+            <dd>{date.toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+          </>
+        )}
+        {!!photo.width && !!photo.height && (
+          <>
+            <dt>{t('library.culling.dimensions')}</dt>
+            <dd dir="ltr">
+              {photo.width} × {photo.height}
+            </dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+const fit = { x: 0, y: 0, scale: 1 };
+function clamp(value: number, limit: number) {
+  return Math.max(-limit, Math.min(limit, value));
+}
+
+export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: (x: number, y: number) => void) {
+  const pointers = useRef(new Map<number, PointerEvent>());
+  const start = useRef<PointerEvent | null>(null);
+  const [view, setView] = useState(fit);
+  const imageRatio = useRef(photo.width && photo.height ? photo.width / photo.height : 0);
+  useEffect(() => {
+    function reset() {
+      pointers.current.clear();
+      start.current = null;
+      setView(fit);
+    }
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
+  function down(event: PointerEvent) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, event);
+    start.current = pointers.current.size === 1 && view.scale === 1 ? event : null;
+  }
+
+  function move(event: PointerEvent) {
+    const previous = pointers.current.get(event.pointerId);
+    if (!previous) return;
+    pointers.current.set(event.pointerId, event);
+    if (start.current || pointers.current.size > 2) return;
+    const other = Array.from(pointers.current.values()).find((p) => p.pointerId !== event.pointerId);
+    const { width, height, left, top } = event.currentTarget.getBoundingClientRect();
+    const aspect = imageRatio.current || width / height;
+    const deltaX = event.clientX - previous.clientX;
+    const deltaY = event.clientY - previous.clientY;
+    const distance = (p: PointerEvent, q: PointerEvent) => Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY);
+    setView((current) => {
+      let { scale, x, y } = current;
+      if (other) {
+        const factor = distance(event, other) / Math.max(1, distance(previous, other));
+        scale = Math.max(1, Math.min(8, current.scale * factor));
+        const focalX = (previous.clientX + other.clientX - width) / 2 - left;
+        const focalY = (previous.clientY + other.clientY - height) / 2 - top;
+        x += (x - focalX) * (scale / current.scale - 1) + deltaX / 2;
+        y += (y - focalY) * (scale / current.scale - 1) + deltaY / 2;
+      } else {
+        x += deltaX;
+        y += deltaY;
+      }
+      return {
+        scale,
+        x: clamp(x, Math.max(0, Math.min(width, height * aspect) * scale - width) / 2),
+        y: clamp(y, Math.max(0, Math.min(height, width / aspect) * scale - height) / 2),
+      };
+    });
+  }
+
+  function end(event: PointerEvent) {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (start.current && event.type === 'pointerup') {
+      const x = event.clientX - start.current.clientX;
+      const y = event.clientY - start.current.clientY;
+      if (Math.max(Math.abs(x), Math.abs(y)) >= 48) swipe(x, y);
+    }
+    start.current = null;
+  }
+
+  return {
+    handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end },
+    imageRatio,
+    zoomed: view.scale > 1,
+    toggleZoom: () => setView(view.scale === 1 ? { ...fit, scale: 2 } : fit),
+    transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+  };
+}
+
+interface Original {
+  path: string;
+  assetId: string;
+  offline: boolean;
+}
+
+type PinPlan = { sourceId: string; size: number | null };
+type Choice = Pick<Photo, 'id' | 'originalFileName'>;
+
+function PhotoView({
+  autoStack,
+  stack,
+  onStack,
+  selectMember,
+  scope,
+  photo,
+  close,
+  navigate,
+  onSaved,
+}: PhotoViewProps) {
+  const { t } = useTranslation();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [hash] = useState(() => placeholder(photo.thumbhash));
+  const thumbnail = useImage(scope, photo, false);
+  const preview = useImage(scope, photo, true);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [info, setInfo] = useState(false);
+  const [conflict, setConflict] = useState<string>();
+  const [loadingStack, setLoadingStack] = useState(false);
+  const links = stack?.snapshots.filter((s) => s.outputId === photo.id);
+  const linked = links?.length === 1 ? links[0] : undefined;
+  async function showStack() {
+    setMessage('');
+    setLoadingStack(true);
+    const requestId = crypto.randomUUID();
+    request.current = requestId;
+    try {
+      const result = await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id });
+      if (request.current !== requestId) return;
+      if (result.photos.length) onStack?.(result);
+      else setMessage(t('mobile.openFailed'));
+    } catch (reason) {
+      if (request.current === requestId) setMessage(error(reason));
+    } finally {
+      if (request.current === requestId) {
+        request.current = null;
+        setLoadingStack(false);
+      }
+    }
+  }
+  const openRequestedStack = useEffectEvent(showStack);
+  useEffect(() => {
+    if (autoStack) void openRequestedStack();
+  }, [autoStack]);
+  const [original, setOriginal] = useState<Original>();
+  const [choices, setChoices] = useState<Choice[]>();
+  const [pinned, setPinned] = useState<string[] | null>();
+  const [pinRevision, refreshPin] = useState(0);
+  const [planning, setPlanning] = useState(false);
+  const [plan, setPlan] = useState<PinPlan>();
+  useEffect(() => {
+    if (original) return;
+    let active = true;
+    void invoke<string[] | null>('mobile_immich_pin_status', { scope, photo })
+      .then((value) => {
+        if (active) setPinned(value);
+      })
+      .catch(() => {
+        if (active) setMessage(t('mobile.libraryFailed'));
+      });
+    return () => {
+      active = false;
+    };
+  }, [scope, photo, pinRevision, original, t]);
+  useEffect(() => {
+    if (!original) return;
+    return () => {
+      window.dispatchEvent(new Event('immich-pending'));
+      void invoke('mobile_immich_cache', { scope, closed: original.assetId }).catch(() =>
+        setMessage(t('mobile.editor.saveFailed')),
+      );
+    };
+  }, [scope, original, t]);
+  const [message, setMessage] = useState('');
+  const [progress, setProgress] = useState<number | null>();
+  const request = useRef<string | null>(null);
+  function cancel() {
+    const requestId = request.current;
+    request.current = null;
+    if (requestId) void invoke('mobile_immich_cancel', { requestId });
+  }
+  useLayoutEffect(() => cancel, []);
+  function error(reason: unknown, assetId = photo.id) {
+    if (reason === 'conflict') setConflict(assetId);
+    return t(reason === 'changed' ? 'mobile.openFailed' : (syncError(reason) ?? 'mobile.openFailed'));
+  }
+  async function edit(sourceId?: string, action: 'edit' | 'plan' | 'pin' | 'unpin' = 'edit', restore?: Snapshot) {
+    if (request.current) return;
+    const requestId = crypto.randomUUID();
+    request.current = requestId;
+    setMessage('');
+    setProgress(null);
+    setChoices(undefined);
+    setPlanning(action === 'plan');
+    setPlan(undefined);
+    const progress = new Channel<number>();
+    progress.onmessage = (value) => {
+      if (request.current === requestId) setProgress(value);
+    };
+    try {
+      if (action === 'plan') {
+        const result = await invoke<PinPlan | { choices: Choice[] }>('mobile_immich_prepare_pin', {
+          scope,
+          assetId: photo.id,
+          sourceId,
+        });
+        if (request.current !== requestId) return;
+        if ('choices' in result) setChoices(result.choices);
+        else setPlan(result);
+        return;
+      }
+      if (action === 'unpin') {
+        await invoke('mobile_immich_unpin', { scope, assetId: photo.id });
+        setPinned(null);
+        await invoke('mobile_immich_cache', { scope });
+        return;
+      }
+      const result = await invoke<Original | { choices: Choice[] }>('mobile_immich_open', {
+        scope,
+        selection: { assetId: photo.id, sourceId, restore, pin: action === 'pin' ? photo : undefined },
+        requestId,
+        progress,
+      });
+      if (request.current !== requestId) return;
+      if ('choices' in result) setChoices(result.choices);
+      else if (action === 'pin') refreshPin((n) => n + 1);
+      else {
+        setOriginal(result);
+        if (restore) void persist(result.assetId);
+        if (result.offline) setMessage(t('immich.sync.offline'));
+      }
+    } catch (reason) {
+      if (request.current === requestId) setMessage(error(reason, restore?.sourceId));
+    } finally {
+      if (request.current === requestId) {
+        request.current = null;
+        setProgress(undefined);
+      }
+    }
+  }
+  async function persist(assetId = original!.assetId) {
+    try {
+      await invoke('mobile_immich_sync', { scope, assetId });
+      setMessage('');
+    } catch (reason) {
+      if (reason === 'conflict') setOriginal(undefined);
+      setMessage(
+        reason === 'offline' || reason === 'storage' || reason === 'changed'
+          ? t('mobile.storage.localCopy')
+          : error(reason, assetId),
+      );
+    }
+  }
+  const { handlers, imageRatio, zoomed, toggleZoom, transform } = usePhotoGestures(photo, (x, y) => {
+    if (loadingStack || choices || plan || request.current || original) return;
+    if (info) setInfo(false);
+    else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
+    else if (y < 0) setInfo(true);
+    else close();
+  });
+  function dismiss() {
+    if (loadingStack) {
+      request.current = null;
+      setLoadingStack(false);
+    } else if (request.current) {
+      cancel();
+      setProgress(undefined);
+    } else if (choices) setChoices(undefined);
+    else if (plan) setPlan(undefined);
+    else if (info) setInfo(false);
+    else close();
+  }
+  useLayoutEffect(() => {
+    const target = dialog.current!;
+    target.showModal();
+    return () => target.close();
+  }, []);
+  useEffect(() => {
+    if (original || conflict) return;
+    function back(event: Event) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dismiss();
+    }
+    window.addEventListener('mobile-back', back, true);
+    return () => window.removeEventListener('mobile-back', back, true);
+  }, [dismiss, original, conflict]);
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (original) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
+        else dismiss();
+      }}
+      aria-label={photo.originalFileName}
+      className="fixed inset-0 size-full max-h-none max-w-none overflow-hidden bg-black text-white"
+    >
+      <div inert={!!original} className="absolute inset-0 touch-none select-none" {...handlers}>
+        <div className="pointer-events-none size-full" style={{ transform }}>
+          {(thumbnail || hash) && (
+            <img
+              className="absolute inset-0 size-full object-contain transition-opacity data-[ready=true]:opacity-0"
+              data-ready={ready}
+              src={thumbnail || hash}
+              alt=""
+            />
+          )}
+          {preview && (
+            <img
+              className="absolute inset-0 size-full object-contain opacity-0 transition-opacity data-[ready=true]:opacity-100"
+              data-ready={ready}
+              src={preview}
+              alt={photo.originalFileName}
+              onLoad={({ currentTarget }) => {
+                imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+                setReady(true);
+              }}
+              onError={() => setFailed(true)}
+            />
+          )}
+        </div>
+      </div>
+      <div
+        inert={!!original || !!choices || !!plan || progress !== undefined}
+        className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-2 pb-6"
+      >
+        <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
+          <ArrowLeft className="rtl:rotate-180" />
+        </button>
+        <span className="truncate font-medium">{photo.originalFileName}</span>
+        {preview === null || failed ? (
+          <span role="alert" className="text-sm text-red-200">
+            {t('mobile.openFailed')}
+          </span>
+        ) : (
+          !ready && <LoaderCircle className="shrink-0 animate-spin text-amber-200" size={18} />
+        )}
+        <button
+          className={button + ' ms-auto'}
+          onClick={toggleZoom}
+          aria-label={t(zoomed ? 'ui.bottomBar.zoomLabelReset' : 'modals.transform.zoomInTooltip')}
+        >
+          {zoomed ? <ZoomOut /> : <ZoomIn />}
+        </button>
+        {onStack && !stack && (
+          <button
+            className={button}
+            disabled={loadingStack}
+            aria-label={t('mobile.versions.stack')}
+            onClick={() => void showStack()}
+          >
+            {loadingStack ? <LoaderCircle className="animate-spin" /> : <Layers />}
+          </button>
+        )}
+        <button
+          className={button}
+          aria-expanded={info}
+          onClick={() => setInfo(!info)}
+          aria-label={t('editor.metadata.title')}
+        >
+          <Info />
+        </button>
+      </div>
+      {original && (
+        <MobileEditor
+          key={original.path}
+          path={original.path}
+          preview={preview || thumbnail || hash}
+          onClose={() => setOriginal(undefined)}
+          onPersist={persist}
+          onSave={async (adjustments) => {
+            setMessage('');
+            try {
+              const saved = await invoke<Saved>('mobile_immich_save', {
+                scope,
+                assetId: original.assetId,
+                adjustments,
+              });
+              setOriginal(undefined);
+              onSaved(saved);
+            } catch (reason) {
+              if (reason === 'queued') {
+                setOriginal(undefined);
+                setMessage(t('mobile.queue.saved'));
+                return;
+              }
+              if (reason === 'conflict' || reason === 'changed') {
+                setOriginal(undefined);
+                setMessage(reason === 'changed' ? t('mobile.storage.localCopy') : error(reason, original.assetId));
+              }
+              throw reason;
+            }
+          }}
+        />
+      )}
+      {conflict && (
+        <ImmichConflict
+          scope={scope}
+          assetId={conflict}
+          close={() => setConflict(undefined)}
+          resolved={() => {
+            setConflict(undefined);
+            window.dispatchEvent(new Event('immich-resume'));
+            if (!stack) void edit();
+          }}
+          error={error}
+        />
+      )}
+      {message && (
+        <div
+          role="alert"
+          className="pointer-events-none absolute inset-x-4 top-16 z-30 mx-auto w-fit rounded-xl bg-zinc-900/95 px-4 py-2 text-sm text-amber-200"
+        >
+          {message}
+        </div>
+      )}
+      {!original && !info && (
+        <div className="absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-3xl bg-zinc-900/95">
+          {progress !== undefined ? (
+            <button className="flex min-h-12 items-center gap-2 px-5" onClick={dismiss}>
+              <LoaderCircle size={18} className="animate-spin" />
+              {progress !== null && progress + '%'} {t('library.jobs.cancelDownload')}
+              <X size={18} />
+            </button>
+          ) : choices ? (
+            <>
+              <div className="flex items-center justify-between ps-5 text-amber-200">
+                <h2>{t('modals.transform.original')}</h2>
+                <button className={button} onClick={dismiss} aria-label={t('modals.confirm.cancel')}>
+                  <X size={18} />
+                </button>
+              </div>
+              {choices.map((choice) => (
+                <button
+                  key={choice.id}
+                  className="min-h-12 px-5 text-start break-all"
+                  onClick={() => void edit(choice.id, planning ? 'plan' : 'edit')}
+                >
+                  {choice.originalFileName}
+                </button>
+              ))}
+            </>
+          ) : plan ? (
+            <div className="flex flex-col p-2">
+              <div className="flex items-center justify-between gap-3 ps-3">
+                <span>
+                  {t('modals.transform.original')} · {plan.size === null ? '?' : formatBytes(plan.size, t)}
+                </span>
+                <button className={button} aria-label={t('modals.confirm.cancel')} onClick={dismiss}>
+                  <X size={18} />
+                </button>
+              </div>
+              <button
+                className="min-h-12 rounded-full bg-amber-300 px-5 font-medium text-black"
+                onClick={() => void edit(plan.sourceId, 'pin')}
+              >
+                {t('mobile.offline.pin')}
+              </button>
+            </div>
+          ) : stack ? (
+            <div className="flex w-[min(90vw,32rem)] flex-col items-center gap-2 p-2">
+              <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
+                {stack.photos.map((item) => (
+                  <button
+                    key={item.id}
+                    ref={(node) => {
+                      if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }}
+                    aria-label={item.originalFileName}
+                    aria-pressed={item.id === photo.id}
+                    className="size-16 shrink-0 overflow-hidden rounded-xl border-2 border-transparent aria-pressed:border-amber-300"
+                    onClick={() => selectMember(item)}
+                  >
+                    <Thumbnail scope={scope} photo={item} />
+                  </button>
+                ))}
+              </div>
+              {linked ? (
+                <button
+                  className="min-h-12 rounded-full bg-amber-300 px-5 font-medium text-black"
+                  onClick={() => void edit(linked.sourceId, 'edit', linked)}
+                >
+                  {t('mobile.versions.edit')}
+                </button>
+              ) : (
+                <>
+                  <p className="py-2 text-sm text-zinc-300">{t('mobile.versions.unlinked')}</p>
+                  {!!stack.snapshots.length && (
+                    <details className="w-full px-3">
+                      <summary className="min-h-12 py-3 text-center text-amber-200">
+                        {t('editor.snapshots.title')}
+                      </summary>
+                      {stack.snapshots.map((snapshot) => (
+                        <button
+                          key={snapshot.sourceId + snapshot.snapshotId}
+                          className="block min-h-12 w-full text-start break-all"
+                          onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
+                        >
+                          {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
+                        </button>
+                      ))}
+                    </details>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {!!pinned?.length && (
+                <p role="alert" className="max-w-xs px-4 py-2 text-sm text-amber-200 [overflow-wrap:anywhere]">
+                  {t('video.mediaPool.missing')} · {pinned.join(', ')}
+                </p>
+              )}
+              <div className="flex items-center">
+                {!loadingStack && pinned !== undefined && (
+                  <button
+                    className={button + ' text-amber-200'}
+                    aria-label={t(pinned ? 'mobile.offline.unpin' : 'mobile.offline.pin')}
+                    aria-pressed={!!pinned}
+                    onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
+                  >
+                    {pinned ? <CloudCheck size={21} /> : <CloudDownload size={21} />}
+                  </button>
+                )}
+                <button
+                  className="flex min-h-12 items-center gap-2 rounded-full bg-amber-300 px-5 font-medium text-black"
+                  disabled={loadingStack}
+                  onClick={() => void edit()}
+                >
+                  <Pencil size={17} />
+                  {t('contextMenus.editor.editImage')}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {info && <PhotoInfo photo={photo} close={() => setInfo(false)} />}
+    </dialog>
+  );
+}

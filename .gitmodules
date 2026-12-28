@@ -1,0 +1,4 @@
+[submodule "rapidraw"]
+	path = vendor/rapidraw
+	url = https://github.com/CyberTimon/RapidRAW.git
+	shallow = true

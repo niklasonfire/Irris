@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "lib": ["dom", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noUncheckedSideEffectImports": true,
+    "resolveJsonModule": true,
+    "rootDir": ".",
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "es2025",
+    "paths": {
+      "@rapidraw/*": ["./.rapidraw/src/*"]
+    }
+  },
+  "include": ["src", ".rapidraw/src/@types"],
+  "exclude": ["node_modules"]
+}

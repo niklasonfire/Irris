@@ -1,0 +1,355 @@
+use super::{
+    MIN_VERSION,
+    client::{Asset, ImmichClient, is_asset_id},
+    config,
+    secrets::{ACCOUNT, store::with_entry},
+};
+use crate::{
+    app::storage,
+    library::{file_ops::write_file_atomic, thumbnails::resolve_thumbnail_cache_dir},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, RwLock},
+};
+use tauri::{AppHandle, ipc::Response};
+use tokio::sync::{Mutex, Semaphore, oneshot};
+
+pub mod edits;
+pub mod offline;
+pub mod save;
+pub mod timeline;
+
+const PROFILE: &str = "mobile-profile";
+const STORAGE: &str = "storage";
+static CONNECT: Mutex<()> = Mutex::const_new(());
+static ACTIVE: RwLock<Option<Session>> = RwLock::new(None);
+static DOWNLOADS: Semaphore = Semaphore::const_new(4);
+
+struct Session {
+    scope: String,
+    client: Option<Arc<ImmichClient>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Credentials {
+    server_url: String,
+    api_key: String,
+    account: Option<Account>,
+}
+
+impl Credentials {
+    fn save(&self) -> Result<(), &'static str> {
+        let data = serde_json::to_string(self).map_err(|_| STORAGE)?;
+        match with_entry(PROFILE, move |entry| {
+            entry.set_password(&data)?;
+            Ok(entry.get_password()? == data)
+        }) {
+            Some(Ok(true)) => Ok(()),
+            _ => Err(STORAGE),
+        }
+    }
+
+    fn load(app: &AppHandle) -> Result<Option<Self>, &'static str> {
+        fn read(account: &'static str) -> Result<Option<String>, &'static str> {
+            match with_entry(account, |entry| entry.get_password()) {
+                Some(Ok(data)) => Ok(Some(data)),
+                Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
+                _ => Err(STORAGE),
+            }
+        }
+
+        if let Some(data) = read(PROFILE)? {
+            return serde_json::from_str(&data).map(Some).map_err(|_| STORAGE);
+        }
+        let server_url = config::load(app).server_url;
+        if server_url.trim().is_empty() {
+            return Ok(None);
+        }
+        let path = config::key_file(app).map_err(|_| STORAGE)?;
+        let stored = read(ACCOUNT)?.filter(|key| !key.is_empty());
+        let migrating = stored.is_none();
+        let api_key = match stored {
+            Some(key) => key,
+            None => match std::fs::read_to_string(&path) {
+                Ok(key) => key.trim().to_owned(),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(_) => return Err(STORAGE),
+            },
+        };
+        if api_key.is_empty() {
+            return Ok(None);
+        }
+        let credentials = Self {
+            server_url,
+            api_key,
+            account: None,
+        };
+        credentials.save()?;
+        if migrating {
+            std::fs::remove_file(path).map_err(|_| STORAGE)?;
+        }
+        Ok(Some(credentials))
+    }
+}
+
+#[tauri::command]
+pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<String>, &'static str> {
+    let _guard = CONNECT.lock().await;
+    Ok(Credentials::load(&app_handle)?.map(|c| c.server_url))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Photo {
+    id: String,
+    original_file_name: String,
+    file_created_at: Option<String>,
+    thumbhash: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    version: String,
+}
+
+impl From<Asset> for Photo {
+    fn from(item: Asset) -> Self {
+        Self {
+            id: item.id,
+            original_file_name: item.original_file_name,
+            file_created_at: item.file_created_at,
+            width: item.width,
+            height: item.height,
+            version: format!(
+                "{}:{}",
+                item.updated_at
+                    .or(item.checksum)
+                    .or(item.file_modified_at)
+                    .unwrap_or_default(),
+                item.thumbhash.as_deref().unwrap_or_default(),
+            ),
+            thumbhash: item.thumbhash,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    server_url: String,
+    #[serde(flatten)]
+    account: Account,
+    #[serde(flatten)]
+    page: timeline::Page,
+    offline: bool,
+    connection_error: Option<&'static str>,
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Account {
+    user_name: String,
+    version: String,
+    scope: String,
+}
+
+fn request_error(error: String) -> &'static str {
+    match error.split_once(" (HTTP ").map(|(_, status)| status) {
+        Some(status) if status.starts_with("401)") => "unauthorized",
+        Some(status) if status.starts_with("403)") => "forbidden",
+        _ => "offline",
+    }
+}
+
+#[tauri::command]
+pub async fn mobile_immich_connect(
+    app_handle: AppHandle,
+    server_url: String,
+    api_key: String,
+    restoring: bool,
+) -> Result<Timeline, &'static str> {
+    let _guard = CONNECT.lock().await;
+    let saving = !api_key.trim().is_empty();
+    let mut credentials = if saving {
+        Credentials {
+            server_url,
+            api_key: api_key.trim().to_owned(),
+            account: None,
+        }
+    } else {
+        Credentials::load(&app_handle)?
+            .filter(|c| c.server_url == server_url)
+            .ok_or("unauthorized")?
+    };
+    let url = reqwest::Url::parse(credentials.server_url.trim()).map_err(|_| "offline")?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("offline");
+    }
+    let normalized = url.as_str().trim_end_matches('/');
+    let changed = credentials.server_url != normalized;
+    credentials.server_url = normalized.to_owned();
+    let client = Arc::new(
+        ImmichClient::new(&credentials.server_url, &credentials.api_key).map_err(request_error)?,
+    );
+    let mut connection_error = None;
+    let (account, page, client) = match connect(&app_handle, &credentials.server_url, &client).await
+    {
+        Ok((account, page)) => {
+            if saving || changed || credentials.account.as_ref() != Some(&account) {
+                credentials.account = Some(account.clone());
+                credentials.save()?;
+            }
+            (account, page, Some(client))
+        }
+        Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring && !saving => {
+            if error != "offline" {
+                connection_error = Some(error);
+            }
+            let account = credentials.account.ok_or(error)?;
+            let page = timeline::cached_page(&app_handle, &account.scope, None, 1)?;
+            (account, page, None)
+        }
+        Err(error) => return Err(error),
+    };
+    let offline = client.is_none();
+    *ACTIVE.write().unwrap() = Some(Session {
+        scope: account.scope.clone(),
+        client,
+    });
+    Ok(Timeline {
+        server_url: credentials.server_url,
+        account,
+        page,
+        offline,
+        connection_error,
+    })
+}
+
+async fn connect(
+    app: &AppHandle,
+    server_url: &str,
+    client: &ImmichClient,
+) -> Result<(Account, timeline::Page), &'static str> {
+    let version = client.version_numbers().await.map_err(request_error)?;
+    if version < MIN_VERSION {
+        return Err("version");
+    }
+    let user = client.me().await.map_err(request_error)?;
+    if user.id.trim().is_empty() {
+        return Err("unauthorized");
+    }
+    let scope = blake3::hash(format!("{}\0{}", server_url, user.id).as_bytes())
+        .to_hex()
+        .to_string();
+    let page = timeline::fetch_page(app, client, &scope, None, 1).await?;
+    Ok((
+        Account {
+            scope,
+            version: format!("{}.{}.{}", version.0, version.1, version.2),
+            user_name: user.name,
+        },
+        page,
+    ))
+}
+
+static REQUESTS: LazyLock<Mutex<HashMap<String, oneshot::Sender<()>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[tauri::command]
+pub async fn mobile_immich_cancel(request_id: String) {
+    if let Some(cancel) = REQUESTS.lock().await.remove(&request_id) {
+        let _ = cancel.send(());
+    }
+}
+
+fn active_session(scope: &str) -> Result<Option<Arc<ImmichClient>>, &'static str> {
+    ACTIVE
+        .read()
+        .unwrap()
+        .as_ref()
+        .filter(|session| session.scope == scope)
+        .map(|session| session.client.clone())
+        .ok_or("unauthorized")
+}
+
+#[tauri::command]
+pub async fn mobile_immich_thumbnail(
+    app_handle: AppHandle,
+    scope: String,
+    asset_id: String,
+    version: String,
+    request_id: String,
+    preview: bool,
+    person: Option<bool>,
+) -> Result<Response, &'static str> {
+    if !is_asset_id(&asset_id) {
+        return Err("invalid");
+    }
+    let client = active_session(&scope)?;
+    let size = if person.unwrap_or_default() {
+        "person"
+    } else if preview {
+        "preview"
+    } else {
+        "thumbnail"
+    };
+    let (cancel, canceled) = oneshot::channel();
+    REQUESTS.lock().await.insert(request_id.clone(), cancel);
+    let result = tokio::select! {
+        _ = canceled => Err("canceled"),
+        result = cached_image(&app_handle, client.as_deref(), &scope, &asset_id, &version, size) => result,
+    };
+    REQUESTS.lock().await.remove(&request_id);
+    active_session(&scope)?;
+    result.map(Response::new)
+}
+
+async fn cached_image(
+    app: &AppHandle,
+    client: Option<&ImmichClient>,
+    scope: &str,
+    asset_id: &str,
+    version: &str,
+    size: &str,
+) -> Result<Vec<u8>, &'static str> {
+    let path = resolve_thumbnail_cache_dir(app).ok().map(|directory| {
+        let key = blake3::hash(format!("{scope}\0{asset_id}\0{version}\0{size}").as_bytes());
+        directory.join(format!("mobile_{key}"))
+    });
+    if let Some(file) = &path
+        && let Ok(bytes) = tokio::fs::read(file).await
+        && !bytes.is_empty()
+    {
+        storage::mark_used(file);
+        return Ok(bytes);
+    }
+    if size != "person"
+        && let Some(bytes) = offline::image(app, scope, asset_id, version, size, client.is_none())?
+    {
+        return Ok(bytes);
+    }
+    let client = client.ok_or("offline")?;
+    let _permit = DOWNLOADS.acquire().await.map_err(|_| "offline")?;
+    let bytes = client
+        .thumbnail(asset_id, size)
+        .await
+        .map_err(request_error)?;
+    if bytes.is_empty() {
+        return Err("offline");
+    }
+    let Some(file) = path else {
+        return Ok(bytes);
+    };
+    tokio::task::spawn_blocking(move || {
+        if write_file_atomic(&file, &bytes).is_ok() {
+            storage::record_thumbnail_write(bytes.len() as u64);
+        }
+        bytes
+    })
+    .await
+    .map_err(|_| STORAGE)
+}

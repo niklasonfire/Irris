@@ -1,0 +1,1130 @@
+diff --git a/src-tauri/src/adjustments/lens_correction.rs b/src-tauri/src/adjustments/lens_correction.rs
+index 7014aa15..8eb77057 100644
+--- a/src-tauri/src/adjustments/lens_correction.rs
++++ b/src-tauri/src/adjustments/lens_correction.rs
+@@ -11,10 +11,8 @@ use rawler::imgop::Dim2;
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ use std::collections::HashMap;
+-#[cfg(not(target_os = "android"))]
+ use std::fs;
+-use std::sync::{Arc, Mutex, OnceLock};
+-#[cfg(not(target_os = "android"))]
++use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard};
+ use tauri::Manager;
+ #[cfg(not(target_os = "android"))]
+ use walkdir::WalkDir;
+@@ -29,7 +27,7 @@ const TCA_FOCAL_SCALED: [bool; 6] = [false, false, true, true, true, true];
+ const TCA_FIT_SAMPLES: usize = 64;
+ const GAIN_MAP_POINTS: usize = 65;
+ 
+-static DATABASE: OnceLock<LensDatabase> = OnceLock::new();
++static DATABASE: OnceLock<RwLock<LensDatabase>> = OnceLock::new();
+ 
+ #[derive(Debug, Deserialize, Clone, PartialEq)]
+ pub struct Distortion {
+@@ -757,8 +755,8 @@ impl LensDatabase {
+     }
+ }
+ 
+-fn database() -> Option<&'static LensDatabase> {
+-    DATABASE.get()
++fn database() -> Option<RwLockReadGuard<'static, LensDatabase>> {
++    DATABASE.get()?.read().ok()
+ }
+ 
+ fn profile_cache() -> &'static Mutex<HashMap<ProfileKey, Option<Arc<ResolvedLens>>>> {
+@@ -1067,7 +1065,31 @@ pub fn forget_lens_profiles(path: &str) {
+ }
+ 
+ pub fn init_lensfun_db(app_handle: &tauri::AppHandle) {
+-    let _ = DATABASE.set(load_lensfun_db(app_handle));
++    let _ = DATABASE.set(RwLock::new(load_lensfun_db(app_handle)));
++}
++
++#[cfg(target_os = "android")]
++pub(super) fn import_profile(dir: &std::path::Path, bytes: &[u8]) -> anyhow::Result<()> {
++    let profile: LensDatabase = quick_xml::de::from_str(std::str::from_utf8(bytes)?)?;
++    anyhow::ensure!(
++        !profile.lenses.is_empty()
++            && profile.lenses.iter().all(|l| !l.maker.is_empty()
++                && !l.model.is_empty()
++                && l.calibrations().next().is_some())
++    );
++    let mut db = DATABASE
++        .get()
++        .and_then(|db| db.write().ok())
++        .ok_or_else(|| anyhow::anyhow!("Lens database not loaded"))?;
++    fs::create_dir_all(dir)?;
++    let dest = dir.join(format!("{}.xml", blake3::hash(bytes)));
++    if !dest.exists() {
++        fs::write(dest, bytes)?;
++        db.lenses.splice(0..0, profile.lenses);
++        db.cameras.splice(0..0, profile.cameras);
++        profile_cache().lock().unwrap().clear();
++    }
++    Ok(())
+ }
+ 
+ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
+@@ -1078,7 +1100,18 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
+ 
+     #[cfg(target_os = "android")]
+     {
+-        let _ = app_handle;
++        if let Ok(dir) = app_handle.path().app_data_dir()
++            && let Ok(files) = fs::read_dir(dir.join("lens-profiles"))
++        {
++            for file in files.flatten() {
++                if let Ok(xml) = fs::read_to_string(file.path())
++                    && let Ok(profile) = quick_xml::de::from_str::<LensDatabase>(&xml)
++                {
++                    combined_db.lenses.extend(profile.lenses);
++                    combined_db.cameras.extend(profile.cameras);
++                }
++            }
++        }
+         log::info!("Loading Lensfun DB from embedded assets (Android path)");
+ 
+         for file in LENS_DB_DIR.files() {
+@@ -1089,16 +1122,14 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
+                 .map(|s| s.eq_ignore_ascii_case("xml"))
+                 .unwrap_or(false);
+ 
+-            if is_xml {
+-                if let Some(xml_content) = file.contents_utf8() {
+-                    match quick_xml::de::from_str::<LensDatabase>(xml_content) {
+-                        Ok(mut db) => {
+-                            combined_db.cameras.append(&mut db.cameras);
+-                            combined_db.lenses.append(&mut db.lenses);
+-                        }
+-                        Err(e) => {
+-                            log::error!("Failed to parse embedded XML {:?}: {}", file.path(), e)
+-                        }
++            if is_xml && let Some(xml_content) = file.contents_utf8() {
++                match quick_xml::de::from_str::<LensDatabase>(xml_content) {
++                    Ok(mut db) => {
++                        combined_db.cameras.append(&mut db.cameras);
++                        combined_db.lenses.append(&mut db.lenses);
++                    }
++                    Err(e) => {
++                        log::error!("Failed to parse embedded XML {:?}: {}", file.path(), e)
+                     }
+                 }
+             }
+diff --git a/src-tauri/src/adjustments/lut_processing.rs b/src-tauri/src/adjustments/lut_processing.rs
+index ff6acb3e..a520fa8c 100644
+--- a/src-tauri/src/adjustments/lut_processing.rs
++++ b/src-tauri/src/adjustments/lut_processing.rs
+@@ -284,6 +284,12 @@ fn strip_verbatim(path: &Path) -> PathBuf {
+     PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
+ }
+ 
++#[cfg(target_os = "android")]
++fn film_luts_dir(_: &AppHandle) -> Option<PathBuf> {
++    super::mobile_resources::film_dir()
++}
++
++#[cfg(not(target_os = "android"))]
+ fn film_luts_dir(app_handle: &AppHandle) -> Option<PathBuf> {
+     app_handle
+         .path()
+@@ -701,6 +707,10 @@ pub fn convert_image_to_cube_lut(image: &DynamicImage, size: u32) -> Result<Vec<
+ }
+ 
+ pub fn get_or_load_lut(state: &State<AppState>, path: &str) -> Result<Arc<Lut>, String> {
++    #[cfg(target_os = "android")]
++    let local = super::mobile_resources::resolve_lut(path).ok_or("Missing LUT")?;
++    #[cfg(target_os = "android")]
++    let path = local.as_str();
+     get_or_load(&state.lut_cache, path, || {
+         parse_lut_file(path).map_err(|e| e.to_string())
+     })
+@@ -742,7 +752,7 @@ pub fn list_luts(app_handle: AppHandle) -> Result<Vec<LutEntry>, String> {
+ }
+ 
+ #[cfg(target_os = "android")]
+-fn get_lut_cache_dir() -> anyhow::Result<PathBuf> {
++pub(super) fn get_lut_cache_dir() -> anyhow::Result<PathBuf> {
+     let cache_path = get_android_cached_lut_path("_", "tmp")?;
+     cache_path
+         .parent()
+diff --git a/src-tauri/src/adjustments/mod.rs b/src-tauri/src/adjustments/mod.rs
+index 9a20702e..294585c3 100644
+--- a/src-tauri/src/adjustments/mod.rs
++++ b/src-tauri/src/adjustments/mod.rs
+@@ -5,5 +5,7 @@ pub mod develop_defaults;
+ pub mod guided_perspective;
+ pub mod lens_correction;
+ pub mod lut_processing;
++#[cfg(target_os = "android")]
++pub mod mobile_resources;
+ pub mod negative_conversion;
+ pub mod white_balance_picker;
+diff --git a/src-tauri/src/ai/jobs.rs b/src-tauri/src/ai/jobs.rs
+index a223cbdf..c4126cf6 100644
+--- a/src-tauri/src/ai/jobs.rs
++++ b/src-tauri/src/ai/jobs.rs
+@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
+ 
+ use crate::ai::commands::{self, MaskTransform};
+ use crate::ai::denoise::DenoiseMethod;
+-use crate::ai::models::{AiMaskModel, get_or_init_ai_models};
++use crate::ai::models::{AiMaskModel as MaskKind, get_or_init_ai_models};
+ use crate::ai::processing::AiDepthMaskParameters;
+ use crate::app::state::AppState;
+ use crate::decode::image_loader::prepare_base_image;
+@@ -100,30 +100,6 @@ pub fn source_id_for(path: &str) -> Option<String> {
+     source_id(&parse_virtual_path(path).0)
+ }
+ 
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-enum MaskKind {
+-    Foreground,
+-    Sky,
+-    Text,
+-    Face,
+-    Depth,
+-    Subject,
+-}
+-
+-impl MaskKind {
+-    fn from_type(mask_type: &str) -> Option<Self> {
+-        match mask_type {
+-            "ai-foreground" => Some(MaskKind::Foreground),
+-            "ai-sky" => Some(MaskKind::Sky),
+-            "ai-text" => Some(MaskKind::Text),
+-            "ai-face" => Some(MaskKind::Face),
+-            "ai-depth" => Some(MaskKind::Depth),
+-            "ai-subject" => Some(MaskKind::Subject),
+-            _ => None,
+-        }
+-    }
+-}
+-
+ enum Job {
+     ShakeReduction,
+     Denoise(DenoiseMethod),
+@@ -197,6 +173,51 @@ fn is_mask_valid_for(params: &Value, source_id: &str, trust_unstamped: bool) ->
+         }
+ }
+ 
++#[cfg(target_os = "android")]
++pub(crate) fn check_mobile_masks(
++    path: &str,
++    adjustments: &Value,
++    data_dir: &Path,
++) -> Result<(), String> {
++    let visible = |m: &&Value| m["visible"] != false && m["opacity"].as_f64() != Some(0.0);
++    for container in adjustments["masks"]
++        .as_array()
++        .into_iter()
++        .flatten()
++        .filter(visible)
++    {
++        for sm in container["subMasks"]
++            .as_array()
++            .into_iter()
++            .flatten()
++            .filter(visible)
++        {
++            let model = sm["type"].as_str().unwrap_or_default();
++            let Some(kind) = MaskKind::from_type(model) else {
++                continue;
++            };
++            let params = &sm["parameters"];
++            let source = source_id_for(path).unwrap_or_default();
++            if is_mask_valid_for(params, &source, true)
++                && (kind != MaskKind::Subject
++                    || SUBJECT_BOX_KEYS.iter().all(|key| params[*key].is_number()))
++                && params["maskDataBase64"]
++                    .as_str()
++                    .and_then(commands::data_url_bytes)
++                    .is_some_and(|bytes| image::load_from_memory(&bytes).is_ok())
++            {
++                continue;
++            }
++            super::models::check_mobile_model(data_dir, model)?;
++            return Err(format!(
++                "Mask · {model} · {}",
++                container["name"].as_str().unwrap_or_default()
++            ));
++        }
++    }
++    Ok(())
++}
++
+ fn needs_mask_generation(kind: MaskKind, params: &Value, source_id: &str) -> bool {
+     !is_mask_valid_for(params, source_id, true)
+         && match kind {
+@@ -1133,19 +1154,11 @@ fn generate_mask(
+         .ok_or("Sub-mask disappeared before it was generated")?;
+     let original = sub_mask["parameters"].clone();
+ 
+-    let model = match kind {
+-        MaskKind::Foreground => AiMaskModel::Foreground,
+-        MaskKind::Sky => AiMaskModel::Sky,
+-        MaskKind::Text => AiMaskModel::Text,
+-        MaskKind::Face => AiMaskModel::Face,
+-        MaskKind::Depth => AiMaskModel::Depth,
+-        MaskKind::Subject => AiMaskModel::Subject,
+-    };
+     let models = tauri::async_runtime::block_on(get_or_init_ai_models(
+         app_handle,
+         &state.ai_state,
+         &state.ai_init_lock,
+-        model,
++        kind,
+     ))
+     .map_err(|e| e.to_string())?;
+     let transform = MaskTransform::from_adjustments(adjustments);
+diff --git a/src-tauri/src/ai/models.rs b/src-tauri/src/ai/models.rs
+index 1fcb2a90..fb8d96b3 100644
+--- a/src-tauri/src/ai/models.rs
++++ b/src-tauri/src/ai/models.rs
+@@ -217,6 +217,15 @@ struct ModelAsset {
+     name: &'static str,
+ }
+ 
++impl ModelAsset {
++    fn is_valid(&self, path: &Path) -> Result<bool> {
++        match self.sha256 {
++            Some(hash) => verify_sha256(path, hash),
++            None => Ok(path.exists()),
++        }
++    }
++}
++
+ const SAM_ENCODER_ASSET: ModelAsset = ModelAsset {
+     filename: ENCODER_FILENAME,
+     url: ENCODER_URL,
+@@ -375,6 +384,18 @@ pub enum AiMaskModel {
+ }
+ 
+ impl AiMaskModel {
++    pub(crate) fn from_type(mask_type: &str) -> Option<Self> {
++        match mask_type {
++            "ai-foreground" => Some(Self::Foreground),
++            "ai-sky" => Some(Self::Sky),
++            "ai-text" => Some(Self::Text),
++            "ai-face" => Some(Self::Face),
++            "ai-depth" => Some(Self::Depth),
++            "ai-subject" => Some(Self::Subject),
++            _ => None,
++        }
++    }
++
+     fn assets(self, gpu_inference: bool) -> &'static [ModelAsset] {
+         match self {
+             AiMaskModel::Subject => &[SAM_ENCODER_ASSET, SAM_DECODER_ASSET],
+@@ -1278,12 +1299,7 @@ async fn download_and_verify_model_until(
+     cancelled: Cancelled<'_>,
+ ) -> Result<()> {
+     let dest_path = models_dir.join(asset.filename);
+-    let is_valid = match asset.sha256 {
+-        Some(expected_hash) => verify_sha256(&dest_path, expected_hash)?,
+-        None => dest_path.exists(),
+-    };
+-
+-    if !is_valid {
++    if !asset.is_valid(&dest_path)? {
+         if dest_path.exists() {
+             println!("Model {} has incorrect hash. Re-downloading.", asset.name);
+             fs::remove_file(&dest_path)?;
+@@ -1315,6 +1331,70 @@ async fn download_and_verify_model_until(
+     Ok(())
+ }
+ 
++#[cfg(target_os = "android")]
++fn mobile_assets(model: &str) -> Result<&'static [ModelAsset], String> {
++    match model {
++        "lama" => Ok(&[LAMA_ASSET]),
++        "lama-fp32" => Ok(&[LAMA_FP32_ASSET]),
++        "denoise" => Ok(&[DENOISE_ASSET]),
++        "upscale" => Ok(&[UPSCALE_ASSET]),
++        "shake" => Ok(&[SHAKE_REDUCTION_FP32_ASSET]),
++        "normal" => Ok(&[NORMAL_ASSET]),
++        _ => AiMaskModel::from_type(model)
++            .map(|kind| kind.assets(false))
++            .ok_or_else(|| model.to_owned()),
++    }
++}
++
++#[cfg(target_os = "android")]
++pub fn check_mobile_model(data_dir: &Path, model: &str) -> Result<(), String> {
++    let dir = data_dir.join("models");
++    for asset in mobile_assets(model)? {
++        let path = dir.join(asset.filename);
++        if !asset.is_valid(&path).unwrap_or(false) {
++            return Err(format!("ONNX · {model} · {}", asset.name));
++        }
++    }
++    Ok(())
++}
++
++#[cfg(target_os = "android")]
++#[tauri::command]
++pub async fn mobile_model(
++    app: tauri::AppHandle,
++    task_id: Option<String>,
++    model: String,
++    download: bool,
++) -> Result<(), String> {
++    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
++    let model = if model == "lama" && inpainting_gpu().is_some() && gpu_acceleration_enabled(&app) {
++        "lama-fp32".to_owned()
++    } else {
++        model
++    };
++    if download {
++        let state = app.state::<AppState>();
++        let task =
++            crate::app::state::AiTaskGuard::new(&state.active_ai_tasks, task_id.ok_or(CANCELLED)?);
++        let _guard = state.ai_init_lock.lock().await;
++        for asset in mobile_assets(&model)? {
++            if task.token.is_cancelled() {
++                return Err(CANCELLED.to_owned());
++            }
++            download_and_verify_model_until(&app, &dir.join("models"), asset, &|| {
++                task.token.is_cancelled()
++            })
++            .await
++            .map_err(|e| e.to_string())?;
++        }
++        Ok(())
++    } else {
++        tauri::async_runtime::spawn_blocking(move || check_mobile_model(&dir, &model))
++            .await
++            .map_err(|e| e.to_string())?
++    }
++}
++
+ pub async fn get_or_init_ai_models(
+     app_handle: &tauri::AppHandle,
+     ai_state_mutex: &Mutex<Option<AiState>>,
+diff --git a/src-tauri/src/app/launch_request.rs b/src-tauri/src/app/launch_request.rs
+index 3954a7ce..3867abba 100644
+--- a/src-tauri/src/app/launch_request.rs
++++ b/src-tauri/src/app/launch_request.rs
+@@ -7,9 +7,12 @@ use std::cell::LazyCell;
+ use std::collections::HashSet;
+ use std::path::Path;
+ use std::sync::atomic::{AtomicI32, Ordering};
++#[cfg(not(target_os = "android"))]
+ use std::time::Duration;
++#[cfg(not(target_os = "android"))]
+ use tauri::{Emitter, Manager};
+ 
++#[cfg(not(target_os = "android"))]
+ const OPEN_MERGE: Duration = Duration::from_millis(300);
+ const IMMICH_ASSET_LINK: &str = "rapidraw://immich/asset/";
+ 
+@@ -315,6 +318,7 @@ pub fn resolve_gui_launch_paths(request: LaunchRequest, cwd: &Path) -> LaunchReq
+     }
+ }
+ 
++#[cfg(not(target_os = "android"))]
+ pub fn emit_launch_request(app_handle: &tauri::AppHandle, request: LaunchRequest) {
+     match request {
+         LaunchRequest::EditSession(session) => {
+@@ -335,6 +339,7 @@ pub fn emit_launch_request(app_handle: &tauri::AppHandle, request: LaunchRequest
+     }
+ }
+ 
++#[cfg(not(target_os = "android"))]
+ pub fn open_paths(app_handle: &tauri::AppHandle, paths: Vec<String>) {
+     if paths.is_empty() {
+         return;
+diff --git a/src-tauri/src/app/logging.rs b/src-tauri/src/app/logging.rs
+index d4a3ef25..a6d8d258 100644
+--- a/src-tauri/src/app/logging.rs
++++ b/src-tauri/src/app/logging.rs
+@@ -1,3 +1,6 @@
++#[cfg(target_os = "android")]
++pub mod mobile;
++
+ use std::fs;
+ use std::io::Write;
+ use std::panic;
+@@ -16,6 +19,9 @@ pub fn setup_logging(app_handle: &tauri::AppHandle) {
+         eprintln!("Failed to create log directory at {:?}: {}", log_dir, e);
+     }
+ 
++    #[cfg(target_os = "android")]
++    mobile::init(&log_dir);
++
+     let log_file_path = log_dir.join("app.log");
+ 
+     let log_file = fs::OpenOptions::new()
+@@ -43,6 +49,10 @@ pub fn setup_logging(app_handle: &tauri::AppHandle) {
+                 && metadata.level() <= level
+         })
+         .chain(fern::Output::call(|record| {
++            #[cfg(target_os = "android")]
++            if record.level() == log::Level::Error && record.target().starts_with("wgpu") {
++                mobile::note(|| format!("{} · {}", record.target(), record.args()));
++            }
+             let _ = writeln!(std::io::stderr(), "{}", record.args());
+         }));
+ 
+@@ -74,6 +84,22 @@ pub fn setup_logging(app_handle: &tauri::AppHandle) {
+             || "at an unknown location".to_string(),
+             |loc| format!("at {}:{}:{}", loc.file(), loc.line(), loc.column()),
+         );
++        #[cfg(target_os = "android")]
++        if let Some(loc) = info.location()
++            && ["render/", "decode/", "wgpu", "naga", "image-"]
++                .iter()
++                .any(|k| loc.file().contains(k))
++        {
++            mobile::note(|| {
++                format!(
++                    "PANIC {}:{}:{} {}",
++                    loc.file().rsplit('/').next().unwrap_or("?"),
++                    loc.line(),
++                    loc.column(),
++                    message.trim()
++                )
++            });
++        }
+         log::error!("PANIC! {} - {}", location, message.trim());
+     }));
+ 
+diff --git a/src-tauri/src/app/state.rs b/src-tauri/src/app/state.rs
+index ef6f1696..e874488a 100644
+--- a/src-tauri/src/app/state.rs
++++ b/src-tauri/src/app/state.rs
+@@ -5,7 +5,7 @@ use std::sync::mpsc::Sender;
+ use std::sync::{Arc, Condvar, Mutex};
+ 
+ use image::{DynamicImage, GenericImageView, GrayImage};
+-use serde::{Deserialize, Serialize};
++use serde::Serialize;
+ use tokio::sync::Mutex as TokioMutex;
+ use tokio::sync::Notify;
+ use wgpu::{Texture, TextureView};
+@@ -96,7 +96,8 @@ impl<'a> Drop for AiTaskGuard<'a> {
+     }
+ }
+ 
+-#[derive(Serialize, Deserialize)]
++#[cfg(not(target_os = "android"))]
++#[derive(Serialize, serde::Deserialize)]
+ pub struct WindowState {
+     pub width: u32,
+     pub height: u32,
+@@ -258,7 +259,7 @@ pub struct PreviewJob {
+     pub request_analytics: bool,
+     pub compute_waveform: bool,
+     pub active_waveform_channel: Option<String>,
+-    pub responder: tokio::sync::oneshot::Sender<Vec<u8>>,
++    pub responder: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
+ }
+ 
+ pub enum PreviewTask {
+@@ -364,6 +365,7 @@ pub struct AppState {
+     pub lut_cache: Mutex<LutCache>,
+     pub swatch_lut_cache: Mutex<LutCache>,
+     pub pending_open_paths: Mutex<Vec<String>>,
++    #[cfg(not(target_os = "android"))]
+     pub open_generation: AtomicUsize,
+     pub pending_edit_session: Mutex<Option<ExternalEditSession>>,
+     pub thumbnail_progress: Mutex<ThumbnailProgressTracker>,
+diff --git a/src-tauri/src/effects/maps.rs b/src-tauri/src/effects/maps.rs
+index 7271ea2e..c7d3587d 100644
+--- a/src-tauri/src/effects/maps.rs
++++ b/src-tauri/src/effects/maps.rs
+@@ -223,6 +223,98 @@ pub fn is_map_valid_for(value: &serde_json::Value, kind: EffectMapKind, source_i
+     }
+ }
+ 
++#[cfg(target_os = "android")]
++fn mobile_map(
++    value: &serde_json::Value,
++    kind: EffectMapKind,
++    source: &str,
++) -> Option<DynamicImage> {
++    if !is_map_valid_for(value, kind, source) {
++        return None;
++    }
++    decode_data_url(value.as_str()?).filter(|map| map.width() >= 2 && map.height() >= 2)
++}
++
++#[cfg(target_os = "android")]
++fn mobile_cached_map(kind: EffectMapKind, source: &str) -> Option<String> {
++    let cached = serde_json::Value::String(format!(
++        "{MAP_REFERENCE_PREFIX}{}",
++        map_file_name(kind, source)
++    ));
++    mobile_map(&cached, kind, source)?;
++    Some(cached.as_str()?.to_owned())
++}
++
++#[cfg(target_os = "android")]
++#[tauri::command]
++pub async fn mobile_effect_map(
++    path: String,
++    key: String,
++    value: serde_json::Value,
++) -> Result<Option<String>, String> {
++    tauri::async_runtime::spawn_blocking(move || {
++        let kind = EffectMapKind::ALL
++            .into_iter()
++            .find(|k| k.uses().iter().any(|effect| effect.map_key == key))?;
++        let source = crate::ai::jobs::source_id_for(&path)?;
++        if mobile_map(&value, kind, &source).is_some() {
++            return Some(value.as_str()?.to_owned());
++        }
++        mobile_cached_map(kind, &source)
++    })
++    .await
++    .map_err(|e| e.to_string())
++}
++
++#[cfg(target_os = "android")]
++pub fn check_mobile_maps(
++    path: &str,
++    adjustments: &serde_json::Value,
++    dir: &Path,
++    hash: &mut blake3::Hasher,
++) -> Result<(), String> {
++    for kind in EffectMapKind::ALL {
++        for effect in kind
++            .uses()
++            .iter()
++            .filter(|effect| effect.is_enabled(adjustments))
++        {
++            let key = effect.map_key;
++            let inactive = match key {
++                "lensBlurDepthMap" => adjustments["lensBlurAmount"].as_f64() == Some(0.0),
++                "fogDepthMap" => adjustments["fogAmount"].as_f64() == Some(0.0),
++                "relightNormalMap" => {
++                    adjustments["relightAmbient"].as_f64() == Some(0.0)
++                        && !adjustments["relightLights"]
++                            .as_array()
++                            .into_iter()
++                            .flatten()
++                            .any(|light| light["visible"] != false)
++                }
++                _ => false,
++            };
++            if inactive {
++                continue;
++            }
++            let source = crate::ai::jobs::source_id_for(path).unwrap_or_default();
++            if let Some(map) = mobile_map(&adjustments[key], kind, &source) {
++                hash.update(key.as_bytes());
++                hash.update(map.as_bytes());
++            } else {
++                if mobile_cached_map(kind, &source).is_none() {
++                    let model = match kind {
++                        EffectMapKind::Depth => "ai-depth",
++                        EffectMapKind::Normal => "normal",
++                    };
++                    crate::ai::models::check_mobile_model(dir, model)?;
++                }
++                return Err(format!("EffectMap · {key}"));
++            }
++        }
++    }
++    Ok(())
++}
++
+ fn evict_map_disk_cache(dir: &Path, keep: Option<&Path>) {
+     crate::app::storage::evict_oldest(
+         dir,
+diff --git a/src-tauri/src/export/encode.rs b/src-tauri/src/export/encode.rs
+index 223afa9c..41298dec 100644
+--- a/src-tauri/src/export/encode.rs
++++ b/src-tauri/src/export/encode.rs
+@@ -110,7 +110,9 @@ pub fn save_image_with_metadata(
+     }
+ 
+     #[cfg(target_os = "android")]
+-    {
++    if export_settings.staged {
++        std::fs::write(output_path, image_bytes).map_err(|e| e.to_string())?;
++    } else {
+         let file_name = output_path
+             .file_name()
+             .and_then(|name| name.to_str())
+diff --git a/src-tauri/src/export/mod.rs b/src-tauri/src/export/mod.rs
+index 3fbc4edb..05394053 100644
+--- a/src-tauri/src/export/mod.rs
++++ b/src-tauri/src/export/mod.rs
+@@ -113,7 +113,13 @@ fn process_image_for_export_pipeline(
+         })
+         .collect();
+ 
++    #[cfg(target_os = "android")]
++    let lut = crate::adjustments::mobile_resources::active_lut(js_adjustments)
++        .map(|p| get_or_load_lut(state, p))
++        .transpose()?;
++    #[cfg(not(target_os = "android"))]
+     let lut_path = js_adjustments["lutPath"].as_str();
++    #[cfg(not(target_os = "android"))]
+     let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
+ 
+     renders
+@@ -167,6 +173,11 @@ fn process_image_for_export(
+     output_format: &str,
+ ) -> Result<ExportImage, String> {
+     let settings = load_settings(app_handle.clone()).unwrap_or_default();
++    if export_settings.staged
++        && base_image.width().max(base_image.height()) > context.limits.max_texture_dimension_2d
++    {
++        return Err("Image exceeds full-resolution GPU limit".into());
++    }
+     let color_space = export_settings.color_space_for(output_format);
+     let mut renders = vec![(
+         export_settings.render_options(output_format, &settings, is_raw),
+@@ -431,10 +442,12 @@ pub(crate) async fn export_images_impl(
+                 let state = app_handle_clone.state::<AppState>();
+                 let (source_path, sidecar_path) = parse_virtual_path(&image_path_str);
+                 let source_path_str = source_path.to_string_lossy().to_string();
+-                tauri::async_runtime::block_on(crate::integrations::immich::ensure_local(
+-                    &app_handle_clone,
+-                    &source_path,
+-                ))?;
++                if !export_settings.staged {
++                    tauri::async_runtime::block_on(crate::integrations::immich::ensure_local(
++                        &app_handle_clone,
++                        &source_path,
++                    ))?;
++                }
+ 
+                 let is_current_edit = match &adjustments_mode {
+                     ExportAdjustmentsMode::UseSidecars { active_path, .. } => {
+@@ -579,7 +592,18 @@ pub(crate) async fn export_images_impl(
+ 
+                 let is_raw = is_raw_file(&source_path_str);
+                 let load_adjustments = || -> Result<_, String> {
+-                    let sidecar = crate::metadata::sidecar::load_sidecar(&sidecar_path);
++                    let sidecar = if export_settings.staged {
++                        match std::fs::read_to_string(&sidecar_path) {
++                            Ok(data) => crate::metadata::sidecar::parse_sidecar(&data)
++                                .ok_or("Invalid sidecar")?,
++                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
++                                Default::default()
++                            }
++                            Err(e) => return Err(e.to_string()),
++                        }
++                    } else {
++                        crate::metadata::sidecar::load_sidecar(&sidecar_path)
++                    };
+                     let mut js_adjustments = match &adjustments_mode {
+                         ExportAdjustmentsMode::UseSidecars {
+                             active_adjustments, ..
+@@ -687,7 +711,7 @@ pub(crate) async fn export_images_impl(
+                         return Ok(());
+                     }
+ 
+-                    let loaded_image = if is_current_edit {
++                    let loaded_image = if is_current_edit && !export_settings.staged {
+                         state
+                             .original_image
+                             .lock()
+@@ -733,6 +757,11 @@ pub(crate) async fn export_images_impl(
+                             source_path_str.as_str(),
+                         ),
+                     };
++                    if export_settings.staged
++                        && crate::decode::image_loader::is_embedded_preview(source_image_path)
++                    {
++                        return Err("Cannot export an embedded preview".into());
++                    }
+                     if is_current_edit {
+                         wait_for_ai_bases(
+                             &app_handle_clone,
+@@ -855,6 +884,9 @@ pub(crate) async fn export_images_impl(
+                         )?;
+                     }
+ 
++                    if export_settings.staged {
++                        return Ok(());
++                    }
+                     crate::integrations::immich::on_exported(
+                         &app_handle_clone,
+                         &source_path_str,
+@@ -940,6 +972,9 @@ pub(crate) async fn export_images_impl(
+             log::warn!("Ignoring terminal events from a stale export task");
+         }
+ 
++        if export_settings.staged && (!finalized || cancellation_token.load(Ordering::SeqCst)) {
++            return;
++        }
+         if let Some(tx) = completion_tx {
+             if error_count > 0 {
+                 let _ = tx.send(Err(error_count));
+@@ -986,6 +1021,64 @@ pub(crate) async fn export_images_and_wait(
+     }
+ }
+ 
++#[cfg(target_os = "android")]
++pub(crate) async fn render_mobile(
++    app: &tauri::AppHandle,
++    path: String,
++    adjustments: Value,
++    share: bool,
++    tiff: bool,
++) -> Result<tempfile::TempPath, String> {
++    crate::adjustments::mobile_resources::fingerprint(&path, &adjustments)?;
++    let cache = app
++        .path()
++        .app_cache_dir()
++        .map_err(|e| e.to_string())?
++        .join("mobile-exports");
++    std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
++    for entry in std::fs::read_dir(&cache)
++        .map_err(|e| e.to_string())?
++        .flatten()
++    {
++        if let Ok(modified) = entry.metadata().and_then(|meta| meta.modified())
++            && modified.elapsed().is_ok_and(|age| age.as_secs() > 86400)
++        {
++            let _ = std::fs::remove_file(entry.path());
++        }
++    }
++    let format = if tiff { "tiff" } else { "jpg" };
++    let output = tempfile::Builder::new()
++        .prefix("RapidRAW-")
++        .suffix(&format!(".{format}"))
++        .tempfile_in(cache)
++        .map_err(|e| e.to_string())?
++        .into_temp_path();
++    let settings = ExportSettings {
++        staged: true,
++        strip_gps: share,
++        ..ExportSettings::full_resolution()
++    };
++    export_images_and_wait(
++        vec![path.clone()],
++        output.to_string_lossy().into_owned(),
++        true,
++        vec![],
++        settings,
++        format.into(),
++        ExportAdjustmentsMode::UseSidecars {
++            active_path: Some(path),
++            active_adjustments: Some(adjustments),
++        },
++        app.state::<AppState>(),
++        app.clone(),
++    )
++    .await?;
++    if output.metadata().map_err(|e| e.to_string())?.len() == 0 {
++        return Err(format!("Missing {format} output"));
++    }
++    Ok(output)
++}
++
+ fn resolve_export_output(
+     mut path: PathBuf,
+     panel_format: &str,
+@@ -1125,6 +1218,7 @@ pub async fn run_headless_export(
+     cli_println!("Found {} images to export. Processing...", paths.len());
+ 
+     let export_settings = ExportSettings {
++        staged: false,
+         jpeg_quality: session.quality,
+         tiff_bit_depth: session.tiff_bit_depth,
+         color_space: session.color_space,
+diff --git a/src-tauri/src/export/settings.rs b/src-tauri/src/export/settings.rs
+index 4ac1ace6..fbe240b9 100644
+--- a/src-tauri/src/export/settings.rs
++++ b/src-tauri/src/export/settings.rs
+@@ -93,6 +93,8 @@ pub enum ConflictAction {
+ #[derive(Serialize, Deserialize, Debug, Clone)]
+ #[serde(rename_all = "camelCase")]
+ pub struct ExportSettings {
++    #[serde(skip)]
++    pub(crate) staged: bool,
+     pub jpeg_quality: u8,
+     #[serde(default)]
+     pub tiff_bit_depth: TiffBitDepth,
+@@ -140,6 +142,32 @@ pub enum HdrOutput {
+ }
+ 
+ impl ExportSettings {
++    pub(crate) fn full_resolution() -> Self {
++        Self {
++            staged: false,
++            jpeg_quality: 100,
++            tiff_bit_depth: TiffBitDepth::Sixteen,
++            color_space: Default::default(),
++            hdr: false,
++            hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
++            resize: None,
++            border: None,
++            pad: None,
++            keep_metadata: true,
++            preserve_timestamps: false,
++            strip_gps: false,
++            filename_template: None,
++            watermark: None,
++            export_masks: false,
++            preserve_folders: false,
++            destination_type: None,
++            subfolder: None,
++            dpi: None,
++            on_conflict: None,
++            export_original: None,
++        }
++    }
++
+     pub fn hdr_output(&self, output_format: &str) -> Option<HdrOutput> {
+         match output_format.to_lowercase().as_str() {
+             "jxl" if self.hdr => Some(HdrOutput::Pq),
+diff --git a/src-tauri/src/integrations/edit_in.rs b/src-tauri/src/integrations/edit_in.rs
+index 65363ff7..ba3a2948 100644
+--- a/src-tauri/src/integrations/edit_in.rs
++++ b/src-tauri/src/integrations/edit_in.rs
+@@ -17,7 +17,7 @@ use crate::app::settings::{EditInApp, EditInMode};
+ use crate::app::state::AppState;
+ use crate::decode::formats::{is_raw_file, is_supported_image_file};
+ use crate::export::export_images_and_wait;
+-use crate::export::settings::{ExportAdjustmentsMode, ExportSettings, TiffBitDepth};
++use crate::export::settings::{ExportAdjustmentsMode, ExportSettings};
+ use crate::library::sidecars::parse_virtual_path;
+ 
+ type Fingerprint = (SystemTime, u64);
+@@ -242,28 +242,7 @@ async fn render_tiff(
+     state: State<'_, AppState>,
+     app_handle: AppHandle,
+ ) -> Result<(), String> {
+-    let export_settings = ExportSettings {
+-        jpeg_quality: 100,
+-        tiff_bit_depth: TiffBitDepth::Sixteen,
+-        color_space: Default::default(),
+-        hdr: false,
+-        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
+-        resize: None,
+-        border: None,
+-        pad: None,
+-        keep_metadata: true,
+-        preserve_timestamps: false,
+-        strip_gps: false,
+-        filename_template: None,
+-        watermark: None,
+-        export_masks: false,
+-        preserve_folders: false,
+-        destination_type: None,
+-        subfolder: None,
+-        dpi: None,
+-        on_conflict: None,
+-        export_original: None,
+-    };
++    let export_settings = ExportSettings::full_resolution();
+     export_images_and_wait(
+         vec![path.clone()],
+         output.to_string_lossy().to_string(),
+diff --git a/src-tauri/src/library/history.rs b/src-tauri/src/library/history.rs
+index fd10a311..5d648ce2 100644
+--- a/src-tauri/src/library/history.rs
++++ b/src-tauri/src/library/history.rs
+@@ -19,6 +19,7 @@ pub struct HistoryEntry {
+ #[derive(Serialize)]
+ #[serde(rename_all = "camelCase")]
+ pub struct SnapshotEntry {
++    linked: bool,
+     id: String,
+     name: String,
+     at: i64,
+@@ -87,6 +88,7 @@ pub async fn snapshot_list(path: String) -> Result<Vec<SnapshotEntry>, String> {
+             .snapshots
+             .into_iter()
+             .map(|snapshot| SnapshotEntry {
++                linked: snapshot.extra.contains_key("immichOutput"),
+                 id: snapshot.id,
+                 name: snapshot.name,
+                 at: snapshot.at,
+@@ -97,6 +99,27 @@ pub async fn snapshot_list(path: String) -> Result<Vec<SnapshotEntry>, String> {
+     .map_err(|e| e.to_string())
+ }
+ 
++pub(crate) fn push_snapshot(
++    metadata: &mut ImageMetadata,
++    name: String,
++    mut adjustments: Value,
++) -> &mut Snapshot {
++    history::stash(&mut adjustments, &mut metadata.blobs);
++    let at = history::now_ms();
++    let id = history::unique_id("s", at, |id| {
++        metadata.snapshots.iter().any(|snapshot| snapshot.id == id)
++    });
++    metadata.snapshots.push(Snapshot {
++        id,
++        version: SIDECAR_VERSION,
++        name,
++        at,
++        adjustments,
++        extra: Map::new(),
++    });
++    metadata.snapshots.last_mut().unwrap()
++}
++
+ fn add_snapshot(
+     path: &str,
+     name: String,
+@@ -105,24 +128,13 @@ fn add_snapshot(
+     let (source_path, sidecar_path) = parse_virtual_path(path);
+     let mut created = None;
+     update_sidecar(&sidecar_path, &source_path, |metadata| {
+-        let mut adjustments = adjustments.unwrap_or_else(|| metadata.adjustments.clone());
+-        history::stash(&mut adjustments, &mut metadata.blobs);
+-        let at = history::now_ms();
+-        let id = history::unique_id("s", at, |id| {
+-            metadata.snapshots.iter().any(|snapshot| snapshot.id == id)
+-        });
+-        metadata.snapshots.push(Snapshot {
+-            id: id.clone(),
+-            version: SIDECAR_VERSION,
+-            name: name.clone(),
+-            at,
+-            adjustments,
+-            extra: Map::new(),
+-        });
++        let adjustments = adjustments.unwrap_or_else(|| metadata.adjustments.clone());
++        let snapshot = push_snapshot(metadata, name, adjustments);
+         created = Some(SnapshotEntry {
+-            id,
+-            name: name.clone(),
+-            at,
++            linked: false,
++            id: snapshot.id.clone(),
++            name: snapshot.name.clone(),
++            at: snapshot.at,
+         });
+     })
+     .map_err(|e| e.to_string())?;
+@@ -152,34 +164,35 @@ pub fn snapshot_from_step(
+ fn edit_snapshot(
+     path: &str,
+     id: &str,
++    rename: bool,
+     edit: impl FnOnce(&mut ImageMetadata, usize),
+ ) -> Result<(), String> {
+     let (source_path, sidecar_path) = parse_virtual_path(path);
+-    let mut found = false;
++    let mut result = Err(format!("No snapshot {id} for {path}"));
+     update_sidecar(&sidecar_path, &source_path, |metadata| {
+         if let Some(at) = metadata.snapshots.iter().position(|s| s.id == id) {
+-            found = true;
++            if !rename && metadata.snapshots[at].extra.contains_key("immichOutput") {
++                result = Err("immichOutput".into());
++                return;
++            }
+             edit(metadata, at);
++            result = Ok(());
+         }
+     })
+     .map_err(|e| e.to_string())?;
+-    if found {
+-        Ok(())
+-    } else {
+-        Err(format!("No snapshot {} for {}", id, path))
+-    }
++    result
+ }
+ 
+ #[tauri::command]
+ pub fn snapshot_rename(path: String, id: String, name: String) -> Result<(), String> {
+-    edit_snapshot(&path, &id, |metadata, at| {
++    edit_snapshot(&path, &id, true, |metadata, at| {
+         metadata.snapshots[at].name = name
+     })
+ }
+ 
+ #[tauri::command]
+ pub fn snapshot_update(path: String, id: String) -> Result<(), String> {
+-    edit_snapshot(&path, &id, |metadata, at| {
++    edit_snapshot(&path, &id, false, |metadata, at| {
+         let mut adjustments = metadata.adjustments.clone();
+         history::stash(&mut adjustments, &mut metadata.blobs);
+         let snapshot = &mut metadata.snapshots[at];
+@@ -191,7 +204,7 @@ pub fn snapshot_update(path: String, id: String) -> Result<(), String> {
+ 
+ #[tauri::command]
+ pub fn snapshot_delete(path: String, id: String) -> Result<(), String> {
+-    edit_snapshot(&path, &id, |metadata, at| {
++    edit_snapshot(&path, &id, false, |metadata, at| {
+         metadata.snapshots.remove(at);
+     })
+ }
+diff --git a/src-tauri/src/library/thumbnails.rs b/src-tauri/src/library/thumbnails.rs
+index 8b130d76..9f21a15b 100644
+--- a/src-tauri/src/library/thumbnails.rs
++++ b/src-tauri/src/library/thumbnails.rs
+@@ -968,8 +968,14 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
+                             rating,
+                             is_edited,
+                         );
++                    } else {
++                        #[cfg(target_os = "android")]
++                        emit_thumbnail_cache_setup_error(&app_clone, &path_to_process, "decode");
+                     }
+                     increment_thumbnail_progress(&state, &app_clone);
++                } else {
++                    #[cfg(target_os = "android")]
++                    emit_thumbnail_cache_setup_error(&app_clone, &path_to_process, "cache");
+                 }
+                 manager_clone
+                     .processing_now
+diff --git a/src-tauri/src/metadata/history.rs b/src-tauri/src/metadata/history.rs
+index 99cf2a22..61767775 100644
+--- a/src-tauri/src/metadata/history.rs
++++ b/src-tauri/src/metadata/history.rs
+@@ -33,6 +33,7 @@ pub type Blobs = BTreeMap<String, Value>;
+ #[serde(rename_all = "lowercase")]
+ pub enum Kind {
+     Edit,
++    Tool,
+     Paste,
+     Preset,
+     Reset,
+@@ -45,6 +46,7 @@ impl Kind {
+     pub fn as_str(self) -> &'static str {
+         match self {
+             Kind::Edit => "edit",
++            Kind::Tool => "tool",
+             Kind::Paste => "paste",
+             Kind::Preset => "preset",
+             Kind::Reset => "reset",
+@@ -148,7 +150,7 @@ pub fn resolve(value: &mut Value, blobs: &Blobs) {
+     }
+ }
+ 
+-fn references<'a>(value: &'a Value, blobs: &'a Blobs, found: &mut BTreeSet<&'a str>) {
++pub(crate) fn references<'a>(value: &'a Value, blobs: &'a Blobs, found: &mut BTreeSet<&'a str>) {
+     if let Some(key) = blob_ref(value) {
+         if found.insert(key)
+             && let Some(stored) = blobs.get(key)
+diff --git a/src-tauri/src/metadata/sidecar.rs b/src-tauri/src/metadata/sidecar.rs
+index 907ca25a..def41338 100644
+--- a/src-tauri/src/metadata/sidecar.rs
++++ b/src-tauri/src/metadata/sidecar.rs
+@@ -593,6 +593,13 @@ fn write_sidecar(
+     metadata: &ImageMetadata,
+ ) -> std::io::Result<()> {
+     if is_default_sidecar(sidecar_path, source_path, metadata) {
++        #[cfg(target_os = "android")]
++        if source_path
++            .with_file_name(crate::integrations::immich::mobile::edits::BASE)
++            .try_exists()?
++        {
++            return write_sidecar_json(sidecar_path, metadata);
++        }
+         let _layout = SIDECAR_LAYOUT_LOCK
+             .lock()
+             .unwrap_or_else(PoisonError::into_inner);
+diff --git a/src-tauri/src/platform/mod.rs b/src-tauri/src/platform/mod.rs
+index 436c174a..34bd19e0 100644
+--- a/src-tauri/src/platform/mod.rs
++++ b/src-tauri/src/platform/mod.rs
+@@ -1,4 +1,6 @@
+ pub mod android;
++#[cfg(target_os = "android")]
++pub mod documents;
+ pub mod haptics;
+ #[cfg(target_os = "linux")]
+ pub mod linux_graphics;

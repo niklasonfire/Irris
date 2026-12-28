@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Unvollständig",
+      "resume": "Fortsetzen",
+      "storage": "Speichern fehlgeschlagen. Freien Speicher prüfen.",
+      "unpin": "Album lösen"
+    },
+    "compare": {
+      "choose": "Wähle die aktuelle Fassung. Die andere bleibt als Schnappschuss erhalten.",
+      "device": "Dieses Gerät",
+      "updated": "Eine Fassung hat sich geändert. Vergleiche beide erneut."
+    },
+    "connection": {
+      "forbidden": "Diesem Schlüssel fehlen Berechtigungen.",
+      "storage": "Der Android-Schlüsselspeicher ist nicht verfügbar.",
+      "unauthorized": "Prüfe deinen API-Schlüssel.",
+      "version": "Immich 2.5.0 oder neuer erforderlich."
+    },
+    "diagnostics": {
+      "empty": "Keine Fehler aufgezeichnet",
+      "failed": "Aktion fehlgeschlagen",
+      "record": "Renderfehler aufzeichnen",
+      "title": "Renderprotokoll"
+    },
+    "disconnected": "Keine Verbindung zu Immich",
+    "discovery": {
+      "prompt": "Bildinhalt beschreiben",
+      "unavailable": "Diese Suche ist auf dem Immich-Server nicht verfügbar."
+    },
+    "editor": {
+      "saveFailed": "Änderungen konnten nicht gespeichert werden"
+    },
+    "importFailed": "Foto konnte nicht importiert werden",
+    "libraryFailed": "Bibliothek konnte nicht geladen werden",
+    "local": "Lokal",
+    "localUpload": {
+      "save": "In Immich speichern"
+    },
+    "offline": {
+      "pin": "Offline verfügbar machen",
+      "unpin": "Offline-Markierung entfernen"
+    },
+    "openFailed": "Foto konnte nicht geöffnet werden",
+    "queue": {
+      "saved": "Version lokal gespeichert. Der Upload zu Immich steht noch aus."
+    },
+    "search": "Suche",
+    "storage": {
+      "exportPair": "Bild und .rrdata exportieren",
+      "importPair": "Importieren mit {{name}}.rrdata",
+      "localCopy": "Änderungen werden nur in der lokalen Kopie gespeichert"
+    },
+    "studio": {
+      "localExport": "Lokal exportieren",
+      "looks": "Looks",
+      "share": "Teilen",
+      "tools": "Tools"
+    },
+    "sync": {
+      "conflict": "Bearbeitungskonflikt. Beide Fassungen sind gesichert. Der Abgleich für dieses Foto pausiert."
+    },
+    "versions": {
+      "edit": "Diese Version bearbeiten",
+      "stack": "Stapel",
+      "unlinked": "Kein verknüpfter Schnappschuss"
+    }
+  }
+}

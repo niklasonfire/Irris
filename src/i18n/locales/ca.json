@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Incomplet",
+      "resume": "Continua",
+      "storage": "No s’ha pogut desar. Comprova l’espai lliure.",
+      "unpin": "Desfixa l’àlbum"
+    },
+    "compare": {
+      "choose": "Tria la versió actual. L’altra es desarà com a instantània.",
+      "device": "Aquest dispositiu",
+      "updated": "Una versió ha canviat. Torna a comparar-les."
+    },
+    "connection": {
+      "forbidden": "Aquesta clau no té els permisos necessaris.",
+      "storage": "L’emmagatzematge segur d’Android no està disponible.",
+      "unauthorized": "Comprova la clau API.",
+      "version": "Cal Immich 2.5.0 o posterior."
+    },
+    "diagnostics": {
+      "empty": "No hi ha errors registrats",
+      "failed": "No s’ha pogut completar l’operació",
+      "record": "Registra els errors de renderització",
+      "title": "Registre de renderització"
+    },
+    "disconnected": "Sense connexió a Immich",
+    "discovery": {
+      "prompt": "Descriu el contingut de la foto",
+      "unavailable": "Aquesta cerca no està disponible al servidor d’Immich."
+    },
+    "editor": {
+      "saveFailed": "No s’han pogut desar els canvis"
+    },
+    "importFailed": "No s’ha pogut importar la foto",
+    "libraryFailed": "No s’ha pogut carregar la biblioteca",
+    "local": "Local",
+    "localUpload": {
+      "save": "Desa a Immich"
+    },
+    "offline": {
+      "pin": "Desa per a ús sense connexió",
+      "unpin": "Treu la marca sense connexió"
+    },
+    "openFailed": "No s’ha pogut obrir la foto",
+    "queue": {
+      "saved": "Versió desada localment i pendent de pujar a Immich."
+    },
+    "search": "Cerca",
+    "storage": {
+      "exportPair": "Exporta la foto i el fitxer .rrdata",
+      "importPair": "Importa amb {{name}}.rrdata",
+      "localCopy": "Els canvis només es desen a la còpia local"
+    },
+    "studio": {
+      "localExport": "Exporta localment",
+      "looks": "Estils",
+      "share": "Comparteix",
+      "tools": "Eines"
+    },
+    "sync": {
+      "conflict": "Conflicte d’edició. S’han conservat les dues versions i s’ha aturat la sincronització d’aquesta foto."
+    },
+    "versions": {
+      "edit": "Edita aquesta versió",
+      "stack": "Pila",
+      "unlinked": "Cap instantània vinculada"
+    }
+  }
+}

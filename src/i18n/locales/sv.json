@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Ofullständigt",
+      "resume": "Fortsätt",
+      "storage": "Kunde inte spara. Kontrollera ledigt utrymme.",
+      "unpin": "Lossa album"
+    },
+    "compare": {
+      "choose": "Välj aktuell redigering. Den andra sparas som en ögonblicksbild.",
+      "device": "Den här enheten",
+      "updated": "En redigering har ändrats. Jämför igen."
+    },
+    "connection": {
+      "forbidden": "Nyckeln saknar behörighet.",
+      "storage": "Androids säkra lagring är inte tillgänglig.",
+      "unauthorized": "Kontrollera din API-nyckel.",
+      "version": "Kräver Immich 2.5.0 eller senare."
+    },
+    "diagnostics": {
+      "empty": "Inga fel registrerade",
+      "failed": "Åtgärden misslyckades",
+      "record": "Logga renderingsfel",
+      "title": "Renderingslogg"
+    },
+    "disconnected": "Ingen anslutning till Immich",
+    "discovery": {
+      "prompt": "Beskriv ett foto",
+      "unavailable": "Den här sökningen är inte tillgänglig på Immich-servern."
+    },
+    "editor": {
+      "saveFailed": "Det gick inte att spara ändringarna"
+    },
+    "importFailed": "Kunde inte importera fotot",
+    "libraryFailed": "Kunde inte läsa in biblioteket",
+    "local": "Lokalt",
+    "localUpload": {
+      "save": "Spara i Immich"
+    },
+    "offline": {
+      "pin": "Gör tillgänglig offline",
+      "unpin": "Ta bort offlinemarkering"
+    },
+    "openFailed": "Kunde inte öppna fotot",
+    "queue": {
+      "saved": "Versionen har sparats lokalt och väntar på uppladdning till Immich."
+    },
+    "search": "Sök",
+    "storage": {
+      "exportPair": "Exportera foto och .rrdata",
+      "importPair": "Importera med {{name}}.rrdata",
+      "localCopy": "Ändringarna sparas bara i den lokala kopian"
+    },
+    "studio": {
+      "localExport": "Exportera lokalt",
+      "looks": "Stilar",
+      "share": "Dela",
+      "tools": "Verktyg"
+    },
+    "sync": {
+      "conflict": "Motstridiga ändringar. Båda versionerna har sparats. Synkroniseringen av fotot är pausad."
+    },
+    "versions": {
+      "edit": "Redigera den här versionen",
+      "stack": "Stapel",
+      "unlinked": "Ingen länkad ögonblicksbild"
+    }
+  }
+}

@@ -1,0 +1,217 @@
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -42,6 +42,7 @@
+ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+ 
+ use std::sync::{Arc, Mutex};
++#[cfg(not(target_os = "android"))]
+ use std::time::Duration;
+ 
+ use tauri::Manager;
+@@ -73,6 +74,7 @@
+ };
+ use crate::platform::window_customizer::PinchZoomDisablePlugin;
+ use crate::render::cache_utils::DecodedImageCache;
++#[cfg(not(target_os = "android"))]
+ use crate::render::gpu::context::get_or_init_gpu_context;
+ use crate::render::preview_worker::{start_analytics_worker, start_preview_worker};
+ 
+@@ -118,8 +120,7 @@
+     }
+ }
+ 
+-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+-pub fn run() {
++pub fn run(context: tauri::Context<tauri::Wry>) {
+     #[cfg(target_os = "linux")]
+     force_c_numeric_locale();
+ 
+@@ -140,6 +141,11 @@
+ 
+     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
+     let mut builder = tauri::Builder::default();
++
++    #[cfg(target_os = "android")]
++    {
++        builder = builder.plugin(platform::documents::plugin());
++    }
+ 
+     #[cfg(target_os = "linux")]
+     {
+@@ -296,6 +302,8 @@
+             let backend =
+                 render::gpu::fallback::choose_backend(settings.processing_backend.as_deref());
+ 
++            #[cfg(target_os = "android")]
++            adjustments::mobile_resources::init(&app_handle)?;
+             adjustments::lens_correction::init_lensfun_db(&app_handle);
+ 
+             #[cfg(target_os = "linux")]
+@@ -619,6 +627,7 @@
+             lut_cache: Mutex::new(LutCache::new(LUT_CACHE_BUDGET_BYTES)),
+             swatch_lut_cache: Mutex::new(LutCache::new(SWATCH_LUT_CACHE_BUDGET_BYTES)),
+             pending_open_paths: Mutex::new(Vec::new()),
++            #[cfg(not(target_os = "android"))]
+             open_generation: AtomicUsize::new(0),
+             pending_edit_session: Mutex::new(None),
+             thumbnail_progress: Mutex::new(ThumbnailProgressTracker { total: 0, completed: 0 }),
+@@ -664,12 +673,26 @@
+             render::commands::generate_uncropped_preview,
+             app::logging::get_log_file_path,
+             app::logging::frontend_log,
++            #[cfg(target_os = "android")]
++            app::logging::mobile::mobile_render_log,
++            #[cfg(target_os = "android")]
++            app::logging::mobile::mobile_render_error,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_copy_log,
+             merge::save_collage,
+             merge::start_merge,
+             merge::update_merge_preview,
+             merge::save_merge,
+             merge::discard_merge,
+             adjustments::lut_processing::load_and_parse_lut,
++            #[cfg(target_os = "android")]
++            ai::models::mobile_model,
++            #[cfg(target_os = "android")]
++            effects::maps::mobile_effect_map,
++            #[cfg(target_os = "android")]
++            adjustments::mobile_resources::mobile_check_resources,
++            #[cfg(target_os = "android")]
++            adjustments::mobile_resources::mobile_import_resource,
+             adjustments::lut_processing::list_luts,
+             adjustments::lut_processing::import_luts,
+             adjustments::lut_processing::remove_lut,
+@@ -690,6 +713,16 @@
+             platform::viewer_window::release_viewer_video,
+             render::commands::sample_preview_area,
+             platform::android::resolve_android_content_uri_name,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_pick_folder,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_import_document,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_document_status,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_export_pair,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_output,
+             render::cache_utils::clear_session_caches,
+             render::cache_utils::clear_image_caches,
+             app::settings::load_settings,
+@@ -861,8 +894,60 @@
+             integrations::tethering::tether_get_preview,
+             integrations::tethering::tether_autofocus,
+             adjustments::guided_perspective::calculate_guided_perspective,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_pin_status,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_prepare_pin,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_unpin,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_cache,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::conflict::mobile_immich_compare,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::conflict::mobile_immich_resolve,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::stack::mobile_immich_stacks,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::stack::mobile_immich_stack,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::mobile_immich_open,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::mobile_immich_sync,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::edits::import::mobile_immich_import,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::save::mobile_immich_save,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::save::mobile_immich_resume,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::mobile_immich_profile,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::mobile_immich_connect,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::timeline::mobile_immich_albums,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_offline_albums,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::offline::mobile_immich_set_album,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::timeline::mobile_immich_people,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::timeline::mobile_immich_cities,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::timeline::mobile_immich_page,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::timeline::mobile_immich_months,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::mobile_immich_thumbnail,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::mobile_immich_cancel,
++            #[cfg(not(target_os = "android"))]
+             integrations::immich::commands::immich_get_api_key,
++            #[cfg(not(target_os = "android"))]
+             integrations::immich::commands::immich_set_api_key,
++            #[cfg(not(target_os = "android"))]
++            integrations::immich::sync::immich_resolve,
+             integrations::immich::commands::immich_test_connection,
+             integrations::immich::commands::immich_list_albums,
+             integrations::immich::commands::immich_create_album,
+@@ -942,7 +1027,7 @@
+             video::ai_maps::video_prepare_scene,
+             video::ai_maps::video_depth_preview,
+         ])
+-        .build(tauri::generate_context!())
++        .build(context)
+         .expect("error while building tauri application")
+         .run(#[allow(unused_variables)] |app_handle, event| {
+             match event {
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -1,13 +1,15 @@
+ [package]
+-name = "RapidRAW"
++name = "rapidraw-core"
++build = false
++autobins = false
+ description = "A blazingly-fast, non-destructive, and GPU-accelerated RAW image editor built with performance in mind."
+ authors = ["Timon Käch"]
+ edition = "2024"
+ rust-version = "1.100"
+ 
+ [lib]
+-name = "rapidraw_lib"
+-crate-type = ["staticlib", "cdylib", "rlib"]
++name = "rapidraw_core"
++crate-type = ["rlib"]
+ 
+ [features]
+ default = []
+@@ -169,24 +171,5 @@
+ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+ zbus = { version = "6", default-features = false, features = ["proxy", "tokio"] }
+ 
+-[build-dependencies]
+-tauri-build = { version = "2.8", features = [] }
+-sha2 = "0.11"
+-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+-hex = "0.4"
+-
+-[profile.dev]
+-opt-level = 2
+-debug = 1
+-incremental = true
+-
+-[profile.dev.package."*"]
+-opt-level = 3
+-
+-[profile.release]
+-codegen-units = 1
+-lto = true
+-strip = true
+-
+ [lints.rust]
+ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }

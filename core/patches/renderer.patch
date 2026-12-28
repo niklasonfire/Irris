@@ -1,0 +1,514 @@
+diff --git a/src-tauri/src/render/commands.rs b/src-tauri/src/render/commands.rs
+index 51a2cdc2..04aa278a 100644
+--- a/src-tauri/src/render/commands.rs
++++ b/src-tauri/src/render/commands.rs
+@@ -279,7 +279,7 @@ pub async fn apply_adjustments(
+     }
+ 
+     match rx.await {
+-        Ok(bytes) => Ok(Response::new(bytes)),
++        Ok(result) => result.map(Response::new),
+         Err(_) => Err("Superseded or worker failed".to_string()),
+     }
+ }
+diff --git a/src-tauri/src/render/gpu/compute.rs b/src-tauri/src/render/gpu/compute.rs
+index 87cffa6e..7bd6ae3b 100644
+--- a/src-tauri/src/render/gpu/compute.rs
++++ b/src-tauri/src/render/gpu/compute.rs
+@@ -638,6 +638,8 @@ pub fn encode_submitted<T>(
+     context: &GpuContext,
+     build: impl FnOnce(&mut ComputeEncoder) -> T,
+ ) -> Result<(T, Option<wgpu::SubmissionIndex>), String> {
++    #[cfg(target_os = "android")]
++    context.check_device("compute preparation")?;
+     let device = &context.device;
+     let pipelines = context
+         .compute
+diff --git a/src-tauri/src/render/gpu/context.rs b/src-tauri/src/render/gpu/context.rs
+index ca6e8fd0..e57dc65a 100644
+--- a/src-tauri/src/render/gpu/context.rs
++++ b/src-tauri/src/render/gpu/context.rs
+@@ -21,8 +21,6 @@ pub fn current_gpu_context(state: &AppState) -> Option<GpuContext> {
+         .clone()
+ }
+ 
+-static GPU_DEVICE_LOST: AtomicBool = AtomicBool::new(false);
+-
+ static APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
+ 
+ pub fn register_app_handle(app_handle: &tauri::AppHandle) {
+@@ -49,11 +47,11 @@ pub struct DecodeGpu {
+ struct DecodeSlot {
+     owner: Arc<wgpu::Device>,
+     gpu: DecodeGpu,
++    lost: Arc<AtomicBool>,
+     lean: bool,
+ }
+ 
+ static DECODE_GPU: Mutex<Option<DecodeSlot>> = Mutex::new(None);
+-static DECODE_DEVICE_LOST: AtomicBool = AtomicBool::new(false);
+ 
+ pub fn adapter_label(adapter: &wgpu::Adapter) -> String {
+     let info = adapter.get_info();
+@@ -86,16 +84,15 @@ pub fn release_decode_gpu(failed: &Arc<wgpu::Device>) -> bool {
+ 
+ fn decode_gpu_for(context: &GpuContext) -> DecodeGpu {
+     let mut slot = DECODE_GPU.lock().unwrap_or_else(|e| e.into_inner());
+-    if DECODE_DEVICE_LOST.swap(false, Ordering::AcqRel) {
+-        *slot = None;
+-    }
+     if let Some(existing) = slot.as_ref()
+         && Arc::ptr_eq(&existing.owner, &context.device)
++        && !existing.lost.load(Ordering::Acquire)
+     {
+         return existing.gpu.clone();
+     }
+     let adapter = adapter_label(&context.adapter);
+     let lean = crate::decode::gpu_fallback::has_failed(&adapter);
++    let lost = Arc::new(AtomicBool::new(false));
+     let opened = open_device(
+         &context.adapter,
+         "Decode Device",
+@@ -106,7 +103,7 @@ fn decode_gpu_for(context: &GpuContext) -> DecodeGpu {
+         } else {
+             wgpu::MemoryHints::Performance
+         },
+-        &DECODE_DEVICE_LOST,
++        Arc::clone(&lost),
+     );
+     let (device, queue) = opened.unwrap_or_else(|e| {
+         log::warn!("Decoding on the display queue: {}", e);
+@@ -121,6 +118,7 @@ fn decode_gpu_for(context: &GpuContext) -> DecodeGpu {
+     *slot = Some(DecodeSlot {
+         owner: Arc::clone(&context.device),
+         gpu: gpu.clone(),
++        lost,
+         lean,
+     });
+     gpu
+@@ -132,7 +130,7 @@ fn open_device(
+     required_features: wgpu::Features,
+     limits: &wgpu::Limits,
+     memory_hints: wgpu::MemoryHints,
+-    lost: &'static AtomicBool,
++    lost: Arc<AtomicBool>,
+ ) -> Result<(Arc<wgpu::Device>, Arc<wgpu::Queue>), String> {
+     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+         label: Some(label),
+@@ -145,12 +143,16 @@ fn open_device(
+     }))
+     .map_err(|e| e.to_string())?;
+     device.on_uncaptured_error(Arc::new(move |err: wgpu::Error| {
++        #[cfg(target_os = "android")]
++        crate::app::logging::mobile::note(|| format!("wgpu {label} {err}"));
+         log::error!("[wgpu-error] {}: {}", label, err);
+     }));
+     device.set_device_lost_callback(move |reason, message| {
+         if reason == wgpu::DeviceLostReason::Unknown {
+-            log::error!("{} lost: {}", label, message);
+             lost.store(true, Ordering::Release);
++            #[cfg(target_os = "android")]
++            crate::app::logging::mobile::note(|| format!("device lost {label} {message}"));
++            log::error!("{} lost: {}", label, message);
+         }
+     });
+     Ok((Arc::new(device), Arc::new(queue)))
+@@ -173,7 +175,10 @@ pub fn get_or_init_gpu_context(
+     };
+     #[cfg(target_os = "linux")]
+     let mut reused_wayland = None;
+-    if GPU_DEVICE_LOST.load(Ordering::Acquire) {
++    if context_lock
++        .as_ref()
++        .is_some_and(|context| context.lost.load(Ordering::Acquire))
++    {
+         log::warn!("Recreating GPU context after the device was lost.");
+         if let Some(context) = context_lock.take() {
+             #[cfg(target_os = "linux")]
+@@ -192,7 +197,6 @@ pub fn get_or_init_gpu_context(
+                 .unwrap_or_else(|e| e.into_inner()) = None;
+         }
+         reset_render_state(state);
+-        GPU_DEVICE_LOST.store(false, Ordering::Release);
+     }
+     if let Some(context) = &*context_lock {
+         return Ok(context.clone());
+@@ -286,14 +290,17 @@ pub fn get_or_init_gpu_context(
+     }
+ 
+     let limits = adapter.limits();
++    #[cfg(target_os = "android")]
++    crate::app::logging::mobile::adapter(&adapter_info, &limits);
+ 
++    let lost = Arc::new(AtomicBool::new(false));
+     let (device, queue) = open_device(
+         &adapter,
+         "Processing Device",
+         required_features,
+         &limits,
+         wgpu::MemoryHints::Performance,
+-        &GPU_DEVICE_LOST,
++        Arc::clone(&lost),
+     )
+     .inspect_err(|_| crate::render::gpu::fallback::abandon_attempt())?;
+ 
+@@ -316,8 +323,10 @@ pub fn get_or_init_gpu_context(
+     let display_opt = None;
+ 
+     let new_context = GpuContext {
++        #[cfg(not(target_os = "android"))]
+         instance,
+         adapter,
++        lost,
+         device,
+         queue,
+         limits,
+@@ -328,7 +337,7 @@ pub fn get_or_init_gpu_context(
+         compute: Arc::new(std::sync::OnceLock::new()),
+         motion_blur: Arc::new(std::sync::OnceLock::new()),
+     };
+-    if !new_context.shares_one_gl_context() {
++    if !cfg!(target_os = "android") && !new_context.shares_one_gl_context() {
+         let warm = new_context.clone();
+         std::thread::spawn(move || {
+             crate::decode::gpu_fallback::prepare(&decode_gpu_for(&warm));
+@@ -343,8 +352,10 @@ pub fn get_or_init_gpu_context(
+ 
+ #[derive(Clone)]
+ pub struct GpuContext {
++    #[cfg(not(target_os = "android"))]
+     pub instance: wgpu::Instance,
+     pub adapter: wgpu::Adapter,
++    pub(super) lost: Arc<AtomicBool>,
+     pub device: Arc<wgpu::Device>,
+     pub queue: Arc<wgpu::Queue>,
+     pub limits: wgpu::Limits,
+@@ -357,6 +368,14 @@ pub struct GpuContext {
+ }
+ 
+ impl GpuContext {
++    #[cfg(target_os = "android")]
++    pub fn check_device(&self, stage: &str) -> Result<(), String> {
++        if self.lost.load(Ordering::Acquire) {
++            return Err(format!("GPU device lost during {stage}"));
++        }
++        Ok(())
++    }
++
+     pub fn shares_one_gl_context(&self) -> bool {
+         self.backend == wgpu::Backend::Gl
+     }
+diff --git a/src-tauri/src/render/gpu/display.rs b/src-tauri/src/render/gpu/display.rs
+index c4394acc..b0221c20 100644
+--- a/src-tauri/src/render/gpu/display.rs
++++ b/src-tauri/src/render/gpu/display.rs
+@@ -3,7 +3,7 @@ use crate::app::state::{AppState, PreviewTarget};
+ use crate::platform::monitor::{
+     self, HdrDisplay, MonitorState, SurfaceTag, SystemColor, WideGamut,
+ };
+-use crate::render::color_space::{OutputColorSpace, TransferCurve, with_shader_prelude};
++use crate::render::color_space::{OutputColorSpace, TransferCurve};
+ use crate::render::display_color::{
+     ColorLut, DisplayColorMode, LUT_SHAPER_GAMMA, LUT_SIZE, MonitorColor, MonitorProfile,
+     shared_space,
+@@ -897,6 +897,7 @@ pub(crate) fn warm_display_pipelines(device: &wgpu::Device) {
+     }
+ }
+ 
++#[cfg(any(test, not(target_os = "android")))]
+ fn display_pipelines(
+     device: &wgpu::Device,
+ ) -> (
+@@ -906,7 +907,10 @@ fn display_pipelines(
+     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+         label: Some("Display Shader"),
+         source: wgpu::ShaderSource::Wgsl(
+-            with_shader_prelude(include_str!("../../shaders/display.wgsl")).into(),
++            crate::render::color_space::with_shader_prelude(include_str!(
++                "../../shaders/display.wgsl"
++            ))
++            .into(),
+         ),
+     });
+ 
+diff --git a/src-tauri/src/render/gpu/output.rs b/src-tauri/src/render/gpu/output.rs
+index cd772cdf..d5b43726 100644
+--- a/src-tauri/src/render/gpu/output.rs
++++ b/src-tauri/src/render/gpu/output.rs
+@@ -173,7 +173,7 @@ fn process_and_get_dynamic_image_inner(
+     }
+ 
+     let is_raw = request.adjustments.global.is_raw_image;
+-    let needs = match source.footage {
++    let needs = match source.footage || cfg!(target_os = "android") {
+         true => guided_needs(&request.adjustments),
+         false => GuidedNeeds::ALL,
+     };
+@@ -257,6 +257,8 @@ fn process_and_get_dynamic_image_inner(
+             }
+         };
+         let input = source.render(context, &uploaded.slot)?;
++        #[cfg(target_os = "android")]
++        context.check_device("source transform")?;
+         cache.sources.push(uploaded);
+ 
+         let guided = processor.build_guided_coeffs(
+diff --git a/src-tauri/src/render/gpu/pipelines.rs b/src-tauri/src/render/gpu/pipelines.rs
+index 6f937a83..608a9fc8 100644
+--- a/src-tauri/src/render/gpu/pipelines.rs
++++ b/src-tauri/src/render/gpu/pipelines.rs
+@@ -7,7 +7,7 @@ use std::sync::Arc;
+ 
+ pub struct HighPrecisionPipeline {
+     pub bgl: wgpu::BindGroupLayout,
+-    pub pipeline: wgpu::ComputePipeline,
++    pub pipeline: Option<wgpu::ComputePipeline>,
+     pub shader: wgpu::ShaderModule,
+     pub layout: wgpu::PipelineLayout,
+ }
+@@ -178,7 +178,7 @@ pub struct GpuPipelines {
+     pub hz_coeffs_pipeline: wgpu::ComputePipeline,
+ 
+     pub main_bgl: wgpu::BindGroupLayout,
+-    pub main_pipeline: wgpu::ComputePipeline,
++    pub main_pipeline: Option<wgpu::ComputePipeline>,
+     pub main_shader_module: wgpu::ShaderModule,
+     pub main_pipeline_layout: wgpu::PipelineLayout,
+     pub specialized_pipelines: SpecializedPipelines,
+@@ -521,13 +521,15 @@ impl GpuPipelines {
+ 
+         let main_shader_module = shader_module.clone();
+         let main_pipeline_layout = pipeline_layout.clone();
+-        let main_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+-            label: Some("Compute Pipeline"),
+-            layout: Some(&pipeline_layout),
+-            module: &shader_module,
+-            entry_point: Some("main"),
+-            compilation_options: Default::default(),
+-            cache: None,
++        let main_pipeline = (!cfg!(target_os = "android")).then(|| {
++            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
++                label: Some("Compute Pipeline"),
++                layout: Some(&pipeline_layout),
++                module: &shader_module,
++                entry_point: Some("main"),
++                compilation_options: Default::default(),
++                cache: None,
++            })
+         });
+ 
+         let dummy_texture_desc = wgpu::TextureDescriptor {
+diff --git a/src-tauri/src/render/gpu/processor.rs b/src-tauri/src/render/gpu/processor.rs
+index 9688e423..eb925544 100644
+--- a/src-tauri/src/render/gpu/processor.rs
++++ b/src-tauri/src/render/gpu/processor.rs
+@@ -500,6 +500,8 @@ impl GpuProcessor {
+                 .pipelines
+                 .get_or_init(|| Arc::new(GpuPipelines::new(device))),
+         );
++        #[cfg(target_os = "android")]
++        context.check_device("image pipeline initialization")?;
+         crate::render::gpu::fallback::gpu_started(context.backend);
+ 
+         let blur_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+@@ -1471,34 +1473,35 @@ impl GpuProcessor {
+                 &self.pipelines.main_pipeline_layout,
+             )
+         };
+-        if features == ALL_SHADER_FEATURES || self.context.shares_one_gl_context() {
++        if let Some(generic) = generic
++            && (features == ALL_SHADER_FEATURES || self.context.shares_one_gl_context())
++        {
+             return generic.clone();
+         }
+-
+         let key = (precision, features);
+         let mut pipelines = self
+             .pipelines
+             .specialized_pipelines
+             .lock()
+             .unwrap_or_else(|e| e.into_inner());
+-        match pipelines.get(&key) {
+-            Some(Some(pipeline)) => return pipeline.clone(),
+-            Some(None) => return generic.clone(),
+-            None => {}
++        if let Some(Some(pipeline)) = pipelines.get(&key) {
++            return pipeline.clone();
+         }
+-        pipelines.insert(key, None);
+-        drop(pipelines);
+ 
++        if let Some(generic) = generic
++            && pipelines.contains_key(&key)
++        {
++            return generic.clone();
++        }
+         let device = self.context.device.clone();
+         let shader = shader.clone();
+         let layout = layout.clone();
+-        let specialized_pipelines = Arc::clone(&self.pipelines.specialized_pipelines);
+-        std::thread::spawn(move || {
++        let compile = move || {
+             let mut constants = vec![("FEATURES", features as f64)];
+             if precision.is_high() {
+                 constants.push(("HIGH_PRECISION_OUTPUT", 1.0));
+             }
+-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
++            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                 label: Some("Specialized Compute Pipeline"),
+                 layout: Some(&layout),
+                 module: &shader,
+@@ -1508,7 +1511,19 @@ impl GpuProcessor {
+                     ..Default::default()
+                 },
+                 cache: None,
+-            });
++            })
++        };
++        let Some(generic) = generic else {
++            let pipeline = compile();
++            pipelines.insert(key, Some(pipeline.clone()));
++            return pipeline;
++        };
++        pipelines.insert(key, None);
++        drop(pipelines);
++
++        let specialized_pipelines = Arc::clone(&self.pipelines.specialized_pipelines);
++        std::thread::spawn(move || {
++            let pipeline = compile();
+             specialized_pipelines
+                 .lock()
+                 .unwrap_or_else(|e| e.into_inner())
+@@ -1625,16 +1640,18 @@ impl GpuProcessor {
+                 label: Some("High Precision Image Processing Shader"),
+                 source: wgpu::ShaderSource::Wgsl(output_shader_source(precision).into()),
+             });
+-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+-                label: Some("High Precision Compute Pipeline"),
+-                layout: Some(&layout),
+-                module: &shader,
+-                entry_point: Some("main"),
+-                compilation_options: wgpu::PipelineCompilationOptions {
+-                    constants: &[("HIGH_PRECISION_OUTPUT", 1.0)],
+-                    ..Default::default()
+-                },
+-                cache: None,
++            let pipeline = (!cfg!(target_os = "android")).then(|| {
++                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
++                    label: Some("High Precision Compute Pipeline"),
++                    layout: Some(&layout),
++                    module: &shader,
++                    entry_point: Some("main"),
++                    compilation_options: wgpu::PipelineCompilationOptions {
++                        constants: &[("HIGH_PRECISION_OUTPUT", 1.0)],
++                        ..Default::default()
++                    },
++                    cache: None,
++                })
+             });
+             HighPrecisionPipeline {
+                 bgl,
+@@ -1750,6 +1767,8 @@ impl GpuProcessor {
+         } else {
+             self.main_pipeline_for(output_precision, shader_features(&request.adjustments))
+         };
++        #[cfg(target_os = "android")]
++        self.context.check_device("output shader compilation")?;
+         let (output_bgl, output_tile_texture, output_tile_view, bytes_per_pixel) =
+             if let Some(high_precision_tile) = &high_precision_tile {
+                 let hp = self.high_precision_pipeline(output_precision);
+diff --git a/src-tauri/src/render/gpu/shader_check.rs b/src-tauri/src/render/gpu/shader_check.rs
+index 7a081e9b..4a0ac8db 100644
+--- a/src-tauri/src/render/gpu/shader_check.rs
++++ b/src-tauri/src/render/gpu/shader_check.rs
+@@ -54,8 +54,10 @@ fn check(backend: &str) -> Result<String, CheckError> {
+ 
+     let device = Arc::new(device);
+     let context = GpuContext {
++        #[cfg(not(target_os = "android"))]
+         instance,
+         adapter,
++        lost: Default::default(),
+         device: Arc::clone(&device),
+         queue: Arc::new(queue),
+         limits,
+diff --git a/src-tauri/src/render/preview_worker.rs b/src-tauri/src/render/preview_worker.rs
+index c51c05ab..11d930f9 100644
+--- a/src-tauri/src/render/preview_worker.rs
++++ b/src-tauri/src/render/preview_worker.rs
+@@ -94,7 +94,11 @@ fn process_preview_job(
+     crate::masks::anchor::resolve_loaded(&mut adjustments_json, &loaded_image, None);
+     let adjustments_clone = adjustments_json;
+ 
+-    if !crate::decode::formats::is_video_file(&loaded_image.path) {
++    let generate = !crate::decode::formats::is_video_file(&loaded_image.path);
++    #[cfg(target_os = "android")]
++    let generate = generate
++        && crate::adjustments::mobile_resources::check_detail_models(&adjustments_clone).is_ok();
++    if generate {
+         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
+         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
+         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
+@@ -317,7 +321,7 @@ fn process_preview_job(
+         target == PreviewTarget::Viewer
+     };
+ 
+-    if let Ok(final_processed_image) = final_processed_image_result {
++    final_processed_image_result.and_then(|final_processed_image| {
+         if use_wgpu_renderer {
+             if deliver_to_viewer(None) {
+                 return Ok(Vec::new());
+@@ -406,13 +410,7 @@ fn process_preview_job(
+             }
+             Err(e) => Err(format!("Failed to encode preview: {}", e)),
+         }
+-    } else {
+-        log::error!(
+-            "[process_preview_job] processing failed after {:.2?}",
+-            fn_start.elapsed()
+-        );
+-        Err("Processing failed".to_string())
+-    }
++    })
+ }
+ 
+ const ANALYTICS_MIN_INTERVAL: Duration = Duration::from_millis(16);
+@@ -462,8 +460,18 @@ pub fn start_analytics_worker(app_handle: tauri::AppHandle) {
+ }
+ 
+ fn catch_render_panic(render: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+-    panic::catch_unwind(panic::AssertUnwindSafe(render))
+-        .unwrap_or_else(|_| Err("Preview rendering panicked".to_string()))
++    panic::catch_unwind(panic::AssertUnwindSafe(render)).unwrap_or_else(|_panic| {
++        #[cfg(target_os = "android")]
++        crate::app::logging::mobile::note(|| {
++            let reason = _panic
++                .downcast_ref::<String>()
++                .map(String::as_str)
++                .or_else(|| _panic.downcast_ref::<&str>().copied())
++                .unwrap_or("unknown");
++            format!("GPU-PANIC {reason}")
++        });
++        Err("Preview rendering panicked".to_string())
++    })
+ }
+ 
+ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
+@@ -498,7 +506,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
+     });
+     match result {
+         Ok(bytes) => {
+-            let _ = responder.send(bytes);
++            let _ = responder.send(Ok(bytes));
+             let state = app_handle.state::<AppState>();
+             if let Some((generation, path)) = rendered_source
+                 && state.load_image_generation.load(Ordering::SeqCst) == generation
+@@ -511,6 +519,8 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
+         }
+         Err(e) => {
+             log::error!("Preview worker error: {}", e);
++            #[cfg(target_os = "android")]
++            let _ = responder.send(Err(e));
+         }
+     }
+ }

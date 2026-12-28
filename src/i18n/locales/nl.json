@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "Onvolledig",
+      "resume": "Hervatten",
+      "storage": "Opslaan mislukt. Controleer de vrije ruimte.",
+      "unpin": "Album losmaken"
+    },
+    "compare": {
+      "choose": "Kies de huidige bewerking. De andere blijft als momentopname bewaard.",
+      "device": "Dit apparaat",
+      "updated": "Een bewerking is gewijzigd. Vergelijk beide versies opnieuw."
+    },
+    "connection": {
+      "forbidden": "Deze sleutel mist de vereiste rechten.",
+      "storage": "Beveiligde Android-opslag is niet beschikbaar.",
+      "unauthorized": "Controleer je API-sleutel.",
+      "version": "Immich 2.5.0 of hoger vereist."
+    },
+    "diagnostics": {
+      "empty": "Geen fouten geregistreerd",
+      "failed": "Actie mislukt",
+      "record": "Renderfouten vastleggen",
+      "title": "Renderlogboek"
+    },
+    "disconnected": "Geen verbinding met Immich",
+    "discovery": {
+      "prompt": "Beschrijf een foto",
+      "unavailable": "Deze zoekfunctie is niet beschikbaar op de Immich-server."
+    },
+    "editor": {
+      "saveFailed": "Kan wijzigingen niet opslaan"
+    },
+    "importFailed": "Kan foto niet importeren",
+    "libraryFailed": "Kan bibliotheek niet laden",
+    "local": "Lokaal",
+    "localUpload": {
+      "save": "Opslaan in Immich"
+    },
+    "offline": {
+      "pin": "Offline beschikbaar maken",
+      "unpin": "Offline vastzetten opheffen"
+    },
+    "openFailed": "Kan foto niet openen",
+    "queue": {
+      "saved": "Versie lokaal opgeslagen en in de wachtrij voor upload naar Immich."
+    },
+    "search": "Zoeken",
+    "storage": {
+      "exportPair": "Foto en .rrdata exporteren",
+      "importPair": "Importeren met {{name}}.rrdata",
+      "localCopy": "Wijzigingen worden alleen in de lokale kopie opgeslagen"
+    },
+    "studio": {
+      "localExport": "Lokaal exporteren",
+      "looks": "Looks",
+      "share": "Delen",
+      "tools": "Gereedschap"
+    },
+    "sync": {
+      "conflict": "Conflicterende bewerkingen. Beide versies zijn bewaard. Synchronisatie voor deze foto is gepauzeerd."
+    },
+    "versions": {
+      "edit": "Deze versie bewerken",
+      "stack": "Stapel",
+      "unlinked": "Geen gekoppelde momentopname"
+    }
+  }
+}

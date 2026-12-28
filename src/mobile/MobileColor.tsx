@@ -1,0 +1,435 @@
+import { useCallback, useState } from 'react';
+import { Blend, Contrast, Film, Pipette, Rainbow } from 'lucide-react';
+import Wheel from '@uiw/react-color-wheel';
+import { useTranslation } from 'react-i18next';
+import {
+  getActiveTools,
+  DetailsAdjustment,
+  MonochromeFilm,
+  type Adjustments,
+  type ColorCalibration,
+  type HueSatLum,
+} from '@rapidraw/utils/adjustments';
+import {
+  HSL_MIXER_BANDS,
+  MIXER_SWATCHES,
+  MONOCHROME_FILTERS,
+  MONOCHROME_TONINGS,
+  type HslMixerBand,
+} from '@rapidraw/utils/hslMixer';
+import { activate, enabled, slider, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
+import { chip, row } from './MobileLight';
+import { curveTool } from './MobileCurves';
+
+function parameter(
+  label: Parameter['label'],
+  read: Parameter['read'],
+  write: Parameter['write'],
+  min = -100,
+  max = 100,
+): Parameter {
+  return { label, read, write, min, max, step: 1 };
+}
+
+const primaries = ['red', 'green', 'blue'] as const;
+type Primary = (typeof primaries)[number];
+
+function calibration(primary: Primary) {
+  function control(key: keyof ColorCalibration, label: Parameter['label']) {
+    return parameter(
+      label,
+      (a) => a.colorCalibration[key],
+      (a, value) => ({ ...a, colorCalibration: { ...a.colorCalibration, [key]: value } }),
+    );
+  }
+  return [
+    control(`${primary}Hue`, 'adjustments.color.calibration.hue'),
+    control(`${primary}Saturation`, 'adjustments.color.calibration.saturation'),
+    control('shadowsTint', 'adjustments.color.calibration.tint'),
+  ].map(enabled('colorCalibration'));
+}
+
+function Calibration({ setParameters }: ToolProps) {
+  const { t } = useTranslation();
+  const [selected, select] = useState<Primary>('red');
+  return (
+    <div className={row}>
+      {primaries.map((color) => (
+        <button
+          key={color}
+          className={chip}
+          aria-pressed={selected === color}
+          onClick={() => {
+            select(color);
+            setParameters(calibration(color));
+          }}
+        >
+          <span className="size-4 rounded-full" style={{ background: MIXER_SWATCHES[`${color}s`].color }} />
+          {t(`adjustments.color.calibration.colors.${color}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const weights = [
+  slider(DetailsAdjustment.NegativeRedWeight, 'adjustments.details.negativeRed', 0.5, 2, 0.01),
+  slider(DetailsAdjustment.NegativeGreenWeight, 'adjustments.details.negativeGreen', 0.5, 2, 0.01),
+  slider(DetailsAdjustment.NegativeBlueWeight, 'adjustments.details.negativeBlue', 0.5, 2, 0.01),
+  slider(DetailsAdjustment.NegativeExposure, 'adjustments.details.negativeExposure', -2, 2, 0.05),
+  slider(DetailsAdjustment.NegativeContrast, 'adjustments.details.negativeContrast', 0.5, 2.5, 0.05),
+].map(enabled('negativeConversion'));
+
+function negativeEnabled(a: Adjustments) {
+  return a.negativeConversionEnabled && getActiveTools(a).negativeConversion !== false;
+}
+
+function Negative({ draft, setDraft, setParameters }: ToolProps) {
+  const { t } = useTranslation();
+  return (
+    <div className={row}>
+      <button
+        className={chip}
+        aria-pressed={negativeEnabled(draft)}
+        onClick={() => {
+          const next = !negativeEnabled(draft);
+          setDraft(activate({ ...draft, negativeConversionEnabled: next }, 'negativeConversion'));
+          setParameters(next ? weights : []);
+        }}
+      >
+        {t('adjustments.details.convertNegative')}
+      </button>
+    </div>
+  );
+}
+
+const hslKeys = ['hue', 'saturation', 'luminance'] as const;
+
+function mixer(band: HslMixerBand) {
+  return hslKeys
+    .map((key) =>
+      parameter(
+        `adjustments.color.${key}`,
+        (a) => a.hsl[band][key],
+        (a, value) => ({ ...a, hsl: { ...a.hsl, [band]: { ...a.hsl[band], [key]: value } } }),
+      ),
+    )
+    .map(enabled('colorMixer'));
+}
+
+function Mixer({ setParameters, draft }: ToolProps) {
+  const { t } = useTranslation();
+  const [selected, select] = useState<HslMixerBand>('reds');
+  return (
+    <>
+      <div className={row}>
+        {HSL_MIXER_BANDS.map((band) => (
+          <button
+            key={band}
+            aria-label={t(`adjustments.color.mixerColors.${band}`)}
+            aria-pressed={selected === band}
+            className="grid size-11 shrink-0 place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-white"
+            onClick={() => {
+              select(band);
+              setParameters(mixer(band));
+            }}
+          >
+            <span className="size-8 rounded-full" style={{ background: MIXER_SWATCHES[band].color }} />
+          </button>
+        ))}
+      </div>
+      <div className="pb-3 text-center text-sm">
+        {t(`adjustments.color.mixerColors.${selected}`)} · <Values color={draft.hsl[selected]} />
+      </div>
+    </>
+  );
+}
+
+function Values({ color }: { color: HueSatLum }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex flex-wrap gap-x-3 tabular-nums">
+      {hslKeys.map((key) => (
+        <span key={key}>
+          {t(`adjustments.color.${key}`)} {Math.round(color[key])}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const tones = ['global', 'shadows', 'midtones', 'highlights'] as const;
+type Tone = (typeof tones)[number];
+function grade(a: Adjustments, tone: Tone, change: Partial<HueSatLum>) {
+  return activate(
+    { ...a, colorGrading: { ...a.colorGrading, [tone]: { ...a.colorGrading[tone], ...change } } },
+    'colorGrading',
+  );
+}
+function grading(tone: Tone) {
+  return [
+    ...hslKeys.map((key) =>
+      parameter(
+        `adjustments.color.${key}`,
+        (a) => a.colorGrading[tone][key],
+        (a, value) => grade(a, tone, { [key]: value }),
+        key === 'luminance' ? -100 : 0,
+        key === 'hue' ? 360 : 100,
+      ),
+    ),
+    ...(['blending', 'balance'] as const)
+      .map((key) =>
+        parameter(
+          `adjustments.color.grading.${key}`,
+          (a) => a.colorGrading[key],
+          (a, value) => ({ ...a, colorGrading: { ...a.colorGrading, [key]: value } }),
+          key === 'balance' ? -100 : 0,
+        ),
+      )
+      .map(enabled('colorGrading')),
+  ];
+}
+
+function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
+  const { t } = useTranslation();
+  const [selected, select] = useState<Tone>('global');
+  const color = draft.colorGrading[selected];
+  const [size, setSize] = useState(148);
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setSize(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="landscape:flex landscape:items-center landscape:justify-center">
+      <div className={row + ' landscape:grid landscape:grid-cols-2'}>
+        {tones.map((tone) => (
+          <button
+            key={tone}
+            className={chip}
+            aria-pressed={selected === tone}
+            onClick={() => {
+              select(tone);
+              setParameters(grading(tone));
+            }}
+          >
+            {t(`adjustments.color.grading.${tone}`)}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center justify-center gap-3 px-2 py-3 landscape:py-1">
+        <div
+          ref={measure}
+          className="size-[min(148px,42vw,31dvh)] shrink-0 touch-none"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDragging(true);
+          }}
+          onLostPointerCapture={() => setDragging(false)}
+        >
+          <Wheel
+            angle={0}
+            width={size}
+            height={size}
+            color={{ h: color.hue, s: color.saturation, v: 100, a: 1 }}
+            onChange={({ hsva }) => setDraft((a) => grade(a, selected, { hue: hsva.h, saturation: hsva.s }))}
+          />
+        </div>
+        <div className="flex max-w-36 flex-col gap-2 text-sm leading-7 landscape:leading-5">
+          <Values color={color} />
+          <button
+            className={chip}
+            onClick={() => setDraft(grade(draft, selected, { hue: 0, saturation: 0, luminance: 0 }))}
+          >
+            {t('ui.colorWheel.reset')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const monoTabs = ['filter', 'mix', 'shadows', 'highlights'] as const;
+type MonoTab = (typeof monoTabs)[number];
+function monoParameters(tab: MonoTab) {
+  if (tab === 'filter')
+    return [
+      slider('monochromeFilterHue', 'adjustments.color.monochrome.hue', 0, 360),
+      slider('monochromeFilterStrength', 'adjustments.color.monochrome.strength', 0, 100),
+    ].map(enabled('colorPresence'));
+  if (tab === 'mix')
+    return HSL_MIXER_BANDS.map((band) =>
+      parameter(
+        `adjustments.color.mixerColors.${band}`,
+        (a) => a.monochromeMix[band],
+        (a, value) => ({ ...a, monochromeMix: { ...a.monochromeMix, [band]: value } }),
+      ),
+    ).map(enabled('colorMixer'));
+  const tone = tab === 'shadows' ? 'shadow' : 'highlight';
+  function toning(key: keyof Adjustments['monochromeToning'], label: Parameter['label'], min: number, max: number) {
+    return parameter(
+      label,
+      (a) => a.monochromeToning[key],
+      (a, value) => ({ ...a, monochromeToning: { ...a.monochromeToning, [key]: value } }),
+      min,
+      max,
+    );
+  }
+  return [
+    toning(`${tone}Hue`, 'adjustments.color.monochrome.hue', 0, 360),
+    toning(`${tone}Saturation`, 'adjustments.color.monochrome.saturation', 0, 100),
+    toning('balance', 'adjustments.color.monochrome.balance', -100, 100),
+  ].map(enabled('colorGrading'));
+}
+
+function monochromeEnabled(a: Adjustments) {
+  return a.monochromeEnabled && getActiveTools(a).colorPresence !== false;
+}
+
+function colorTool(
+  label: MobileTool['label'],
+  Icon: MobileTool['Icon'],
+  Panel: NonNullable<MobileTool['Panel']>,
+  parameters: Parameter[],
+): MobileTool {
+  function ColorPanel(props: ToolProps) {
+    const { t } = useTranslation();
+    if (!monochromeEnabled(props.draft)) return <Panel {...props} />;
+    return (
+      <div className={row}>
+        <span>{t('adjustments.color.monochrome.blackWhite')}</span>
+        <button
+          className={chip}
+          onClick={() => {
+            props.setDraft({ ...props.draft, monochromeEnabled: false });
+            props.setParameters(parameters);
+          }}
+        >
+          {t('editor.adjustments.sections.color')}
+        </button>
+      </div>
+    );
+  }
+  return { label, Icon, Panel: ColorPanel, parameters: (_, a) => (monochromeEnabled(a) ? [] : parameters) };
+}
+
+function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
+  const { t } = useTranslation();
+  const [selected, select] = useState<MonoTab>('filter');
+  const active = monochromeEnabled(draft);
+  return (
+    <div className="landscape:grid landscape:grid-cols-2">
+      <div className={row}>
+        <button
+          className={chip}
+          aria-pressed={active}
+          onClick={() => {
+            setDraft(activate({ ...draft, monochromeEnabled: !active }, 'colorPresence'));
+            setParameters(active ? [] : monoParameters(selected));
+          }}
+        >
+          {t('adjustments.color.monochrome.blackWhite')}
+        </button>
+        {active && (
+          <select
+            className="h-12 min-w-0 rounded-xl bg-zinc-800 px-3"
+            aria-label={t('adjustments.color.monochrome.film')}
+            value={draft.monochromeFilm}
+            onChange={(event) => setDraft({ ...draft, monochromeFilm: event.target.value as MonochromeFilm })}
+          >
+            {Object.values(MonochromeFilm).map((film) => (
+              <option key={film} value={film}>
+                {t(`adjustments.color.monochrome.films.${film}`)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {active && (
+        <>
+          <div className={row}>
+            {monoTabs.map((tab) => (
+              <button
+                key={tab}
+                className={chip}
+                aria-pressed={selected === tab}
+                onClick={() => {
+                  select(tab);
+                  setParameters(monoParameters(tab));
+                }}
+              >
+                {t(`adjustments.color.monochrome.${tab}`)}
+              </button>
+            ))}
+          </div>
+          {selected !== 'mix' && (
+            <div className={row + ' landscape:col-span-2'}>
+              {selected === 'filter'
+                ? MONOCHROME_FILTERS.map((f) => (
+                    <button
+                      key={f.name}
+                      aria-pressed={
+                        draft.monochromeFilterStrength === f.strength &&
+                        (!f.strength || draft.monochromeFilterHue === f.hue)
+                      }
+                      className={chip}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          monochromeFilterHue: f.strength ? f.hue : draft.monochromeFilterHue,
+                          monochromeFilterStrength: f.strength,
+                        })
+                      }
+                    >
+                      <span className="size-4 rounded-full" style={{ background: f.color }} />
+                      {t(`adjustments.color.monochrome.filters.${f.name}`)}
+                    </button>
+                  ))
+                : MONOCHROME_TONINGS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      aria-pressed={Object.entries(preset.toning).every(
+                        ([key, value]) =>
+                          draft.monochromeToning[key as keyof Adjustments['monochromeToning']] === value,
+                      )}
+                      className={chip}
+                      onClick={() =>
+                        setDraft(
+                          activate(
+                            { ...draft, monochromeToning: { ...draft.monochromeToning, ...preset.toning } },
+                            'colorGrading',
+                          ),
+                        )
+                      }
+                    >
+                      <span className="size-4 rounded-full" style={{ background: preset.color }} />
+                      {t(`adjustments.color.monochrome.tonings.${preset.name}`)}
+                    </button>
+                  ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export const colorTools: MobileTool[] = [
+  curveTool,
+  colorTool('adjustments.color.colorMixer', Rainbow, Mixer, mixer('reds')),
+  colorTool('adjustments.color.colorGrading', Blend, Grading, grading('global')),
+  {
+    label: 'adjustments.color.monochrome.blackWhite',
+    Icon: Contrast,
+    Panel: Monochrome,
+    parameters: (_, a) => (monochromeEnabled(a) ? monoParameters('filter') : []),
+  },
+  colorTool('adjustments.color.calibration.title', Pipette, Calibration, calibration('red')),
+  {
+    label: 'adjustments.details.negativeConversion',
+    Icon: Film,
+    Panel: Negative,
+    parameters: (_, a) => (negativeEnabled(a) ? weights : []),
+  },
+];

@@ -1,0 +1,778 @@
+diff --git a/src-tauri/src/integrations/immich/client.rs b/src-tauri/src/integrations/immich/client.rs
+index 2545f4e8..005587ab 100644
+--- a/src-tauri/src/integrations/immich/client.rs
++++ b/src-tauri/src/integrations/immich/client.rs
+@@ -30,6 +30,13 @@ fn range_start(response: &Response) -> Option<u64> {
+         .ok()
+ }
+ 
++#[cfg(target_os = "android")]
++#[derive(Deserialize, Debug, Clone)]
++pub struct ExifSize {
++    #[serde(rename = "fileSizeInByte")]
++    pub bytes: Option<u64>,
++}
++
+ #[derive(Deserialize, Debug, Clone)]
+ #[serde(rename_all = "camelCase")]
+ pub struct Asset {
+@@ -54,6 +61,16 @@ pub struct Asset {
+     pub original_path: Option<String>,
+     #[serde(default)]
+     pub checksum: Option<String>,
++    #[cfg(target_os = "android")]
++    pub exif_info: Option<ExifSize>,
++    #[cfg(target_os = "android")]
++    pub thumbhash: Option<String>,
++    #[cfg(target_os = "android")]
++    pub updated_at: Option<String>,
++    #[cfg(target_os = "android")]
++    pub width: Option<u32>,
++    #[cfg(target_os = "android")]
++    pub height: Option<u32>,
+ }
+ 
+ #[derive(Deserialize, Serialize, Debug, Clone)]
+@@ -103,7 +120,7 @@ pub struct Stack {
+     pub assets: Vec<Asset>,
+ }
+ 
+-#[derive(Deserialize, Debug, Clone)]
++#[derive(Deserialize, Debug, Clone, PartialEq)]
+ #[serde(rename_all = "camelCase")]
+ pub struct MetadataEntry {
+     pub key: String,
+@@ -125,6 +142,24 @@ struct SearchPage {
+     next_page: Option<String>,
+ }
+ 
++#[cfg(target_os = "android")]
++#[derive(Deserialize, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct People {
++    people: Vec<Person>,
++    has_next_page: bool,
++}
++
++#[cfg(target_os = "android")]
++#[derive(Deserialize, Serialize)]
++#[serde(rename_all = "camelCase")]
++struct Person {
++    #[serde(deserialize_with = "asset_id")]
++    id: String,
++    name: String,
++    updated_at: Option<String>,
++}
++
+ #[derive(Deserialize)]
+ struct SearchResponse {
+     assets: SearchPage,
+@@ -168,7 +203,12 @@ impl ImmichClient {
+         if !base.starts_with("http://") && !base.starts_with("https://") {
+             return Err("The server address must start with http:// or https://".to_string());
+         }
+-        let builder = || Client::builder().connect_timeout(Duration::from_secs(10));
++        let builder = || {
++            let builder = Client::builder().connect_timeout(Duration::from_secs(10));
++            #[cfg(target_os = "android")]
++            let builder = builder.redirect(reqwest::redirect::Policy::none());
++            builder
++        };
+         let http = builder()
+             .read_timeout(READ_TIMEOUT)
+             .build()
+@@ -267,11 +307,11 @@ impl ImmichClient {
+     }
+ 
+     pub async fn search(&self, query: Value) -> Result<Vec<Asset>, String> {
+-        let (mut found, mut more) = self.search_page(&query, 1).await?;
++        let (mut found, mut more) = self.search_page(&query, 1, PAGE_SIZE).await?;
+         let mut next = 2;
+         while more {
+             let pages = futures::future::try_join_all(
+-                (next..next + PARALLEL_PAGES).map(|page| self.search_page(&query, page)),
++                (next..next + PARALLEL_PAGES).map(|page| self.search_page(&query, page, PAGE_SIZE)),
+             )
+             .await?;
+             for (items, has_next) in pages {
+@@ -286,15 +326,40 @@ impl ImmichClient {
+         Ok(found)
+     }
+ 
+-    async fn search_page(&self, query: &Value, page: u32) -> Result<(Vec<Asset>, bool), String> {
++    #[cfg(target_os = "android")]
++    pub(super) async fn people(&self, page: u32, size: u32) -> Result<People, String> {
++        self.json(
++            self.request(Method::GET, &format!("/people?page={page}&size={size}")),
++            "people",
++        )
++        .await
++    }
++
++    #[cfg(target_os = "android")]
++    pub(super) async fn cities(&self) -> Result<Vec<String>, String> {
++        self.json(
++            self.request(Method::GET, "/search/suggestions?type=city"),
++            "cities",
++        )
++        .await
++    }
++
++    pub(super) async fn search_page(
++        &self,
++        query: &Value,
++        page: u32,
++        size: u32,
++    ) -> Result<(Vec<Asset>, bool), String> {
++        let path = if query.get("query").is_some() {
++            "/search/smart"
++        } else {
++            "/search/metadata"
++        };
+         let mut body = query.clone();
+         body["page"] = json!(page);
+-        body["size"] = json!(PAGE_SIZE);
++        body["size"] = json!(size);
+         let result: SearchResponse = self
+-            .json(
+-                self.request(Method::POST, "/search/metadata").json(&body),
+-                "search",
+-            )
++            .json(self.request(Method::POST, path).json(&body), "search")
+             .await?;
+         Ok((result.assets.items, result.assets.next_page.is_some()))
+     }
+@@ -402,6 +467,20 @@ impl ImmichClient {
+             _ => 0,
+         };
+         let total = response.content_length().map(|length| start + length);
++        #[cfg(target_os = "android")]
++        let total = if start > 0 {
++            let length = response
++                .headers()
++                .get(CONTENT_RANGE)
++                .and_then(|value| value.to_str().ok())
++                .and_then(|range| range.split_once('/'))
++                .and_then(|(_, length)| length.parse::<u64>().ok())
++                .filter(|length| *length > start)
++                .ok_or("Immich did not send the original file length")?;
++            Some(length)
++        } else {
++            total
++        };
+         let mut file = if start > 0 {
+             tokio::fs::OpenOptions::new()
+                 .append(true)
+@@ -437,6 +516,30 @@ impl ImmichClient {
+         }
+     }
+ 
++    #[cfg(target_os = "android")]
++    pub async fn check_upload(&self, id: &str, checksum: &str) -> Result<Option<String>, String> {
++        let response: Value = self
++            .json(
++                self.request(Method::POST, "/assets/bulk-upload-check")
++                    .json(&json!({"assets":[{"id":id, "checksum":checksum}]})),
++                "checking upload",
++            )
++            .await?;
++        let item = &response["results"][0];
++        if item["id"] == id {
++            if item["action"] == "accept" {
++                return Ok(None);
++            }
++            if item["action"] == "reject"
++                && item["reason"] == "duplicate"
++                && let Some(asset) = item["assetId"].as_str().filter(|s| is_asset_id(s))
++            {
++                return Ok(Some(asset.to_owned()));
++            }
++        }
++        Err("Invalid Immich upload check".into())
++    }
++
+     pub async fn upload(
+         &self,
+         path: &Path,
+@@ -542,14 +645,13 @@ impl ImmichClient {
+     }
+ 
+     pub async fn thumbnail(&self, asset_id: &str, size: &str) -> Result<Vec<u8>, String> {
++        let path = if size == "person" {
++            format!("/people/{asset_id}/thumbnail")
++        } else {
++            format!("/assets/{asset_id}/thumbnail?size={size}")
++        };
+         let response = self
+-            .send(
+-                self.request(
+-                    Method::GET,
+-                    &format!("/assets/{asset_id}/thumbnail?size={size}"),
+-                ),
+-                "thumbnail",
+-            )
++            .send(self.request(Method::GET, &path), "thumbnail")
+             .await?;
+         response
+             .bytes()
+diff --git a/src-tauri/src/integrations/immich/commands.rs b/src-tauri/src/integrations/immich/commands.rs
+index a5143cf9..8efd220c 100644
+--- a/src-tauri/src/integrations/immich/commands.rs
++++ b/src-tauri/src/integrations/immich/commands.rs
+@@ -3,9 +3,12 @@ use std::path::Path;
+ use tauri::AppHandle;
+ 
+ use super::client::{Album, ImmichClient, TimelineMonth};
++#[cfg(not(target_os = "android"))]
+ use super::config::{self, ApiKeyInfo};
+ use super::media::{self, LinkedMedia, MediaRef, Original};
+-use super::{MIN_VERSION, files, registry, reset_session, resolve, session, sync};
++#[cfg(not(target_os = "android"))]
++use super::reset_session;
++use super::{MIN_VERSION, files, registry, resolve, session, sync};
+ use crate::library::listing::ImageFile;
+ 
+ #[tauri::command]
+@@ -34,11 +37,13 @@ pub struct ConnectionInfo {
+     pub user_email: String,
+ }
+ 
++#[cfg(not(target_os = "android"))]
+ #[tauri::command]
+ pub fn immich_get_api_key(app_handle: AppHandle) -> ApiKeyInfo {
+     config::load_api_key(&app_handle)
+ }
+ 
++#[cfg(not(target_os = "android"))]
+ #[tauri::command]
+ pub fn immich_set_api_key(api_key: String, app_handle: AppHandle) -> Result<ApiKeyInfo, String> {
+     let info = config::save_api_key(&app_handle, &api_key)?;
+diff --git a/src-tauri/src/integrations/immich/config.rs b/src-tauri/src/integrations/immich/config.rs
+index 426cacbe..baa5376f 100644
+--- a/src-tauri/src/integrations/immich/config.rs
++++ b/src-tauri/src/integrations/immich/config.rs
+@@ -44,7 +44,7 @@ pub fn load(app_handle: &AppHandle) -> ImmichSettings {
+         .unwrap_or_default()
+ }
+ 
+-fn key_file(app_handle: &AppHandle) -> Result<PathBuf, String> {
++pub(super) fn key_file(app_handle: &AppHandle) -> Result<PathBuf, String> {
+     let dir = app_handle
+         .path()
+         .app_data_dir()
+@@ -78,6 +78,7 @@ pub fn load_api_key(app_handle: &AppHandle) -> ApiKeyInfo {
+     }
+ }
+ 
++#[cfg(not(target_os = "android"))]
+ pub fn save_api_key(app_handle: &AppHandle, api_key: &str) -> Result<ApiKeyInfo, String> {
+     let api_key = api_key.trim();
+     let path = key_file(app_handle)?;
+diff --git a/src-tauri/src/integrations/immich/files.rs b/src-tauri/src/integrations/immich/files.rs
+index 9d6935dd..9b918e76 100644
+--- a/src-tauri/src/integrations/immich/files.rs
++++ b/src-tauri/src/integrations/immich/files.rs
+@@ -70,7 +70,7 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
+     Ok(true)
+ }
+ 
+-fn mark_used(original: &Path) {
++pub(super) fn mark_used(original: &Path) {
+     let Some(folder) = original.parent() else {
+         return;
+     };
+@@ -210,9 +210,8 @@ async fn fetch(
+             })
+             .unwrap_or_default(),
+     };
+-    let partial = parent.join(format!(".{asset_id}{PARTIAL}"));
+     let mut reported: Option<Instant> = None;
+-    let mut progress = |current: u64, total: Option<u64>| {
++    let progress = |current: u64, total: Option<u64>| {
+         if reported.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
+             return;
+         }
+@@ -223,16 +222,25 @@ async fn fetch(
+             json!({ "state": "progress", "current": current, "total": total }),
+         );
+     };
++    fetch_original(&session.client, asset_id, path, &details, progress).await
++}
++
++pub(super) async fn fetch_original(
++    client: &super::ImmichClient,
++    asset_id: &str,
++    path: &Path,
++    details: &AssetDetails,
++    mut progress: impl FnMut(u64, Option<u64>),
++) -> Result<(), String> {
++    let partial = path.with_file_name(format!(".{asset_id}{PARTIAL}"));
+     let checksum = details.checksum.as_deref();
+     let original_path = details.original_path.as_deref();
+-    session
+-        .client
++    client
+         .download_original(asset_id, &partial, &mut progress)
+         .await?;
+     if !matches_checksum(&partial, checksum, original_path).await {
+         let _ = tokio::fs::remove_file(&partial).await;
+-        session
+-            .client
++        client
+             .download_original(asset_id, &partial, &mut progress)
+             .await?;
+         if !matches_checksum(&partial, checksum, original_path).await {
+@@ -252,7 +260,7 @@ async fn fetch(
+     std::fs::rename(&partial, path).map_err(|e| format!("Cannot write '{}': {e}", path.display()))
+ }
+ 
+-async fn matches_checksum(
++pub(super) async fn matches_checksum(
+     file: &Path,
+     checksum: Option<&str>,
+     original_path: Option<&str>,
+@@ -288,7 +296,7 @@ fn checksum_matches_file(file: &Path, expected: &str, original_path: Option<&str
+     original_path.is_some_and(|path| !path.is_empty() && is_path_checksum(&expected_digest, path))
+ }
+ 
+-fn decode_sha1_checksum(checksum: &str) -> Option<[u8; 20]> {
++pub(super) fn decode_sha1_checksum(checksum: &str) -> Option<[u8; 20]> {
+     if checksum.len() == 40
+         && let Ok(bytes) = hex::decode(checksum)
+     {
+@@ -315,7 +323,7 @@ fn sha1_bytes(bytes: &[u8]) -> [u8; 20] {
+         .expect("SHA-1 digest is 20 bytes")
+ }
+ 
+-fn sha1_file(file: &Path) -> std::io::Result<[u8; 20]> {
++pub(super) fn sha1_file(file: &Path) -> std::io::Result<[u8; 20]> {
+     let mut context = ring::digest::Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
+     let mut reader = std::fs::File::open(file)?;
+     let mut buffer = vec![0; 1 << 20];
+diff --git a/src-tauri/src/integrations/immich/mod.rs b/src-tauri/src/integrations/immich/mod.rs
+index 0e9c608b..a656915d 100644
+--- a/src-tauri/src/integrations/immich/mod.rs
++++ b/src-tauri/src/integrations/immich/mod.rs
+@@ -3,10 +3,12 @@ pub mod commands;
+ mod config;
+ mod files;
+ mod media;
++#[cfg(target_os = "android")]
++pub mod mobile;
+ mod registry;
+ mod resolve;
+ mod secrets;
+-mod sync;
++pub(crate) mod sync;
+ mod thumbnails;
+ mod trash;
+ mod uploads;
+@@ -35,6 +37,9 @@ struct Session {
+ static SESSION: LazyLock<RwLock<Option<Arc<Session>>>> = LazyLock::new(|| RwLock::new(None));
+ 
+ fn session(app_handle: &AppHandle) -> Result<Arc<Session>, String> {
++    if cfg!(target_os = "android") {
++        return Err("Legacy Immich sessions are disabled on Android".into());
++    }
+     if let Some(session) = SESSION.read().unwrap().as_ref() {
+         return Ok(session.clone());
+     }
+diff --git a/src-tauri/src/integrations/immich/secrets.rs b/src-tauri/src/integrations/immich/secrets.rs
+index bfca5e8f..cadaec20 100644
+--- a/src-tauri/src/integrations/immich/secrets.rs
++++ b/src-tauri/src/integrations/immich/secrets.rs
+@@ -1,5 +1,5 @@
+ const SERVICE: &str = "io.github.CyberTimon.RapidRAW.immich";
+-const ACCOUNT: &str = "api-key";
++pub(super) const ACCOUNT: &str = "api-key";
+ 
+ #[cfg(any(
+     target_os = "linux",
+@@ -7,7 +7,7 @@ const ACCOUNT: &str = "api-key";
+     target_os = "windows",
+     target_os = "android"
+ ))]
+-mod store {
++pub(super) mod store {
+     use std::sync::OnceLock;
+ 
+     fn init() -> bool {
+@@ -27,9 +27,7 @@ mod store {
+                     true
+                 }
+                 Err(e) => {
+-                    log::info!(
+-                        "No credential store available, keeping the Immich key in a file: {e}"
+-                    );
++                    log::info!("No credential store available: {e}");
+                     false
+                 }
+             }
+@@ -37,13 +35,14 @@ mod store {
+     }
+ 
+     pub fn with_entry<T: Send + 'static>(
++        account: &'static str,
+         f: impl FnOnce(&keyring_core::Entry) -> keyring_core::Result<T> + Send + 'static,
+     ) -> Option<keyring_core::Result<T>> {
+         std::thread::spawn(move || {
+             if !init() {
+                 return None;
+             }
+-            Some(keyring_core::Entry::new(super::SERVICE, super::ACCOUNT).and_then(|e| f(&e)))
++            Some(keyring_core::Entry::new(super::SERVICE, account).and_then(|e| f(&e)))
+         })
+         .join()
+         .ok()
+@@ -51,15 +50,10 @@ mod store {
+     }
+ }
+ 
+-#[cfg(any(
+-    target_os = "linux",
+-    target_os = "macos",
+-    target_os = "windows",
+-    target_os = "android"
+-))]
++#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+ pub fn save(api_key: &str) -> bool {
+     let api_key = api_key.to_string();
+-    let result = store::with_entry(move |entry| {
++    let result = store::with_entry(ACCOUNT, move |entry| {
+         if api_key.is_empty() {
+             match entry.delete_credential() {
+                 Err(keyring_core::Error::NoEntry) => Ok(()),
+@@ -86,7 +80,7 @@ pub fn save(api_key: &str) -> bool {
+     target_os = "android"
+ ))]
+ pub fn load() -> Option<String> {
+-    match store::with_entry(|entry| entry.get_password())? {
++    match store::with_entry(ACCOUNT, |entry| entry.get_password())? {
+         Ok(key) => Some(key),
+         Err(keyring_core::Error::NoEntry) => None,
+         Err(e) => {
+diff --git a/src-tauri/src/integrations/immich/sync.rs b/src-tauri/src/integrations/immich/sync.rs
+index 17306e56..1672b68a 100644
+--- a/src-tauri/src/integrations/immich/sync.rs
++++ b/src-tauri/src/integrations/immich/sync.rs
+@@ -1,5 +1,6 @@
+ use serde::{Deserialize, Serialize};
+ use serde_json::{Value, json};
++use std::collections::HashMap;
+ use std::fs;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, Ordering};
+@@ -10,8 +11,9 @@ use tauri::{AppHandle, Emitter};
+ use super::client::{ImmichClient, MetadataEntry, is_asset_id};
+ use super::{Session, current_session};
+ use crate::decode::formats::{is_supported_image_file, is_video_file};
++use crate::metadata::history;
+ 
+-const EDITS_KEY: &str = "rapidraw";
++pub(super) const EDITS_KEY: &str = "rapidraw";
+ const STATE_FILE: &str = ".immich-sync.json";
+ const INTERVAL: Duration = Duration::from_secs(5);
+ 
+@@ -21,6 +23,7 @@ struct SyncState {
+     local_modified_ms: Option<u64>,
+     local_hash: Option<String>,
+     remote_updated_at: Option<String>,
++    conflict_hash: Option<String>,
+     shared_by_others: bool,
+ }
+ 
+@@ -90,19 +93,101 @@ fn read_sidecar(source: &Path) -> Option<Value> {
+     serde_json::from_str(&fs::read_to_string(sidecar_of(source)).ok()?).ok()
+ }
+ 
+-fn shared(mut value: Value) -> Value {
++pub(super) fn shared(mut value: Value) -> Value {
+     if let Some(map) = value.as_object_mut() {
+         map.remove("exif");
+     }
+     value
+ }
+ 
+-fn fingerprint(value: &Value) -> String {
++pub(super) fn fingerprint(value: &Value) -> String {
+     blake3::hash(value.to_string().as_bytes())
+         .to_hex()
+         .to_string()
+ }
+ 
++fn remap(value: &mut Value, renamed: &HashMap<String, String>) {
++    match value {
++        Value::Object(map) if map.len() == 1 && map.contains_key("$blob") => {
++            if let Some(key) = map["$blob"].as_str().and_then(|k| renamed.get(k)) {
++                map.insert("$blob".into(), Value::String(key.clone()));
++            }
++        }
++        Value::Object(map) => map.values_mut().for_each(|v| remap(v, renamed)),
++        Value::Array(items) => items.iter_mut().for_each(|v| remap(v, renamed)),
++        _ => {}
++    }
++}
++
++pub(super) fn combine(
++    local: &Value,
++    remote: &Value,
++    use_remote: bool,
++    name: Option<String>,
++) -> Result<Value, &'static str> {
++    let parse = |value: &Value| {
++        serde_json::from_value::<crate::metadata::sidecar::ImageMetadata>(value.clone())
++            .map_err(|_| "invalid")
++    };
++    let mut local = parse(local)?;
++    let mut remote = parse(remote)?;
++    if remote
++        .blobs
++        .iter()
++        .any(|(k, v)| local.blobs.get(k).is_some_and(|b| b != v))
++    {
++        let renamed = remote
++            .blobs
++            .keys()
++            .map(|k| (k.clone(), uuid::Uuid::new_v4().to_string()))
++            .collect::<HashMap<_, _>>();
++        let mut doc = serde_json::to_value(remote).map_err(|_| "invalid")?;
++        remap(&mut doc, &renamed);
++        remote = parse(&doc)?;
++        remote.blobs = remote
++            .blobs
++            .into_iter()
++            .map(|(key, value)| (renamed[&key].clone(), value))
++            .collect();
++    }
++    local.blobs.append(&mut remote.blobs);
++    for mut snapshot in remote.snapshots.drain(..) {
++        if let Some(existing) = local.snapshots.iter().find(|s| s.id == snapshot.id) {
++            if existing == &snapshot {
++                continue;
++            }
++            if let Some(link) = existing.extra.get("immichOutput")
++                && snapshot
++                    .extra
++                    .get("immichOutput")
++                    .is_some_and(|other| other["jobId"] == link["jobId"])
++            {
++                snapshot.extra.remove("immichOutput");
++            }
++            snapshot.id = history::unique_id("s", history::now_ms(), |id| {
++                local.snapshots.iter().any(|s| s.id == id)
++            });
++        }
++        local.snapshots.push(snapshot);
++    }
++    let (mut current, other) = if use_remote {
++        remote.snapshots = std::mem::take(&mut local.snapshots);
++        remote.blobs = std::mem::take(&mut local.blobs);
++        (remote, local)
++    } else {
++        (local, remote)
++    };
++    for (key, value) in other.extra {
++        current.extra.entry(key).or_insert(value);
++    }
++    if let Some(name) = name {
++        crate::library::history::push_snapshot(&mut current, name, other.adjustments);
++    }
++    let mut value = shared(serde_json::to_value(current).map_err(|_| "invalid")?);
++    value.sort_all_objects();
++    Ok(value)
++}
++
+ fn is_blank(value: &Value) -> bool {
+     ["adjustments", "rating", "flag", "tags"].iter().all(|key| {
+         value.get(key).is_none_or(|v| {
+@@ -124,6 +209,7 @@ fn remember(
+     state.local_modified_ms = modified;
+     state.local_hash = Some(fingerprint(local));
+     if remote_updated_at.is_some() {
++        state.conflict_hash = None;
+         state.remote_updated_at = remote_updated_at;
+     }
+     save_state(source, &state);
+@@ -147,7 +233,7 @@ fn local_changes(source: &Path, state: &SyncState) -> Option<Value> {
+     Some(local)
+ }
+ 
+-fn write_sidecar(source: &Path, value: &Value) -> Result<(), String> {
++pub(super) fn write_sidecar(source: &Path, value: &Value) -> Result<(), String> {
+     let mut value = value.clone();
+     if let (Some(map), Some(exif)) = (
+         value.as_object_mut(),
+@@ -166,15 +252,25 @@ fn write_sidecar(source: &Path, value: &Value) -> Result<(), String> {
+ fn keep_as_virtual_copy(
+     app_handle: &AppHandle,
+     source: &Path,
++    local: &Value,
+     value: &Value,
++    opening: bool,
+ ) -> Result<(), String> {
+     if is_video_file(source) {
+         return Ok(());
+     }
+-    let file_name = write_virtual_copy(source, value)?;
++    let mut state = load_state(source);
++    let hash = fingerprint(value);
++    if state.conflict_hash.as_ref() != Some(&hash) {
++        write_virtual_copy(source, value)?;
++        state.conflict_hash = Some(hash.clone());
++        save_state(source, &state);
++    } else if !opening {
++        return Ok(());
++    }
+     let _ = app_handle.emit(
+         "immich-edits-conflict",
+-        json!({ "path": source, "fileName": file_name }),
++        json!({ "path": source, "fileName": source.file_name().and_then(|f| f.to_str()), "remoteHash": hash, "localHash": fingerprint(local) }),
+     );
+     Ok(())
+ }
+@@ -205,6 +301,46 @@ fn write_virtual_copy(source: &Path, value: &Value) -> Result<String, String> {
+     Ok(file_name)
+ }
+ 
++#[cfg(not(target_os = "android"))]
++#[tauri::command]
++pub async fn immich_resolve(
++    app_handle: AppHandle,
++    path: PathBuf,
++    remote_hash: String,
++    local_hash: String,
++    remote: bool,
++    name: String,
++) -> Result<bool, String> {
++    let session = super::session(&app_handle)?;
++    let folder = path.parent().ok_or("Missing Immich folder")?;
++    let asset = folder
++        .file_name()
++        .and_then(|v| v.to_str())
++        .ok_or("Missing Immich asset")?;
++    if folder.parent() != Some(session.cache_dir.as_path()) || !is_asset_id(asset) {
++        return Err("Invalid Immich source".into());
++    }
++    let current = session
++        .client
++        .metadata(asset, EDITS_KEY)
++        .await?
++        .ok_or("Missing Immich edits")?;
++    let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar_of(&path));
++    let state = load_state(&path);
++    if state.conflict_hash.as_ref() != Some(&remote_hash) {
++        return Ok(false);
++    }
++    let local = local_changes(&path, &state).ok_or("Missing local edits")?;
++    if fingerprint(&local) != local_hash || fingerprint(&current.value) != remote_hash {
++        keep_as_virtual_copy(&app_handle, &path, &local, &current.value, true)?;
++        return Ok(false);
++    }
++    let merged = combine(&local, &current.value, remote, Some(name))?;
++    write_sidecar(&path, &merged)?;
++    remember(&path, None, &current.value, Some(current.updated_at));
++    Ok(true)
++}
++
+ pub async fn pull(
+     app_handle: &AppHandle,
+     client: &ImmichClient,
+@@ -244,15 +380,13 @@ fn apply_remote(
+     remote: &MetadataEntry,
+ ) -> Result<bool, String> {
+     let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar_of(source));
+-    let mut state = load_state(source);
++    let state = load_state(source);
+     if state.remote_updated_at.as_deref() == Some(remote.updated_at.as_str()) {
+         return Ok(false);
+     }
+     match local_changes(source, &state) {
+         Some(local) if local != remote.value => {
+-            keep_as_virtual_copy(app_handle, source, &remote.value)?;
+-            state.remote_updated_at = Some(remote.updated_at.clone());
+-            save_state(source, &state);
++            keep_as_virtual_copy(app_handle, source, &local, &remote.value, true)?;
+             Ok(false)
+         }
+         _ => {
+@@ -322,16 +456,29 @@ pub async fn push(
+         return Ok(false);
+     };
+ 
+-    if let Some(remote) = client.metadata(asset_id, EDITS_KEY).await?
+-        && state.remote_updated_at.as_deref() != Some(remote.updated_at.as_str())
+-    {
++    let before = client.metadata(asset_id, EDITS_KEY).await?;
++    if let Some(remote) = &before {
+         if remote.value == local {
+-            remember(source, modified, &local, Some(remote.updated_at));
++            remember(source, modified, &local, Some(remote.updated_at.clone()));
++            return Ok(false);
++        }
++        if state.remote_updated_at.as_deref() != Some(remote.updated_at.as_str()) {
++            let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar_of(source));
++            keep_as_virtual_copy(app_handle, source, &local, &remote.value, false)?;
+             return Ok(false);
+         }
+-        keep_as_virtual_copy(app_handle, source, &remote.value)?;
++    } else if state.remote_updated_at.is_some() {
++        return Err("Immich edits were removed".into());
+     }
+ 
++    let current = client.metadata(asset_id, EDITS_KEY).await?;
++    if current != before {
++        if let Some(remote) = current {
++            let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar_of(source));
++            keep_as_virtual_copy(app_handle, source, &local, &remote.value, false)?;
++        }
++        return Err("Immich edits changed before saving".into());
++    }
+     let updated_at = match client.set_metadata(asset_id, EDITS_KEY, &local).await {
+         Ok(updated_at) => updated_at,
+         Err(e) if client.owns(asset_id).await == Ok(false) => {
+@@ -350,6 +497,15 @@ pub async fn push(
+         }
+         Err(e) => return Err(e),
+     };
++    let confirmed = client
++        .metadata(asset_id, EDITS_KEY)
++        .await?
++        .ok_or("Immich did not retain the edits")?;
++    if confirmed.value != local {
++        let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar_of(source));
++        keep_as_virtual_copy(app_handle, source, &local, &confirmed.value, false)?;
++        return Ok(false);
++    }
+     remember(source, modified, &local, Some(updated_at));
+     Ok(true)
+ }
+@@ -377,7 +533,7 @@ fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+         .collect()
+ }
+ 
+-pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
++pub(super) async fn send_unsent(app_handle: &AppHandle, session: &Session) {
+     let cache_dir = session.cache_dir.clone();
+     let unsent = tauri::async_runtime::spawn_blocking(move || unsent_edits(&cache_dir))
+         .await
+@@ -387,6 +543,7 @@ pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
+         unsent.is_empty() && status().offline && session.client.version_numbers().await.is_err();
+     for (asset_id, source) in unsent {
+         match push(app_handle, &session.client, &asset_id, &source).await {
++            Ok(_) if load_state(&source).conflict_hash.is_some() => {}
+             Ok(_) => pending -= 1,
+             Err(e) => {
+                 log::warn!("Could not send edits of {}: {e}", source.display());
+diff --git a/src-tauri/src/integrations/immich/uploads.rs b/src-tauri/src/integrations/immich/uploads.rs
+index e40c6854..ed0185d8 100644
+--- a/src-tauri/src/integrations/immich/uploads.rs
++++ b/src-tauri/src/integrations/immich/uploads.rs
+@@ -389,7 +389,7 @@ async fn cancelled(cancel: &AtomicBool) {
+     }
+ }
+ 
+-fn file_time(path: &Path) -> String {
++pub(super) fn file_time(path: &Path) -> String {
+     std::fs::metadata(path)
+         .and_then(|m| m.modified())
+         .map(chrono::DateTime::<chrono::Utc>::from)

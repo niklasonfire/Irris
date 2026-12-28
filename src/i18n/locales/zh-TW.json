@@ -1,0 +1,69 @@
+{
+  "mobile": {
+    "album": {
+      "incomplete": "未完成",
+      "resume": "繼續",
+      "storage": "儲存失敗。請檢查可用空間。",
+      "unpin": "取消釘選相簿"
+    },
+    "compare": {
+      "choose": "選擇目前的編輯版本。另一版本將保留為快照。",
+      "device": "此裝置",
+      "updated": "編輯版本已變更，請重新比較。"
+    },
+    "connection": {
+      "forbidden": "此金鑰缺少必要的權限。",
+      "storage": "Android 安全儲存空間無法使用。",
+      "unauthorized": "請檢查 API 金鑰。",
+      "version": "需要 Immich 2.5.0 或更新版本。"
+    },
+    "diagnostics": {
+      "empty": "尚未記錄任何錯誤",
+      "failed": "操作失敗",
+      "record": "記錄算圖錯誤",
+      "title": "算圖記錄"
+    },
+    "disconnected": "未連線至 Immich",
+    "discovery": {
+      "prompt": "描述相片內容",
+      "unavailable": "Immich 伺服器無法使用此搜尋功能。"
+    },
+    "editor": {
+      "saveFailed": "無法儲存變更"
+    },
+    "importFailed": "無法匯入相片",
+    "libraryFailed": "無法載入圖庫",
+    "local": "本機",
+    "localUpload": {
+      "save": "儲存至 Immich"
+    },
+    "offline": {
+      "pin": "設為離線可用",
+      "unpin": "取消離線釘選"
+    },
+    "openFailed": "無法開啟相片",
+    "queue": {
+      "saved": "版本已儲存在裝置上，等待上傳至 Immich。"
+    },
+    "search": "搜尋",
+    "storage": {
+      "exportPair": "匯出照片與 .rrdata",
+      "importPair": "同時匯入 {{name}}.rrdata",
+      "localCopy": "變更僅儲存在本機副本中"
+    },
+    "studio": {
+      "localExport": "匯出到裝置",
+      "looks": "風格",
+      "share": "分享",
+      "tools": "工具"
+    },
+    "sync": {
+      "conflict": "編輯衝突。兩個版本皆已儲存，這張相片的同步已暫停。"
+    },
+    "versions": {
+      "edit": "編輯此版本",
+      "stack": "堆疊",
+      "unlinked": "沒有連結的快照"
+    }
+  }
+}

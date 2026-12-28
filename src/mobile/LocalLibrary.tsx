@@ -248,18 +248,14 @@ export default function LocalLibrary({
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
       {uploads && <UploadButton queue={uploads} open={() => setShowUploads(true)} />}
       {!!images?.length && (
-        <button
-          aria-label={t('library.header.selectItems')}
-          onClick={() => setSelection([])}
-          className="icon-button bg-control text-accent"
-        >
+        <button aria-label={t('library.header.selectItems')} onClick={() => setSelection([])} className="icon-button">
           <ListChecks />
         </button>
       )}
       <button
         disabled={importing}
         onClick={() => void pick(pickFolder)}
-        className="flex min-h-touch items-center gap-2 rounded-control bg-control px-gutter text-accent"
+        className="flex min-h-touch items-center gap-2 px-2"
       >
         <FolderOpen size={20} />
         {t('library.splash.openFolder')}
@@ -381,7 +377,7 @@ export default function LocalLibrary({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2 px-gutter pb-4">
-                    <h2 className="text-xl font-medium">{t('video.timelapse.photos')}</h2>
+                    <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
                     {action}
                   </div>
                 )}
@@ -437,9 +433,9 @@ export default function LocalLibrary({
                     if (!importing) navigate(direction);
                   }}
                 >
-                  <div className="absolute inset-x-0 bottom-0 flex max-h-[60%] flex-col items-center overflow-y-auto bg-gradient-to-t from-black via-black/80 to-transparent px-gutter pb-4 pt-8 text-center">
+                  <div className="viewer-actions items-center">
                     {linked === false && (
-                      <div role="status" className="text-xs text-zinc-300">
+                      <div role="status" className="text-xs text-muted">
                         {t('mobile.storage.localCopy')}
                         <div dir="ltr" className="break-all">
                           {selected}
@@ -447,15 +443,15 @@ export default function LocalLibrary({
                       </div>
                     )}
                     {exported !== undefined && (
-                      <p role="status" className="text-sm">
+                      <p role={exported ? 'status' : 'alert'} className="text-sm">
                         {t(exported ? 'export.status.success' : 'export.status.failed')}
                       </p>
                     )}
-                    <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <div className="flex flex-wrap justify-center gap-2">
                       {!virtual && (
                         <button
                           disabled={importing}
-                          className="min-h-touch rounded-control bg-sheet/90 px-gutter text-sm"
+                          className="min-h-touch rounded-control px-gutter"
                           onClick={exportPair}
                         >
                           {t('mobile.storage.exportPair')}
@@ -463,7 +459,7 @@ export default function LocalLibrary({
                       )}
                       <button
                         disabled={importing}
-                        className="flex min-h-touch items-center gap-2 rounded-control bg-sheet/90 px-5 font-medium text-accent active:bg-control"
+                        className="flex min-h-touch items-center gap-2 px-gutter font-medium"
                         onClick={() => setEditing(true)}
                       >
                         <SlidersHorizontal size={20} />
@@ -598,9 +594,12 @@ function LocalViewer({
       role="dialog"
       aria-modal="true"
       aria-label={facts.originalFileName}
-      className="fixed inset-0 z-10 overflow-hidden bg-black"
+      className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-canvas"
     >
-      <div className="absolute inset-0 grid touch-none place-items-center select-none" {...handlers}>
+      <div
+        className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden select-none"
+        {...handlers}
+      >
         {photo ? (
           <img
             className="pointer-events-none absolute inset-0 size-full object-contain"
@@ -618,7 +617,7 @@ function LocalViewer({
           <LoaderCircle className="animate-spin" />
         )}
       </div>
-      <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-2 pb-6">
+      <div className="viewer-header">
         <button className={button} aria-label={t('modals.culling.close')} onClick={info ? () => setInfo(false) : close}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>

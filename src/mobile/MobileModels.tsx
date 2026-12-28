@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { v4 as uuid } from 'uuid';
 import { Invokes } from '@rapidraw/types/invokes';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { Download } from 'lucide-react';
+import { Download, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
@@ -121,8 +121,11 @@ export function MobileAiSettings() {
     }
   }
   return (
-    <section className="mx-auto max-w-md space-y-3 px-gutter pb-6 text-sm">
-      <h2 className="text-lg font-medium">{t('settings.processing.ai.title')}</h2>
+    <section className="settings-group">
+      <h2>
+        <Sparkles />
+        {t('settings.processing.ai.title')}
+      </h2>
       <div className="flex flex-wrap gap-2">
         {(
           [
@@ -153,7 +156,7 @@ export function MobileAiSettings() {
             autoCapitalize="none"
             spellCheck={false}
             dir="ltr"
-            className="mt-2 block min-h-touch w-full rounded-control bg-white/10 px-3"
+            className="mt-2 block min-h-touch w-full rounded-control border border-line bg-panel px-3"
           />
         </label>
       )}

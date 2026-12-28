@@ -104,7 +104,7 @@ export function ResourceAlert({
   return (
     <div
       role="alert"
-      className="flex max-h-32 flex-wrap items-center justify-between gap-1 overflow-y-auto bg-accent/10 px-4 py-1 text-sm text-action"
+      className="flex max-h-32 flex-wrap items-center justify-between gap-1 overflow-y-auto bg-panel px-4 py-1 text-sm text-error"
     >
       <span className="min-w-32 flex-1 [overflow-wrap:anywhere]">
         {t('video.mediaPool.missing')} ·{' '}

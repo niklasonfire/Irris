@@ -3,47 +3,59 @@
 @source '../index.html';
 @source '../.rapidraw/src/components';
 
-/* Keep the photographic stage black. The surrounding surfaces use the
-   logo's navy, cyan for selection and yellow for committing an action. */
 @theme {
-  --color-canvas: #0b1020;
-  --color-panel: #111a31;
-  --color-sheet: #182440;
-  --color-control: #253455;
-  --color-muted: #b2bfd7;
-  --color-ink: #071144;
-  --color-accent: #06d5f5;
-  --color-action: #ffd100;
-  --color-error: #ffabb4;
+  --color-canvas: #121212;
+  --color-panel: #1c1c1c;
+  --color-sheet: #202020;
+  --color-control: #282828;
+  --color-line: #383838;
+  --color-ink: #f5f5f5;
+  --color-muted: #b8b8b8;
+  --color-disabled: #858585;
+  --color-error: #ff9990;
+  --color-marker: #ffd100;
 
-  --font-sans: 'Poppins', system-ui, sans-serif;
+  /* RapidRAW also uses accent for filled controls. Keep those neutral. */
+  --color-accent: var(--color-ink);
+  --color-bg-primary: var(--color-canvas);
+  --color-bg-secondary: var(--color-sheet);
+  --color-surface: var(--color-panel);
+  --color-card-active: var(--color-control);
+  --color-button-text: var(--color-canvas);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-muted);
+  --color-border-color: var(--color-line);
+
+  --font-sans: system-ui, sans-serif;
   --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
+  --text-sm: 0.8125rem;
   --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --spacing: 4px;
   --spacing-touch: 48px;
-  --spacing-gutter: 1rem;
-  --radius-control: 8px;
-  --radius-sheet: 16px;
+  --spacing-gutter: 16px;
+  --radius-control: 4px;
+  --radius-sheet: 4px;
 }
 
 @layer base {
   body {
-    @apply bg-canvas text-base font-sans text-zinc-50;
+    @apply bg-canvas text-base font-sans text-ink tabular-nums;
     color-scheme: dark;
   }
 
   :is(button, select, input, textarea, summary) {
     border-radius: var(--radius-control);
-    accent-color: var(--color-accent);
+    accent-color: var(--color-ink);
   }
 
-  :where(button, select, input, textarea):disabled {
-    opacity: 0.45;
+  :where(button, select, summary, input:not([type='checkbox'], [type='radio'])) {
+    @apply min-h-touch min-w-touch;
   }
 
   progress {
     appearance: none;
-    height: 0.375rem;
+    height: 4px;
     border: 0;
     border-radius: var(--radius-control);
     overflow: hidden;
@@ -55,31 +67,27 @@
   }
 
   progress::-webkit-progress-value {
-    background: var(--color-accent);
-  }
-
-  :is(.primary-button, .mode-button):enabled:active {
-    filter: brightness(1.2);
+    background: var(--color-ink);
   }
 
   /* RapidRAW resets focus outlines in this layer. */
   :is(button, input, select, textarea, summary, a):focus-visible {
-    outline: 2px solid var(--color-accent) !important;
+    outline: 2px solid var(--color-ink) !important;
     outline-offset: -3px;
   }
 }
 
 @layer components {
   .icon-button {
-    @apply grid size-touch shrink-0 place-items-center rounded-control active:bg-white/15;
+    @apply grid size-touch shrink-0 place-items-center rounded-control;
   }
 
   .primary-button {
-    @apply flex min-h-touch items-center justify-center gap-2 rounded-control bg-action px-gutter py-2 font-semibold text-ink;
+    @apply flex min-h-touch items-center justify-center gap-2 rounded-control bg-control px-gutter py-2 font-medium text-ink;
   }
 
   .mode-button {
-    @apply min-h-touch rounded-control bg-control px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-ink;
+    @apply min-h-touch rounded-control px-3 py-1 text-sm text-muted aria-pressed:bg-control aria-pressed:text-ink aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-current;
   }
 
   .tool-row {
@@ -91,6 +99,62 @@
   }
 
   .tool-row > button.mode-button:not([aria-pressed]) {
-    @apply bg-transparent text-accent ring-1 ring-control ring-inset;
+    @apply text-ink ring-1 ring-line ring-inset;
+  }
+
+  .settings-group {
+    @apply mx-auto max-w-xl space-y-3 px-gutter py-4 [overflow-wrap:anywhere];
+  }
+
+  .settings-group + .settings-group {
+    @apply border-t border-line;
+  }
+
+  .settings-group > h2 {
+    @apply flex items-center gap-3 text-lg font-medium;
+  }
+
+  .settings-group > h2 svg {
+    @apply size-6 shrink-0;
+  }
+
+  .viewer-header {
+    @apply relative order-first flex min-h-14 shrink-0 items-center gap-2 px-2 text-lg font-medium;
+  }
+
+  .viewer-actions {
+    @apply flex max-h-[50%] shrink-0 flex-col overflow-y-auto px-gutter py-1 text-center;
+  }
+
+  .viewer-actions button {
+    @apply bg-transparent text-ink;
+  }
+}
+
+@layer utilities {
+  button:enabled:active {
+    @apply bg-control;
+  }
+
+  :is(button, input, select, textarea):disabled {
+    @apply text-disabled opacity-100;
+    cursor: default;
+  }
+
+  [role='alert'] {
+    @apply text-error;
+  }
+
+  [role='alert']::before {
+    content: '!' / '';
+    display: inline-grid;
+    place-items: center;
+    width: 1.2em;
+    height: 1.2em;
+    margin-inline-end: 0.5em;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font-weight: 600;
+    line-height: 1;
   }
 }

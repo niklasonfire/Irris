@@ -325,7 +325,10 @@ function PhotoView({
       );
     };
   }, [scope, original, t]);
-  const [message, setMessage] = useState('');
+  const [message, setNotice] = useState<{ text: string; role: 'status' | 'alert' }>();
+  function setMessage(text: string, role: 'status' | 'alert' = 'alert') {
+    setNotice(text ? { text, role } : undefined);
+  }
   const [progress, setProgress] = useState<number | null>();
   const request = useRef<string | null>(null);
   function cancel() {
@@ -448,9 +451,9 @@ function PhotoView({
         else dismiss();
       }}
       aria-label={photo.originalFileName}
-      className="fixed inset-0 size-full max-h-none max-w-none overflow-hidden bg-black text-white"
+      className="fixed inset-0 size-full max-h-none max-w-none overflow-hidden bg-canvas text-ink open:flex open:flex-col"
     >
-      <div inert={!!original} className="absolute inset-0 touch-none select-none" {...handlers}>
+      <div inert={!!original} className="relative min-h-0 flex-1 touch-none overflow-hidden select-none" {...handlers}>
         <div className="pointer-events-none size-full" style={{ transform }}>
           {(thumbnail || hash) && (
             <img
@@ -475,10 +478,7 @@ function PhotoView({
           )}
         </div>
       </div>
-      <div
-        inert={!!original || !!choices || !!plan || progress !== undefined}
-        className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-2 pb-6"
-      >
+      <div inert={!!original || !!choices || !!plan || progress !== undefined} className="viewer-header">
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
@@ -539,7 +539,7 @@ function PhotoView({
             } catch (reason) {
               if (reason === 'queued') {
                 setOriginal(undefined);
-                setMessage(t('mobile.queue.saved'));
+                setMessage(t('mobile.queue.saved'), 'status');
                 return;
               }
               if (reason === 'conflict' || reason === 'changed') {
@@ -566,14 +566,20 @@ function PhotoView({
       )}
       {message && (
         <div
-          role="alert"
+          role={message.role}
           className="pointer-events-none absolute inset-x-4 top-16 z-30 mx-auto w-fit rounded-control bg-sheet/95 px-4 py-2 text-sm text-accent"
         >
-          {message}
+          {message.text}
         </div>
       )}
       {!original && !info && (
-        <div className="absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-sheet bg-sheet/95">
+        <div
+          className={
+            progress !== undefined || choices || plan || stack
+              ? 'absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-sheet bg-sheet/95'
+              : 'viewer-actions items-center'
+          }
+        >
           {progress !== undefined ? (
             <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
@@ -636,7 +642,7 @@ function PhotoView({
                 </button>
               ) : (
                 <>
-                  <p className="py-2 text-sm text-zinc-300">{t('mobile.versions.unlinked')}</p>
+                  <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
                   {!!stack.snapshots.length && (
                     <details className="w-full px-3">
                       <summary className="min-h-touch py-3 text-center text-accent">
@@ -663,7 +669,7 @@ function PhotoView({
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
-              <div className="flex items-center">
+              <div className="flex flex-wrap items-center justify-center">
                 {!loadingStack && pinned !== undefined && (
                   <button
                     className={button + ' text-accent'}

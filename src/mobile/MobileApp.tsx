@@ -141,10 +141,10 @@ export default function MobileApp() {
   }, [i18n]);
 
   return (
-    <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-zinc-50">
-      <header className="flex min-h-16 items-center gap-2 px-gutter">
+    <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-ink">
+      <header className="flex min-h-14 items-center gap-2 px-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
-        <h1 className="me-auto text-xl font-semibold tracking-tight">{productName}</h1>
+        <h1 className="me-auto text-lg font-medium">{productName}</h1>
         {updates.notice && !profile && !selected && (
           <button
             className="icon-button text-accent"
@@ -161,7 +161,7 @@ export default function MobileApp() {
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}
           disabled={!!selected}
-          className="icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
+          className="icon-button aria-pressed:bg-control aria-pressed:ring-1 aria-pressed:ring-inset"
           onClick={() => navigate(tab, !profile)}
         >
           <CircleUserRound size={26} />
@@ -215,15 +215,15 @@ export default function MobileApp() {
           {profile && updates.settings}
         </section>
       )}
-      <nav inert={!!selected} className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
+      <nav inert={!!selected} className="grid shrink-0 grid-cols-3 border-t border-line bg-panel py-1">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             aria-current={!profile && tab === id ? 'page' : undefined}
             onClick={() => navigate(id)}
-            className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-accent"
+            className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-ink"
           >
-            <span className="rounded-control px-4 py-1 group-aria-[current=page]:bg-accent/15">
+            <span className="border-b-2 border-transparent px-3 py-1 group-aria-[current=page]:border-marker">
               <Icon size={22} />
             </span>
             <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>

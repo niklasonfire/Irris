@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowDownToLine, LoaderCircle } from 'lucide-react';
+import { ArrowDownToLine, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readChannel, selectUpdate, type Channel, type Release } from './updates';
@@ -79,8 +79,11 @@ export function useMobileUpdates() {
   }
 
   const settings = (
-    <section id="updates" className="mx-auto max-w-md space-y-3 px-gutter pb-6 text-sm">
-      <h2 className="text-lg font-medium">{t('mobile.updates.title')}</h2>
+    <section id="updates" className="settings-group">
+      <h2>
+        <RefreshCw />
+        {t('mobile.updates.title')}
+      </h2>
       <div className="flex flex-wrap gap-2">
         {(['stable', 'preview'] as const).map((next) => (
           <button

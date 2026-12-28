@@ -23,7 +23,7 @@ export default function MobileDiagnostics() {
     <>
       <button
         type="button"
-        className="flex min-h-touch items-center gap-3 rounded-control bg-white/5 px-4 text-accent"
+        className="flex min-h-touch items-center gap-3 rounded-none border-t border-line text-ink"
         onClick={() => setOpen(true)}
       >
         <FileText size={20} />
@@ -79,7 +79,7 @@ function LogView({ close }: { close: () => void }) {
       ref={dialog}
       onClose={close}
       aria-label={t('mobile.diagnostics.title')}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-canvas text-zinc-50 backdrop:bg-black"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-canvas text-ink backdrop:bg-black"
     >
       <div className="mx-auto flex h-full max-w-2xl flex-col gap-3 p-4">
         <div className="flex items-center gap-3">
@@ -103,7 +103,7 @@ function LogView({ close }: { close: () => void }) {
           label={t('mobile.diagnostics.record')}
           disabled={!report || busy}
           className="min-h-touch gap-3 rounded-control bg-white/5 px-4 text-start"
-          trackClassName={report?.enabled ? 'bg-accent!' : 'bg-zinc-500!'}
+          trackClassName={report?.enabled ? 'bg-disabled!' : 'bg-line!'}
           onChange={(enabled) => void update({ enabled })}
         />
         <textarea

@@ -75,7 +75,7 @@ function ModelSwitch({
               refreshResources();
             }}
           />
-          <span className="w-full text-xs text-action [overflow-wrap:anywhere]">{status.missing}</span>
+          <span className="w-full text-xs text-muted [overflow-wrap:anywhere]">{status.missing}</span>
         </>
       )}
     </div>

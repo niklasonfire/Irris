@@ -6,7 +6,7 @@ import { ImmichViewer, type Saved } from './ImmichViewer';
 import { Thumbnail, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
 import { mergeGallery, type GalleryItem } from './gallery';
-import { Cloud, LoaderCircle, Layers } from 'lucide-react';
+import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -527,26 +527,27 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
   const { t } = useTranslation();
   const [address, setAddress] = useState(serverUrl);
   const inputStyle =
-    'mt-2 block min-h-touch w-full rounded-control border border-white/10 bg-white/5 px-4 text-base text-white focus:border-accent';
+    'mt-2 block min-h-touch w-full rounded-control border border-line bg-panel px-3 text-base text-ink focus:border-ink';
   return (
     <form
-      className="mx-auto flex max-w-md flex-col gap-5 px-gutter py-5 text-sm text-zinc-300"
+      className="settings-group flex flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         const key = new FormData(event.currentTarget).get('key') as string;
         onConnect(address.trim(), key.trim());
       }}
     >
-      <h2 className="text-xl font-medium text-white">{t('immich.settings.title')}</h2>
+      <h2>
+        <Server />
+        {t('immich.settings.title')}
+      </h2>
       {timeline && (
-        <p className="break-words text-accent">
+        <p className="break-words text-muted">
           {timeline.offline
             ? timeline.userName + ' · ' + t('immich.sync.offline')
             : t('immich.settings.connected', { user: timeline.userName, version: timeline.version })}
         </p>
       )}
-      <MobileDiagnostics />
-      {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
       <label>
         {t('immich.settings.serverUrl')}
         <input
@@ -590,6 +591,8 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
       <button type="button" className="min-h-touch text-accent" onClick={onLocal}>
         {t('video.timelapse.photos')}
       </button>
+      {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
+      <MobileDiagnostics />
     </form>
   );
 }
@@ -622,7 +625,7 @@ function OriginalCache({ scope }: { scope: string }) {
     void update();
   }, [update]);
   return (
-    <fieldset disabled={busy} className="rounded-sheet bg-white/5 px-4 py-3">
+    <fieldset disabled={busy} className="border-t border-line py-3 text-muted">
       <p>{t('settings.data.storage.immichDesc')}</p>
       {cache && (
         <div className="flex flex-wrap items-center justify-between gap-2">

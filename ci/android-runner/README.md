@@ -17,31 +17,36 @@ Use a dedicated Linux x86-64 Docker host or guest on avb-1. Block container acce
 
 ## Provision the runner
 
-From a reviewed revision on the supervisor, install Docker and the GitHub CLI. Prepare a readable Android SDK with accepted licenses, platform 36, platform-tools, build-tools 35.0.0 and 36.0.0, and NDK 28.2.13676358. The SDK is mounted read-only. Build the image when the host is idle.
+On avb-1, install Docker and prepare a readable Android SDK with accepted licenses, platform 36, platform-tools, build-tools 35.0.0 and 36.0.0, and NDK 28.2.13676358. The SDK is mounted read-only. From a reviewed revision build the two images in sequence when the host is idle.
 
 ```sh
 export ANDROID_HOME=$HOME/sdks/android-sdk
 docker build --pull -t irris-android-runner ci/android-runner
+docker build --pull -t irris-android-network -f ci/android-runner/network.Dockerfile ci/android-runner
+docker network create irris-android
+install -d -m 700 "$HOME/.local/share/irris-ci"
+install -m 755 ci/android-runner/{run,check-job}.sh "$HOME/.local/share/irris-ci/"
 ```
 
 The image supplies Node 24, npm, JDK 17 and Rust 1.100 with the Android ARM64 target. It runs as the unprivileged user `runner`. Update the pinned Actions runner version and rebuild regularly, within [GitHub's runner update deadline](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#runner-software-updates-on-self-hosted-runners). Automatic in-job updates are disabled.
 
-Use a supervisor account with permission to obtain a short-lived repository registration token. Keep its credentials outside the container. Run this command once to register a runner for one job.
+The network helper creates a new network namespace per job. It uses NET_ADMIN inside that namespace to allow loopback and outbound public HTTPS, reject IPv4 private, link-local and reserved destinations, and disable IPv6. The job starts after the rules load and has no Linux capabilities. The helper is stopped after the job. Keep the host firewall in place for any sensitive services reachable via public addresses.
+
+On a trusted machine, configure GitHub CLI with repository runner administration access and set up SSH to `avb-1` with a verified host key. Keep these credentials outside the build environment. The following command checks the public fork policy and sends only a short-lived registration token over SSH. Run the reviewed script once for each job.
 
 ```sh
-gh api --method POST repos/niklasonfire/Irris/actions/runners/registration-token --jq .token |
-  ci/android-runner/run.sh
+ci/android-runner/register.sh
 ```
 
-Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. For continuous operation run the pipeline above as a supervised service with `Restart=always`, a 30-second restart delay, the SDK environment and a fixed, reviewed working directory. Each job unregisters its ephemeral runner and Docker removes the container. Retain supervisor logs outside the runner.
+Check **Settings → Actions → Runners** for an idle `avb-1-…` runner with labels `self-hosted`, `linux`, `avb-1` and `irris-android`. Leave the SSH session open during the job. Each job unregisters its runner and Docker removes the containers. When no runner is online, GitHub queues eligible jobs. Continuous operation requires a separately provisioned supervisor using the same single-runner limit.
 
 ## Capacity
 
-Use one supervisor and one Docker daemon. Reserve the container name `irris-android-ci` for **all** Irris builds on avb-1, including releases. The same runner may build unsigned release packages via a manual dispatch of `release.yml` on `main`. Sign them elsewhere. Docker rejects a second live container with the same name. Never parallelize cold builds on this host.
+Use one Docker daemon. Reserve the container name `irris-android-ci` for **all** Irris builds on avb-1, including releases. The same runner may build unsigned release packages via a manual dispatch of `release.yml` on `main`. Sign them elsewhere. Docker rejects a second live container with the same name. Never parallelize cold builds on this host.
 
 The container gets two CPUs, 5 GiB RAM and up to 1 GiB additional swap. CI checks for at least 5 GiB available memory and 12 GiB free disk at job start. These are starting thresholds. Measure peak usage during the first clean build with `docker stats irris-android-ci`, `df -h` and `docker system df -v`. Pause other workloads if necessary. Cargo and Gradle each use one worker, Gradle parallel builds and persistent daemons are disabled, and Rust dev builds omit debug information and incremental files.
 
-Only the dedicated `irris-ci-*` npm, Cargo registry/git and Gradle volumes survive between jobs. The workspace, Rust target directory and debug key are disposable. Check disk use before image upgrades and clean only those dedicated caches while the supervisor is stopped. Recreate them after any suspected compromise.
+Only the dedicated `irris-ci-*` npm, Cargo registry/git and Gradle volumes survive between jobs. The workspace, Rust target directory and debug key are disposable. Check disk use before image upgrades and clean only those dedicated caches while the runner is stopped. Recreate them after any suspected compromise.
 
 ## Verify the installation
 

@@ -205,11 +205,19 @@ export default function LocalLibrary({
 
   useEffect(() => {
     let active = true;
+    let root: string | undefined;
+    let refresh: number | undefined;
     const update = (items: Thumbnail[]) => {
       if (active)
         setThumbnails((previous) => ({ ...previous, ...Object.fromEntries(items.map((item) => [item.path, item])) }));
     };
     const listeners = [
+      // Recursive listings can return the previous index before RapidRAW verifies new imports.
+      listen<{ path: string }>('library-folder-changed', ({ payload: { path } }) => {
+        if (!active || !root || (path !== root && !path.startsWith(root + '/'))) return;
+        window.clearTimeout(refresh);
+        refresh = window.setTimeout(() => setRevision((value) => value + 1), 150);
+      }),
       listen<Thumbnail>('thumbnail-generated', ({ payload }) => update([payload])),
       listen<Thumbnail[]>('thumbnails-cached', ({ payload }) => update(payload)),
       listen<{ path: string }>('thumbnail-generation-error', ({ payload }) => {
@@ -217,9 +225,10 @@ export default function LocalLibrary({
       }),
     ];
     async function load() {
-      const root = await invoke<string>(Invokes.GetOrCreateInternalLibraryRoot);
-      const photos = await invoke<ImageFile[]>(Invokes.ListImagesRecursive, { path: root });
+      root = await invoke<string>(Invokes.GetOrCreateInternalLibraryRoot);
       await Promise.all(listeners);
+      if (!active) return;
+      const photos = await invoke<ImageFile[]>(Invokes.ListImagesRecursive, { path: root });
       if (active)
         setImages(
           photos
@@ -232,6 +241,7 @@ export default function LocalLibrary({
     });
     return () => {
       active = false;
+      window.clearTimeout(refresh);
       listeners.forEach((listener) => void listener.then((stop) => stop()));
     };
   }, [revision]);

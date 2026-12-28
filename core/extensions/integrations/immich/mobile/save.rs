@@ -265,21 +265,26 @@ fn confirmed(stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Sa
         .into_iter()
         .find(|stack| stack.primary_asset_id == output)
         .ok_or("stack")?;
-    let members: Vec<_> = stack.assets.iter().map(|a| a.id.clone()).collect();
-    if expected.iter().any(|id| !members.contains(id)) {
+    let saved = Saved::from_stack(stack).ok_or("stack")?;
+    if expected.iter().any(|id| !saved.members.contains(id)) {
         return Err("stack");
     }
-    let checksums = super::gallery::stack_checksums(&stack);
-    let cover = stack
-        .assets
-        .into_iter()
-        .find(|a| a.id == output && !a.is_trashed)
-        .ok_or("stack")?;
-    Ok(Saved {
-        checksums,
-        cover: Photo::from(cover),
-        members,
-    })
+    Ok(saved)
+}
+
+impl Saved {
+    pub(super) fn from_stack(stack: Stack) -> Option<Self> {
+        let members = stack.assets.iter().map(|asset| asset.id.clone()).collect();
+        let checksums = super::gallery::stack_checksums(&stack);
+        let cover = stack.assets.into_iter().find(|asset| {
+            asset.id == stack.primary_asset_id && asset.kind == "IMAGE" && !asset.is_trashed
+        })?;
+        Some(Self {
+            checksums,
+            cover: Photo::from(cover),
+            members,
+        })
+    }
 }
 
 pub(super) async fn verified_asset(

@@ -18,22 +18,7 @@ pub async fn mobile_immich_stacks(app_handle: AppHandle, scope: String) -> Resul
     };
     let stacks = client.stacks().await.map_err(request_error)?;
     active_session(&scope)?;
-    let saved: Vec<_> = stacks
-        .into_iter()
-        .filter_map(|stack| {
-            let members = stack.assets.iter().map(|a| a.id.clone()).collect();
-            let checksums = super::super::gallery::stack_checksums(&stack);
-            let cover = stack
-                .assets
-                .into_iter()
-                .find(|a| a.id == stack.primary_asset_id && a.kind == "IMAGE" && !a.is_trashed)?;
-            Some(Saved {
-                checksums,
-                cover: Photo::from(cover),
-                members,
-            })
-        })
-        .collect();
+    let saved: Vec<_> = stacks.into_iter().filter_map(Saved::from_stack).collect();
     timeline::replace_stacks(&app_handle, &scope, &saved)?;
     Ok(saved)
 }

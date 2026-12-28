@@ -102,7 +102,9 @@ pub async fn mobile_gallery_matches(
     scope: String,
     checksums: Vec<String>,
 ) -> Result<Vec<String>, &'static str> {
-    super::active_session(&scope)?;
+    if super::active_session(&scope)?.is_some() {
+        return Ok(Vec::new());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let db = timeline::index(&app_handle)?;
         let hashes = serde_json::to_string(&checksums).map_err(|_| STORAGE)?;
@@ -117,7 +119,9 @@ pub async fn mobile_gallery_matches(
             .map_err(|_| STORAGE)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| STORAGE)?;
-        super::active_session(&scope)?;
+        if super::active_session(&scope)?.is_some() {
+            return Ok(Vec::new());
+        }
         Ok(matches)
     })
     .await

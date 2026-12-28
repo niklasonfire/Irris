@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGallery } from '../src/mobile/gallery.ts';
+import { mergeGallery, offlineMatches } from '../src/mobile/gallery.ts';
 
 const local = { path: '/device/IMG.jpg', modified: 1704067200 };
 const remote = {
@@ -57,4 +57,17 @@ test('reimporting the same bytes under a new name does not add another tile or h
       [virtual.path, undefined],
     ]);
   }
+});
+
+test('reconnecting after a server deletion ignores historical matches, including same-account offline results', () => {
+  const cached = { scope: 'account', matches: new Set([sync.checksum]) };
+  const online = { scope: 'account', offline: false };
+  const offline = { scope: 'account', offline: true };
+  const gallery = (session, photos = []) =>
+    mergeGallery([local], checksums, photos, new Map(), offlineMatches(session, cached));
+  assert.equal(gallery(offline)[0].cloud, true);
+  assert.equal(gallery(online)[0].cloud, false);
+  assert.equal(gallery(online, [sync])[0].cloud, true);
+  assert.equal(gallery({ scope: 'different', offline: true })[0].cloud, false);
+  assert.equal(gallery(undefined)[0].cloud, false);
 });

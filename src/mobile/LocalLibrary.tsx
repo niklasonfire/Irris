@@ -1,3 +1,4 @@
+import { offlineMatches, type CachedMatches } from './gallery';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
@@ -54,7 +55,7 @@ export default function LocalLibrary({
   localTarget,
 }: LocalLibraryProps) {
   const { t } = useTranslation();
-  const [cached, setCached] = useState<{ scope: string; matches: Set<string> }>();
+  const [cached, setCached] = useState<CachedMatches>();
   const [checksums, setChecksums] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const virtual = selected?.includes('?vc=');
@@ -236,8 +237,9 @@ export default function LocalLibrary({
     };
   }, [revision]);
 
-  const scope = timeline?.scope;
+  const scope = timeline?.offline ? timeline.scope : undefined;
   useEffect(() => {
+    setCached(undefined);
     if (!images) return;
     let active = true;
     async function scan(paths: string[]) {
@@ -362,7 +364,7 @@ export default function LocalLibrary({
           local={{
             images,
             checksums,
-            cached: cached?.scope === scope ? cached?.matches : undefined,
+            cached: offlineMatches(timeline, cached),
             selected,
             selecting: !!selection,
             inert: !!selected || choosing,

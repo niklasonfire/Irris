@@ -7,31 +7,29 @@ import { readChannel, selectUpdate, type Channel, type Release } from './updates
 const preference = 'irris.updateChannel';
 const channels = { stable: 'Stable', preview: 'Preview' };
 type Index = { installed: number; versions: Release[] };
-type Failure = 'network' | 'invalid' | 'permission' | 'installer';
-type Phase = 'checking' | 'available' | 'downloading' | 'ready' | 'installing' | 'current';
+type UpdateState =
+  | { phase: 'checking' | 'current'; release?: never; failure?: never }
+  | { phase: 'failed'; release?: never; failure: 'network' }
+  | { phase: 'available'; release: Release; failure?: 'network' | 'invalid' }
+  | { phase: 'ready'; release: Release; failure?: 'permission' | 'installer' }
+  | { phase: 'downloading' | 'installing'; release: Release; failure?: never };
 
 export function useMobileUpdates() {
   const { t } = useTranslation();
   const [channel, setChannel] = useState(() => readChannel(localStorage.getItem(preference)));
-  const [release, setRelease] = useState<Release>();
-  const [phase, setPhase] = useState<Phase>('checking');
-  const [failure, setFailure] = useState<Failure>();
+  const [{ phase, release, failure }, setUpdate] = useState<UpdateState>({ phase: 'checking' });
   const [progress, setProgress] = useState(0);
   const started = useRef(false);
   const busy = phase === 'downloading' || phase === 'installing' || phase === 'checking';
 
   async function check(next: Channel) {
-    setPhase('checking');
-    setRelease(undefined);
-    setFailure(undefined);
+    setUpdate({ phase: 'checking' });
     try {
       const { versions, installed } = await invoke<Index>('mobile_update', { action: 'check' });
       const latest = selectUpdate(versions, installed, next);
-      setRelease(latest);
-      setPhase(latest ? 'available' : 'current');
+      setUpdate(latest ? { phase: 'available', release: latest } : { phase: 'current' });
     } catch {
-      setPhase('available');
-      setFailure('network');
+      setUpdate({ phase: 'failed', failure: 'network' });
     }
   }
 
@@ -42,8 +40,8 @@ export function useMobileUpdates() {
   }, [channel]);
 
   async function download() {
-    setFailure(undefined);
-    setPhase('downloading');
+    if (phase !== 'available' || !release) return;
+    setUpdate({ phase: 'downloading', release });
     setProgress(0);
     const timer = window.setInterval(() => {
       void invoke<number>('mobile_update', { action: 'progress' })
@@ -53,36 +51,30 @@ export function useMobileUpdates() {
     try {
       const result = await invoke<'ready' | 'network' | 'invalid' | 'cancelled'>('mobile_update', {
         action: 'download',
-        code: release?.code,
+        code: release.code,
       });
-      setPhase(result === 'ready' ? 'ready' : 'available');
-      if (result === 'network' || result === 'invalid') setFailure(result);
+      if (result === 'ready') setUpdate({ phase: 'ready', release });
+      else setUpdate({ phase: 'available', release, failure: result === 'cancelled' ? undefined : result });
     } catch {
-      setPhase('available');
-      setFailure('network');
+      setUpdate({ phase: 'available', release, failure: 'network' });
     } finally {
       clearInterval(timer);
     }
   }
 
   async function install() {
-    setFailure(undefined);
-    setPhase('installing');
+    if (phase !== 'ready' || !release) return;
+    setUpdate({ phase: 'installing', release });
     try {
       const result = await invoke<'cancelled' | 'permission' | 'installed' | 'invalid'>('mobile_update', {
         action: 'install',
-        code: release?.code,
+        code: release.code,
       });
-      if (result === 'installed') {
-        setRelease(undefined);
-        setPhase('current');
-      } else {
-        setPhase(result === 'invalid' ? 'available' : 'ready');
-        if (result !== 'cancelled') setFailure(result);
-      }
+      if (result === 'installed') setUpdate({ phase: 'current' });
+      else if (result === 'invalid') setUpdate({ phase: 'available', release, failure: 'invalid' });
+      else setUpdate({ phase: 'ready', release, failure: result === 'cancelled' ? undefined : result });
     } catch {
-      setPhase('ready');
-      setFailure('installer');
+      setUpdate({ phase: 'ready', release, failure: 'installer' });
     }
   }
 
@@ -112,7 +104,7 @@ export function useMobileUpdates() {
         onClick={() => check(channel)}
       >
         {phase === 'checking' && <LoaderCircle className="animate-spin" size={18} />}
-        {!release && failure ? t('ui.errors.retry') : t('settings.general.checkForUpdates')}
+        {phase === 'failed' ? t('ui.errors.retry') : t('settings.general.checkForUpdates')}
       </button>
       {phase === 'current' && <p role="status">{t('library.splash.latestVersion')}</p>}
       {failure && (

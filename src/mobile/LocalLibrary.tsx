@@ -167,8 +167,9 @@ export default function LocalLibrary({
   async function importPhoto(name: string, withEdits = false) {
     const sidecar = withEdits ? await open({ multiple: false }) : null;
     if (withEdits && !sidecar) return;
-    await invoke('mobile_import_document', { name, uri: single?.uri, sidecar });
+    const path = await invoke<string>('mobile_import_document', { name, uri: single?.uri, sidecar });
     closePicker();
+    setBatch({ total: 1, items: [{ index: 0, name, status: 'saved', path }] });
     setRevision((value) => value + 1);
   }
 

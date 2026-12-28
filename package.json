@@ -1,5 +1,5 @@
 {
-  "name": "rapidraw-mobile",
+  "name": "irris",
   "private": true,
   "scripts": {
     "prepare": "node scripts/prepare-core.mjs",

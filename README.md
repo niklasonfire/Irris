@@ -11,8 +11,8 @@ This is a preview for Android ARM64. It shares the Android application ID `io.gi
 Use a Linux checkout with Git, tar, symbolic links, Node.js 24 LTS and npm. The first install needs access to GitHub and the npm registry.
 
 ```sh
-git clone --recurse-submodules https://github.com/niklasonfire/RapidRAW-Mobile.git
-cd RapidRAW-Mobile
+git clone --recurse-submodules https://github.com/niklasonfire/Irris.git
+cd Irris
 npm ci
 npm run typecheck
 npm run lint

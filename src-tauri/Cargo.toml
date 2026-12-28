@@ -1,5 +1,5 @@
 [package]
-name = "rapidraw-mobile"
+name = "irris"
 version = "1.7.4"
 edition = "2024"
 rust-version = "1.100"
@@ -7,7 +7,7 @@ publish = false
 license = "AGPL-3.0-only"
 
 [lib]
-name = "rapidraw_mobile_lib"
+name = "irris_lib"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

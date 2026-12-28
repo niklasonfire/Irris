@@ -2973,6 +2973,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
+name = "irris"
+version = "1.7.4"
+dependencies = [
+ "hex",
+ "rapidraw-core",
+ "reqwest 0.13.5",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-http",
+ "tauri-plugin-os",
+ "tauri-plugin-process",
+ "tauri-plugin-shell",
+ "tauri-plugin-store",
+]
+
+[[package]]
 name = "is-docker"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5560,25 +5579,6 @@ dependencies = [
  "zbus-secret-service-keyring-store",
  "zenavif",
  "zstd",
-]
-
-[[package]]
-name = "rapidraw-mobile"
-version = "1.7.4"
-dependencies = [
- "hex",
- "rapidraw-core",
- "reqwest 0.13.5",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-http",
- "tauri-plugin-os",
- "tauri-plugin-process",
- "tauri-plugin-shell",
- "tauri-plugin-store",
 ]
 
 [[package]]

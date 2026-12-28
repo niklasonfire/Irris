@@ -138,7 +138,7 @@ pub async fn mobile_immich_resolve(
         let mut merged = sync::combine(&local, &current, remote, Some(name))?;
         if let Some(earlier) = data["earlier"].as_array() {
             for old in earlier {
-                let snapshot = format!("RapidRAW · {}", old["time"].as_str().unwrap_or_default());
+                let snapshot = format!("Irris · {}", old["time"].as_str().unwrap_or_default());
                 merged = sync::combine(&merged, &old["value"], false, Some(snapshot))?;
             }
         }

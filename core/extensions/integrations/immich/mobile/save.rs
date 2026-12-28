@@ -123,10 +123,15 @@ fn visual_settings(value: &mut Value) {
 
 impl Job {
     fn jpeg(&self, original: &Original) -> PathBuf {
-        original
-            .path
-            .with_file_name(".mobile-outputs")
-            .join(format!("RapidRAW-{}.jpg", self.id))
+        let dir = original.path.with_file_name(".mobile-outputs");
+        let current = dir.join(format!("Irris-{}.jpg", self.id));
+        // Pending offline jobs from earlier previews still point to the old filename.
+        let legacy = dir.join(format!("RapidRAW-{}.jpg", self.id));
+        if !current.exists() && legacy.is_file() {
+            legacy
+        } else {
+            current
+        }
     }
 
     fn store(&self, app: &AppHandle, scope: &str, original: &Original, done: bool) -> Result<()> {

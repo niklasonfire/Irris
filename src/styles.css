@@ -41,6 +41,23 @@
     opacity: 0.45;
   }
 
+  progress {
+    appearance: none;
+    height: 0.375rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    background: var(--color-control);
+  }
+
+  progress::-webkit-progress-bar {
+    background: var(--color-control);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--color-accent);
+  }
+
   :is(.primary-button, .mode-button):enabled:active {
     filter: brightness(1.2);
   }

@@ -28,12 +28,16 @@ export function UploadList({ queue, close }: { queue: Queue; close: () => void }
   const { t } = useTranslation();
   const items = useSyncExternalStore(queue.subscribe, queue.items);
   const completed = items.filter(({ status }) => status !== 'queued' && status !== 'uploading').length;
+  const failed = items.filter(({ status }) => status === 'failed').length;
   return (
     <section className="px-gutter text-sm">
       <div className="sticky top-0 z-10 bg-canvas py-2">
         <div className="flex min-h-touch items-center justify-between gap-2">
           <span role="status">
             {t('video.jobs.kinds.upload')} · {completed} / {items.length}
+            {failed > 0 && (
+              <span className="block text-error">{t('library.aiJobs.failed', { failedCount: failed })}</span>
+            )}
           </span>
           <button onClick={close} className="min-h-touch rounded-control bg-control px-gutter text-accent">
             {t('modals.collage.close')}

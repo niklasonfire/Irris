@@ -127,7 +127,7 @@ interface PhotoViewProps {
   close: () => void;
 }
 
-const button = 'grid size-12 shrink-0 place-items-center rounded-full active:bg-white/20';
+const button = 'icon-button';
 export function PhotoInfo({
   photo,
   close,
@@ -138,14 +138,14 @@ export function PhotoInfo({
   const { t, i18n } = useTranslation();
   const date = photo.fileCreatedAt ? new Date(photo.fileCreatedAt) : null;
   return (
-    <section className="absolute inset-x-0 bottom-0 mx-auto max-h-[75%] max-w-lg overflow-auto rounded-t-3xl bg-zinc-900/95 px-6 pb-8 pt-3">
+    <section className="absolute inset-x-0 bottom-0 mx-auto max-h-[75%] max-w-lg overflow-auto rounded-t-sheet bg-sheet/95 px-6 pb-8 pt-3">
       <div className="flex items-center justify-between">
-        <h2 className="font-medium text-amber-200">{t('editor.metadata.title')}</h2>
+        <h2 className="font-medium text-accent">{t('editor.metadata.title')}</h2>
         <button className={button} onClick={close} aria-label={t('modals.culling.close')}>
           <X size={20} />
         </button>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm [overflow-wrap:anywhere] [&_dt]:text-zinc-400">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm [overflow-wrap:anywhere] [&_dt]:text-muted">
         <dt>{t('library.sort.fileName')}</dt>
         <dd>{photo.originalFileName}</dd>
         {date && Number.isFinite(date.getTime()) && (
@@ -486,11 +486,11 @@ function PhotoView({
         </button>
         <span className="truncate font-medium">{photo.originalFileName}</span>
         {preview === null || failed ? (
-          <span role="alert" className="text-sm text-red-200">
+          <span role="alert" className="text-sm text-error">
             {t('mobile.openFailed')}
           </span>
         ) : (
-          !ready && <LoaderCircle className="shrink-0 animate-spin text-amber-200" size={18} />
+          !ready && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />
         )}
         <button
           className={button + ' ms-auto'}
@@ -566,22 +566,22 @@ function PhotoView({
       {message && (
         <div
           role="alert"
-          className="pointer-events-none absolute inset-x-4 top-16 z-30 mx-auto w-fit rounded-xl bg-zinc-900/95 px-4 py-2 text-sm text-amber-200"
+          className="pointer-events-none absolute inset-x-4 top-16 z-30 mx-auto w-fit rounded-control bg-sheet/95 px-4 py-2 text-sm text-accent"
         >
           {message}
         </div>
       )}
       {!original && !info && (
-        <div className="absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-3xl bg-zinc-900/95">
+        <div className="absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-sheet bg-sheet/95">
           {progress !== undefined ? (
-            <button className="flex min-h-12 items-center gap-2 px-5" onClick={dismiss}>
+            <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
               {progress !== null && progress + '%'} {t('library.jobs.cancelDownload')}
               <X size={18} />
             </button>
           ) : choices ? (
             <>
-              <div className="flex items-center justify-between ps-5 text-amber-200">
+              <div className="flex items-center justify-between ps-5 text-accent">
                 <h2>{t('modals.transform.original')}</h2>
                 <button className={button} onClick={dismiss} aria-label={t('modals.confirm.cancel')}>
                   <X size={18} />
@@ -590,7 +590,7 @@ function PhotoView({
               {choices.map((choice) => (
                 <button
                   key={choice.id}
-                  className="min-h-12 px-5 text-start break-all"
+                  className="min-h-touch px-5 text-start break-all"
                   onClick={() => void edit(choice.id, planning ? 'plan' : 'edit')}
                 >
                   {choice.originalFileName}
@@ -607,10 +607,7 @@ function PhotoView({
                   <X size={18} />
                 </button>
               </div>
-              <button
-                className="min-h-12 rounded-full bg-amber-300 px-5 font-medium text-black"
-                onClick={() => void edit(plan.sourceId, 'pin')}
-              >
+              <button className="primary-button" onClick={() => void edit(plan.sourceId, 'pin')}>
                 {t('mobile.offline.pin')}
               </button>
             </div>
@@ -625,7 +622,7 @@ function PhotoView({
                     }}
                     aria-label={item.originalFileName}
                     aria-pressed={item.id === photo.id}
-                    className="size-16 shrink-0 overflow-hidden rounded-xl border-2 border-transparent aria-pressed:border-amber-300"
+                    className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
                     onClick={() => selectMember(item)}
                   >
                     <Thumbnail scope={scope} photo={item} />
@@ -633,10 +630,7 @@ function PhotoView({
                 ))}
               </div>
               {linked ? (
-                <button
-                  className="min-h-12 rounded-full bg-amber-300 px-5 font-medium text-black"
-                  onClick={() => void edit(linked.sourceId, 'edit', linked)}
-                >
+                <button className="primary-button" onClick={() => void edit(linked.sourceId, 'edit', linked)}>
                   {t('mobile.versions.edit')}
                 </button>
               ) : (
@@ -644,13 +638,13 @@ function PhotoView({
                   <p className="py-2 text-sm text-zinc-300">{t('mobile.versions.unlinked')}</p>
                   {!!stack.snapshots.length && (
                     <details className="w-full px-3">
-                      <summary className="min-h-12 py-3 text-center text-amber-200">
+                      <summary className="min-h-touch py-3 text-center text-accent">
                         {t('editor.snapshots.title')}
                       </summary>
                       {stack.snapshots.map((snapshot) => (
                         <button
                           key={snapshot.sourceId + snapshot.snapshotId}
-                          className="block min-h-12 w-full text-start break-all"
+                          className="block min-h-touch w-full text-start break-all"
                           onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
                         >
                           {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
@@ -664,14 +658,14 @@ function PhotoView({
           ) : (
             <>
               {!!pinned?.length && (
-                <p role="alert" className="max-w-xs px-4 py-2 text-sm text-amber-200 [overflow-wrap:anywhere]">
+                <p role="alert" className="max-w-xs px-4 py-2 text-sm text-accent [overflow-wrap:anywhere]">
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
               <div className="flex items-center">
                 {!loadingStack && pinned !== undefined && (
                   <button
-                    className={button + ' text-amber-200'}
+                    className={button + ' text-accent'}
                     aria-label={t(pinned ? 'mobile.offline.unpin' : 'mobile.offline.pin')}
                     aria-pressed={!!pinned}
                     onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
@@ -679,11 +673,7 @@ function PhotoView({
                     {pinned ? <CloudCheck size={21} /> : <CloudDownload size={21} />}
                   </button>
                 )}
-                <button
-                  className="flex min-h-12 items-center gap-2 rounded-full bg-amber-300 px-5 font-medium text-black"
-                  disabled={loadingStack}
-                  onClick={() => void edit()}
-                >
+                <button className="primary-button" disabled={loadingStack} onClick={() => void edit()}>
                   <Pencil size={17} />
                   {t('contextMenus.editor.editImage')}
                 </button>

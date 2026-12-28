@@ -148,15 +148,15 @@ export default function MobileApp() {
   }, [i18n]);
 
   return (
-    <main dir={i18n.dir()} className="flex h-full flex-col bg-[#101113] font-[Poppins,sans-serif] text-zinc-50">
-      <header className="flex min-h-16 items-center gap-2 px-5">
+    <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-zinc-50">
+      <header className="flex min-h-16 items-center gap-2 px-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
         <h1 className="text-xl font-semibold tracking-tight">{productName}</h1>
         <button
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}
           disabled={!!selected}
-          className="ms-auto grid size-12 place-items-center rounded-full text-zinc-300 aria-pressed:bg-amber-300/15 aria-pressed:text-amber-200"
+          className="ms-auto icon-button text-zinc-300 aria-pressed:bg-accent/15 aria-pressed:text-accent"
           onClick={() => navigate(tab, !profile)}
         >
           <CircleUserRound size={26} />
@@ -193,7 +193,7 @@ export default function MobileApp() {
           {busy && !profile ? (
             <LoaderCircle
               aria-label={t('immich.settings.working')}
-              className="mx-auto mt-12 animate-spin text-amber-300"
+              className="mx-auto mt-12 animate-spin text-accent"
             />
           ) : (
             <ImmichProfile
@@ -209,15 +209,15 @@ export default function MobileApp() {
           {profile && <MobileAiSettings />}
         </section>
       )}
-      <nav inert={!!selected} className="grid shrink-0 grid-cols-4 border-t border-white/5 bg-[#191a1d] py-2">
+      <nav inert={!!selected} className="grid shrink-0 grid-cols-4 border-t border-white/5 bg-panel py-2">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             aria-current={!profile && tab === id ? 'page' : undefined}
             onClick={() => navigate(id)}
-            className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-zinc-400 aria-[current=page]:text-amber-200"
+            className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-accent"
           >
-            <span className="rounded-full px-4 py-1 group-aria-[current=page]:bg-amber-300/15">
+            <span className="rounded-control px-4 py-1 group-aria-[current=page]:bg-accent/15">
               <Icon size={22} />
             </span>
             <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>

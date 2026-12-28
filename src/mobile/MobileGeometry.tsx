@@ -44,8 +44,7 @@ import { useImageCoordinates } from './useImageCoordinates';
 import { slider, type MobileTool, type ToolProps } from './MobileTools';
 
 const strip = 'flex items-center gap-1 overflow-x-auto p-2 text-sm';
-const button =
-  'grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl bg-white/5 px-3 active:bg-white/15 aria-pressed:bg-amber-300 aria-pressed:text-black disabled:opacity-40';
+const button = 'mode-button grid min-w-touch shrink-0 place-items-center';
 const percent = (value: number) => value * 100 + '%';
 
 function CropHandles({ image, draft, setDraft, setDragging, zoom }: ToolProps) {
@@ -149,7 +148,7 @@ function CropHandles({ image, draft, setDraft, setDragging, zoom }: ToolProps) {
         ].map(([sx, sy]) => (
           <div
             key={sx + ',' + sy}
-            className="pointer-events-auto absolute grid size-12 place-items-center"
+            className="pointer-events-auto absolute icon-button"
             style={{
               left: percent((sx + 1) / 2),
               top: percent((sy + 1) / 2),
@@ -158,7 +157,7 @@ function CropHandles({ image, draft, setDraft, setDragging, zoom }: ToolProps) {
             onPointerDown={(e) => begin(e, sx, sy)}
           >
             {sx ? (
-              <div className="size-6 rounded-full border-2 border-black/40 bg-amber-200" />
+              <div className="size-6 rounded-full border-2 border-black/40 bg-accent" />
             ) : (
               <Move className="rounded-full bg-black/50 p-1" size={32} />
             )}
@@ -255,7 +254,7 @@ function CropPanel({ image, draft, setDraft }: ToolProps) {
         </button>
       </div>
       {message && (
-        <p role="status" className="px-3 text-sm text-amber-200">
+        <p role="status" className="px-3 text-sm text-accent">
           {message}
         </p>
       )}
@@ -413,7 +412,7 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
         {manual ? (
           <>
             <select
-              className={button + ' max-w-48 bg-zinc-800'}
+              className={button + ' max-w-48 bg-control'}
               aria-label={t('modals.lensCorrection.selectManufacturer')}
               value={lensMaker ?? ''}
               onChange={(e) => {
@@ -428,7 +427,7 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
             </select>
             {lensMaker && (
               <select
-                className={button + ' max-w-60 bg-zinc-800'}
+                className={button + ' max-w-60 bg-control'}
                 aria-label={t('modals.lensCorrection.selectLensModel')}
                 value={lensModel ?? ''}
                 onChange={(e) => select({ lensModel: e.target.value || null })}
@@ -449,7 +448,7 @@ function LensPanel({ path, draft, setDraft, setParameters, refreshResources }: T
         )}
       </div>
       {error ? (
-        <p role="alert" className="p-2 text-red-200">
+        <p role="alert" className="p-2 text-error">
           {error}
         </p>
       ) : info ? (
@@ -561,14 +560,14 @@ function LineHandles({
           y1={percent(points.p1.y)}
           x2={percent(points.p2.x)}
           y2={percent(points.p2.y)}
-          stroke="#fcd34d"
+          stroke="var(--color-accent)"
           strokeWidth={2 / zoom}
         />
       </svg>
       {(['p1', 'p2'] as const).map((key) => (
         <div
           key={key}
-          className="pointer-events-auto absolute grid size-12 place-items-center"
+          className="pointer-events-auto absolute icon-button"
           style={{
             left: percent(points[key].x),
             top: percent(points[key].y),
@@ -582,7 +581,7 @@ function LineHandles({
             setDrag({ id: e.pointerId, end: key, point: points[key] });
           }}
         >
-          <div className="size-4 rounded-full border-2 border-white bg-amber-400 shadow-md" />
+          <div className="size-4 rounded-full border-2 border-white bg-accent shadow-md" />
         </div>
       ))}
     </div>
@@ -603,7 +602,7 @@ function Level({ image, draft, setDraft, zoom, setDragging }: ToolProps) {
       />
       <button
         style={{ transform: 'translate(-50%, 0) scale(' + 1 / zoom + ')' }}
-        className={button + ' absolute bottom-1 left-1/2 origin-bottom bg-zinc-900/90'}
+        className={button + ' absolute bottom-1 left-1/2 origin-bottom bg-sheet/90'}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => {
           const delta = calculateStraightenAngle((line.p2.x - line.p1.x) * width, (line.p2.y - line.p1.y) * height);

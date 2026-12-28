@@ -59,7 +59,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
 
   const retry = error && (
     <button
-      className="min-h-12 px-4 text-amber-200"
+      className="min-h-touch px-4 text-accent"
       onClick={() => {
         setError(undefined);
         refresh();
@@ -71,10 +71,10 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
   if (error && (!saved || !albums.length)) return retry;
   if (!saved || (!offline && !remote && !albums.length))
     return (
-      <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-12 animate-spin text-amber-300" />
+      <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-12 animate-spin text-accent" />
     );
   if (!albums.length)
-    return <p className="p-5 text-zinc-400">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>;
+    return <p className="p-5 text-muted">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>;
 
   return (
     <>
@@ -91,7 +91,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
                 aria-label={album.albumName}
                 className="min-w-0 text-start"
               >
-                <div className="overflow-hidden rounded-xl">
+                <div className="overflow-hidden rounded-control">
                   {cover ? (
                     <Thumbnail scope={scope} photo={cover} />
                   ) : album.albumThumbnailAssetId ? (
@@ -100,17 +100,17 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
                       photo={{ id: album.albumThumbnailAssetId, version: '', originalFileName: album.albumName }}
                     />
                   ) : (
-                    <div className="grid aspect-square place-items-center bg-zinc-800 text-zinc-500">
+                    <div className="grid aspect-square place-items-center bg-control text-muted">
                       <Images />
                     </div>
                   )}
                 </div>
                 <span className="mt-2 block truncate font-medium">{album.albumName}</span>
-                <span className="block text-sm text-zinc-400">
+                <span className="block text-sm text-muted">
                   {status ? (
                     <span className="flex items-center gap-1">
                       {status.pending.length || status.missing.length ? (
-                        <CloudAlert size={16} className="text-amber-200" />
+                        <CloudAlert size={16} className="text-accent" />
                       ) : (
                         <CloudCheck size={16} />
                       )}

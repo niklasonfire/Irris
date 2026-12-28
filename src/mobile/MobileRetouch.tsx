@@ -30,7 +30,7 @@ function Inpaint({ generate, refresh }: { generate: () => void; refresh: () => v
   if (model.missing)
     return (
       <>
-        <p role="alert" className="text-sm text-amber-200">
+        <p role="alert" className="text-sm text-accent">
           {model.missing}
         </p>
         <ModelDownload
@@ -170,7 +170,7 @@ function Retouch(props: ToolProps) {
       {patch && (
         <div className={row}>
           <select
-            className="h-11 min-w-0 flex-1 rounded-xl bg-zinc-800 px-2"
+            className="min-h-touch min-w-0 flex-1 rounded-control bg-control px-2"
             aria-label={t('editor.ai.editsTitle')}
             value={patch.id}
             onChange={(e) => focus(e.target.value)}
@@ -219,7 +219,7 @@ function Retouch(props: ToolProps) {
         </div>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-200 [overflow-wrap:anywhere]">
+        <p role="alert" className="text-sm text-error [overflow-wrap:anywhere]">
           {error}
         </p>
       )}
@@ -228,7 +228,7 @@ function Retouch(props: ToolProps) {
           {types.map(({ type, icon: Icon }) => (
             <button
               key={type}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl bg-white/10 p-1 text-xs"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-white/10 p-1 text-xs"
               onClick={() => add(type)}
             >
               <Icon size={20} />
@@ -311,7 +311,7 @@ function Retouch(props: ToolProps) {
               {useConnector ? (
                 <>
                   <input
-                    className="h-11 w-full rounded-xl bg-white/10 px-3"
+                    className="min-h-touch w-full rounded-control bg-white/10 px-3"
                     placeholder={t('editor.ai.settings.placeholder')}
                     value={patch.prompt}
                     onChange={(event) => edit({ prompt: event.target.value })}

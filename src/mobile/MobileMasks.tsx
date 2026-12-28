@@ -41,8 +41,7 @@ import {
 import type { MobileTool, Parameter, ToolProps } from './MobileTools';
 
 const types = [...MASK_BASIC_TYPES, ...MASK_RANGE_TYPES];
-export const button =
-  'inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-white/10 px-3 text-sm aria-pressed:bg-amber-300 aria-pressed:text-black disabled:opacity-40';
+export const button = 'mode-button inline-flex shrink-0 items-center justify-center gap-1';
 export const row = 'flex items-center gap-2 overflow-x-auto';
 const isRange = (type: Mask) => type === Mask.Color || type === Mask.Luminance;
 
@@ -217,10 +216,10 @@ export function MaskSlider({
   setDragging: ToolProps['setDragging'];
 }) {
   return (
-    <label className="flex min-h-11 items-center gap-3 text-xs">
+    <label className="flex min-h-touch items-center gap-3 text-xs">
       <span className="w-[30%]">{label}</span>
       <input
-        className="min-w-0 flex-1 accent-amber-300"
+        className="min-w-0 flex-1"
         type="range"
         min={min}
         max={max}
@@ -425,7 +424,7 @@ export function ManualComponent(
                 cx={x}
                 cy={y}
                 r={(8 * bounds.width) / (stage.clientWidth * props.zoom)}
-                fill="#fcd34d"
+                fill="var(--color-accent)"
                 stroke="black"
                 vectorEffect="non-scaling-stroke"
               />
@@ -448,7 +447,7 @@ export function ManualComponent(
                   cy={marker.y}
                   r={(10 * bounds.width) / (stage.clientWidth * props.zoom)}
                   fill="none"
-                  stroke="#fcd34d"
+                  stroke="var(--color-accent)"
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -456,7 +455,7 @@ export function ManualComponent(
                   cx={marker.x}
                   cy={marker.y}
                   r={(2 * bounds.width) / (stage.clientWidth * props.zoom)}
-                  fill="#fcd34d"
+                  fill="var(--color-accent)"
                 />
               </>
             )}
@@ -674,7 +673,7 @@ function Masks(props: ToolProps) {
       {mask && (
         <div className={row}>
           <select
-            className="h-11 min-w-0 flex-1 rounded-xl bg-zinc-800 px-2"
+            className="min-h-touch min-w-0 flex-1 rounded-control bg-control px-2"
             value={mask.id}
             onChange={(event) => select(event.target.value)}
             aria-label={t('editor.masks.masksTitle')}
@@ -742,7 +741,7 @@ function Masks(props: ToolProps) {
         <div className="grid grid-cols-3 gap-1">
           {(free ? types : [...types, ...MASK_AI_TYPES]).map(({ type, icon: Icon }) => (
             <button
-              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl bg-white/10 p-1 text-xs"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-white/10 p-1 text-xs"
               key={type}
               onClick={() => add(type)}
             >

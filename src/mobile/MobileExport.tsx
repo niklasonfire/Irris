@@ -62,7 +62,7 @@ export default function MobileExport({ path, adjustments, resources, localTarget
         <button
           key={label}
           disabled={resources.missing?.length !== 0}
-          className="flex min-h-14 w-full items-center gap-4 rounded-xl px-4 text-start active:bg-white/10 disabled:opacity-40"
+          className="flex min-h-14 w-full items-center gap-4 rounded-control px-4 text-start active:bg-white/10 disabled:opacity-40"
           onClick={async () => {
             if (resources.missing?.length !== 0) return;
             setSaving(true);
@@ -83,12 +83,12 @@ export default function MobileExport({ path, adjustments, resources, localTarget
             }
           }}
         >
-          <Icon className="shrink-0 text-amber-200" />
+          <Icon className="shrink-0 text-accent" />
           <span>
             {label === 'export.file.tiffBitDepth16' ? t('mobile.studio.localExport') + ' · TIFF ' : ''}
             {t(label)}
             {label === 'mobile.localUpload.save' && (
-              <span className="block text-xs text-zinc-400">{t('immich.export.withOriginal')}</span>
+              <span className="block text-xs text-muted">{t('immich.export.withOriginal')}</span>
             )}
           </span>
         </button>
@@ -106,7 +106,7 @@ export default function MobileExport({ path, adjustments, resources, localTarget
         />
       )}
       {failed && (
-        <p role="alert" className="px-4 text-red-200">
+        <p role="alert" className="px-4 text-error">
           {failed}
         </p>
       )}

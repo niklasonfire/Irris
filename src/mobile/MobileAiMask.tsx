@@ -130,7 +130,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         )}
       {text && (
         <input
-          className="h-11 w-full rounded-xl bg-white/10 px-3"
+          className="min-h-touch w-full rounded-control bg-white/10 px-3"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={t('editor.masks.settings.textPromptPlaceholder')}
@@ -141,7 +141,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
           {FACE_PARTS.map((part) => (
             <button
               key={part}
-              className="min-h-11 shrink-0 rounded-xl bg-white/10 px-3 text-sm aria-pressed:bg-amber-300 aria-pressed:text-black"
+              className="mode-button shrink-0"
               aria-pressed={parts.includes(part)}
               onClick={() => setParts(FACE_PARTS.filter((k) => (k === part ? !parts.includes(k) : parts.includes(k))))}
             >
@@ -151,7 +151,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         </div>
       )}
       {model.missing && (
-        <div className="flex flex-wrap items-center gap-1 text-sm text-amber-200">
+        <div className="flex flex-wrap items-center gap-1 text-sm text-accent">
           <span>
             {t('video.mediaPool.missing')} · {model.missing}
           </span>
@@ -170,7 +170,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         model.ready &&
         !subject && (
           <button
-            className="min-h-11 w-full rounded-xl bg-amber-300/10 px-3 text-sm text-amber-200 disabled:opacity-40"
+            className="min-h-touch w-full rounded-control bg-accent/10 px-3 text-sm text-accent disabled:opacity-40"
             disabled={(text && !prompt.trim()) || (face && !parts.length)}
             onClick={() => generate()}
           >
@@ -179,7 +179,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         )
       )}
       {error !== undefined && (
-        <p role="alert" className="text-sm text-red-200 [overflow-wrap:anywhere]">
+        <p role="alert" className="text-sm text-error [overflow-wrap:anywhere]">
           {t('video.toasts.aiMasksFailed')} {error}
         </p>
       )}

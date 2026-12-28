@@ -2,3 +2,66 @@
 @source '.';
 @source '../index.html';
 @source '../.rapidraw/src/components';
+
+/* Keep the photographic stage black. The surrounding surfaces use the
+   logo's navy, cyan for selection and yellow for committing an action. */
+@theme {
+  --color-canvas: #0b1020;
+  --color-panel: #111a31;
+  --color-sheet: #182440;
+  --color-control: #253455;
+  --color-muted: #b2bfd7;
+  --color-ink: #071144;
+  --color-accent: #06d5f5;
+  --color-action: #ffd100;
+  --color-error: #ffabb4;
+
+  --font-sans: 'Poppins', system-ui, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --spacing-touch: 48px;
+  --spacing-gutter: 1rem;
+  --radius-control: 8px;
+  --radius-sheet: 16px;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-base font-sans text-zinc-50;
+    color-scheme: dark;
+  }
+
+  :is(button, select, input, textarea, summary) {
+    border-radius: var(--radius-control);
+    accent-color: var(--color-accent);
+  }
+
+  :where(button, select, input, textarea):disabled {
+    opacity: 0.45;
+  }
+
+  :is(.primary-button, .mode-button):enabled:active {
+    filter: brightness(1.2);
+  }
+
+  /* RapidRAW resets focus outlines in this layer. */
+  :is(button, input, select, textarea, summary, a):focus-visible {
+    outline: 2px solid var(--color-accent) !important;
+    outline-offset: -3px;
+  }
+}
+
+@layer components {
+  .icon-button {
+    @apply grid size-touch shrink-0 place-items-center rounded-control active:bg-white/15;
+  }
+
+  .primary-button {
+    @apply flex min-h-touch items-center justify-center gap-2 rounded-control bg-action px-gutter py-2 font-semibold text-ink;
+  }
+
+  .mode-button {
+    @apply min-h-touch rounded-control bg-control px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-ink;
+  }
+}

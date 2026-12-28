@@ -23,7 +23,7 @@ export default function MobileDiagnostics() {
     <>
       <button
         type="button"
-        className="flex min-h-12 items-center gap-3 rounded-xl bg-white/5 px-4 text-amber-200"
+        className="flex min-h-touch items-center gap-3 rounded-control bg-white/5 px-4 text-accent"
         onClick={() => setOpen(true)}
       >
         <FileText size={20} />
@@ -79,22 +79,17 @@ function LogView({ close }: { close: () => void }) {
       ref={dialog}
       onClose={close}
       aria-label={t('mobile.diagnostics.title')}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-[#101113] text-zinc-50 backdrop:bg-black"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-canvas text-zinc-50 backdrop:bg-black"
     >
       <div className="mx-auto flex h-full max-w-2xl flex-col gap-3 p-4">
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label={t('modals.culling.close')}
-            onClick={close}
-            className="grid size-12 place-items-center"
-          >
+          <button type="button" aria-label={t('modals.culling.close')} onClick={close} className="icon-button">
             <ArrowLeft className="rtl:rotate-180" />
           </button>
           <h2 className="flex-1 text-lg font-medium">{t('mobile.diagnostics.title')}</h2>
           <button
             type="button"
-            className="grid size-12 place-items-center"
+            className="icon-button"
             disabled={busy}
             aria-label={t('settings.data.refresh')}
             onClick={() => void update()}
@@ -107,20 +102,20 @@ function LogView({ close }: { close: () => void }) {
           checked={!!report?.enabled}
           label={t('mobile.diagnostics.record')}
           disabled={!report || busy}
-          className="min-h-12 gap-3 rounded-2xl bg-white/5 px-4 text-start"
-          trackClassName={report?.enabled ? 'bg-amber-300!' : 'bg-zinc-500!'}
+          className="min-h-touch gap-3 rounded-control bg-white/5 px-4 text-start"
+          trackClassName={report?.enabled ? 'bg-accent!' : 'bg-zinc-500!'}
           onChange={(enabled) => void update({ enabled })}
         />
         <textarea
           dir="ltr"
           readOnly
           aria-label={t('settings.data.storage.logs')}
-          className="min-h-12 w-full flex-1 resize-none rounded-2xl bg-black/50 p-4 font-mono text-xs leading-relaxed select-text"
+          className="min-h-touch w-full flex-1 resize-none rounded-sheet bg-black/50 p-4 font-mono text-xs leading-relaxed select-text"
           placeholder={t('mobile.diagnostics.empty')}
           value={text}
         />
         {status && (
-          <p role="status" className="text-center text-sm text-amber-200">
+          <p role="status" className="text-center text-sm text-accent">
             {status === 'copied' ? t('editor.metadata.copied') : t('mobile.diagnostics.failed')}
           </p>
         )}
@@ -128,18 +123,13 @@ function LogView({ close }: { close: () => void }) {
           <button
             type="button"
             disabled={busy || !text}
-            className="flex min-h-12 items-center gap-2 rounded-full px-4 disabled:opacity-40"
+            className="flex min-h-touch items-center gap-2 rounded-control px-4 disabled:opacity-40"
             onClick={() => void update({ clear: true })}
           >
             <Trash2 size={18} />
             {t('settings.data.clear')}
           </button>
-          <button
-            type="button"
-            disabled={busy || !text}
-            className="flex min-h-12 items-center gap-2 rounded-full bg-amber-300 px-5 font-medium text-black disabled:opacity-40"
-            onClick={() => void copy()}
-          >
+          <button type="button" disabled={busy || !text} className="primary-button" onClick={() => void copy()}>
             <Copy size={18} />
             {t('editor.metadata.copy')}
           </button>

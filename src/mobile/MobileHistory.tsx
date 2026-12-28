@@ -25,7 +25,7 @@ interface Props {
 }
 
 const row =
-  'flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-2 text-start text-sm active:bg-white/10 disabled:opacity-40 [&>svg]:shrink-0 [&>svg]:text-amber-200';
+  'flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:opacity-40 [&>svg]:shrink-0 [&>svg]:text-accent';
 
 export default function MobileHistory({
   path,
@@ -93,7 +93,7 @@ export default function MobileHistory({
   return (
     <>
       {failed && (
-        <p role="alert" className="p-3 text-red-200">
+        <p role="alert" className="p-3 text-error">
           {t('mobile.editor.saveFailed')}
         </p>
       )}
@@ -156,10 +156,10 @@ export default function MobileHistory({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={t('editor.snapshots.defaultName', { number: list.length + 1 })}
-                className="min-h-12 min-w-0 flex-1 rounded-xl bg-black/30 px-3"
+                className="min-h-touch min-w-0 flex-1 rounded-control bg-black/30 px-3"
               />
               <button
-                className="flex min-h-12 items-center gap-2 text-sm text-amber-200"
+                className="flex min-h-touch items-center gap-2 text-sm text-accent"
                 disabled={!!editing && !name.trim()}
                 onClick={() => change(editing ? Invokes.SnapshotRename : Invokes.SnapshotCreate)}
               >
@@ -201,7 +201,7 @@ export default function MobileHistory({
                 )}
               </>
             )}
-            {!list.length && <p className="p-3 text-sm text-zinc-400">{t('editor.snapshots.empty')}</p>}
+            {!list.length && <p className="p-3 text-sm text-muted">{t('editor.snapshots.empty')}</p>}
             {list
               .slice()
               .reverse()
@@ -222,7 +222,7 @@ export default function MobileHistory({
                     {snapshot.name}
                   </button>
                   <button
-                    className="min-h-12 shrink-0 px-3 text-sm text-amber-200"
+                    className="min-h-touch shrink-0 px-3 text-sm text-accent"
                     onClick={() => {
                       setName(snapshot.name);
                       setEditing(snapshot);

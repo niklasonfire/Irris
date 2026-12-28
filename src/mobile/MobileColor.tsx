@@ -128,7 +128,7 @@ function Mixer({ setParameters, draft }: ToolProps) {
             key={band}
             aria-label={t(`adjustments.color.mixerColors.${band}`)}
             aria-pressed={selected === band}
-            className="grid size-11 shrink-0 place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-white"
+            className="grid size-touch shrink-0 place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-white"
             onClick={() => {
               select(band);
               setParameters(mixer(band));
@@ -333,7 +333,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
         </button>
         {active && (
           <select
-            className="h-12 min-w-0 rounded-xl bg-zinc-800 px-3"
+            className="h-12 min-w-0 rounded-control bg-control px-3"
             aria-label={t('adjustments.color.monochrome.film')}
             value={draft.monochromeFilm}
             onChange={(event) => setDraft({ ...draft, monochromeFilm: event.target.value as MonochromeFilm })}

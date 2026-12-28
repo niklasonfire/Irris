@@ -22,7 +22,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
   const [category, setCategory] = useState<'person' | 'city'>();
   if (timeline.offline)
     return (
-      <p role="status" className="p-5 text-amber-200">
+      <p role="status" className="p-5 text-accent">
         {t('immich.sync.offline')}
       </p>
     );
@@ -30,7 +30,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
     <>
       <div className="h-full overflow-y-auto p-4" hidden={!!selection}>
         <form
-          className="flex items-center rounded-full bg-white/10 ps-5"
+          className="flex items-center rounded-control bg-control ps-5"
           onSubmit={(event) => {
             event.preventDefault();
             const value = String(new FormData(event.currentTarget).get('query')).trim();
@@ -38,7 +38,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
           }}
         >
           <input
-            className="min-w-0 flex-1 bg-transparent"
+            className="min-h-touch min-w-0 flex-1 bg-transparent"
             type="search"
             enterKeyHint="search"
             required
@@ -46,7 +46,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
             placeholder={t('mobile.discovery.prompt')}
             aria-label={t('mobile.discovery.prompt')}
           />
-          <button className="grid size-12 place-items-center text-amber-200" aria-label={t('mobile.search')}>
+          <button className="icon-button text-accent" aria-label={t('mobile.search')}>
             <Search />
           </button>
         </form>
@@ -60,7 +60,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
             <button
               key={kind}
               aria-pressed={kind === category}
-              className="flex min-h-12 items-center gap-2 rounded-full bg-white/5 px-4 aria-pressed:bg-amber-300/15 aria-pressed:text-amber-200"
+              className="mode-button flex items-center gap-2"
               onClick={() => setCategory(kind)}
             >
               <Icon size={20} />
@@ -153,7 +153,7 @@ function Directory({
     <>
       {places && entries.people.length > 0 && (
         <input
-          className="mb-2 min-h-12 w-full rounded-xl bg-white/5 px-4"
+          className="mb-2 min-h-touch w-full rounded-control bg-white/5 px-4"
           aria-label={t('library.navigator.facets.places')}
           placeholder={t('library.navigator.facets.places')}
           value={filter}
@@ -168,10 +168,10 @@ function Directory({
               key={id}
               aria-label={label}
               onClick={() => onSelect({ kind: category, value: id, label })}
-              className={places ? 'flex min-h-12 items-center gap-3 border-b border-white/5 text-start' : 'min-w-0'}
+              className={places ? 'flex min-h-touch items-center gap-3 border-b border-white/5 text-start' : 'min-w-0'}
             >
               {places ? (
-                <MapPin size={18} className="shrink-0 text-zinc-400" />
+                <MapPin size={18} className="shrink-0 text-muted" />
               ) : (
                 <div className="overflow-hidden rounded-full">
                   <Thumbnail scope={scope} person photo={{ id, version: updatedAt ?? '', originalFileName: label }} />
@@ -183,10 +183,10 @@ function Directory({
         })}
       </div>
       {busy ? (
-        <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-8 animate-spin text-amber-300" />
+        <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-8 animate-spin text-accent" />
       ) : error ? (
         <button
-          className="min-h-12 text-amber-200"
+          className="min-h-touch text-accent"
           onClick={() => {
             setError(undefined);
             setBusy(true);
@@ -196,7 +196,7 @@ function Directory({
         </button>
       ) : entries.hasNextPage ? (
         <button
-          className="min-h-12 w-full text-amber-200"
+          className="min-h-touch w-full text-accent"
           onClick={() => {
             setPage(page + 1);
             setBusy(true);
@@ -205,7 +205,7 @@ function Directory({
           {t('ui.toolbar.more')}
         </button>
       ) : (
-        !matches.length && <p className="py-4 text-zinc-400">{t('library.search.noResults')}</p>
+        !matches.length && <p className="py-4 text-muted">{t('library.search.noResults')}</p>
       )}
     </>
   );

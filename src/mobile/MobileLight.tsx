@@ -148,7 +148,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
     <>
       <div className="flex items-center gap-1 px-2">
         <button
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-white/10 text-amber-200 disabled:opacity-40"
+          className="icon-button bg-white/10 text-accent disabled:opacity-40"
           aria-label={t('editor.presets.tooltips.import')}
           disabled={isLoading}
           onClick={importLooks}
@@ -157,7 +157,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
         </button>
         <div ref={strip} className="flex min-h-16 flex-1 items-center gap-2 overflow-x-auto px-1 py-2 text-sm">
           {!items.length && (
-            <span className="mx-auto text-zinc-400">
+            <span className="mx-auto text-muted">
               {t(isLoading ? 'editor.presets.status.loading' : 'editor.presets.status.empty')}
             </span>
           )}
@@ -167,7 +167,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
               data-index={i}
               aria-pressed={selected === preset.id}
               disabled={!defaults}
-              className="w-22 shrink-0 rounded-xl p-1 aria-pressed:bg-amber-300 aria-pressed:text-zinc-950 disabled:opacity-50"
+              className="w-22 shrink-0 rounded-control p-1 aria-pressed:bg-accent aria-pressed:text-ink disabled:opacity-50"
               onClick={() => select(preset)}
             >
               <PreviewThumbnail alt="" url={previews[preset.id]} />
@@ -177,7 +177,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
         </div>
       </div>
       {error && (
-        <p role="alert" className="px-3 py-1 text-sm text-red-200">
+        <p role="alert" className="px-3 py-1 text-sm text-error">
           {error}
         </p>
       )}
@@ -187,8 +187,7 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
 
 export const looks: MobileTool = { label: 'mobile.studio.looks', Icon: Sparkles, Panel: Looks };
 
-export const chip =
-  'flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white/5 px-4 text-sm aria-pressed:bg-amber-300 aria-pressed:text-zinc-950';
+export const chip = 'mode-button flex shrink-0 items-center justify-center gap-2 px-gutter';
 export const row = 'flex items-center gap-2 overflow-x-auto px-3 py-2';
 
 function ToneMapper({ image, draft, setDraft }: ToolProps) {
@@ -275,7 +274,7 @@ function Auto({ base, setDraft }: ToolProps) {
         ))}
       </div>
       {error && (
-        <p role="alert" className="px-3 py-1 text-sm text-red-200">
+        <p role="alert" className="px-3 py-1 text-sm text-error">
           {error}
         </p>
       )}

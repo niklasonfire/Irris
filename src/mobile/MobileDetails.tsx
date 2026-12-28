@@ -15,7 +15,7 @@ function Centre({ stage, zoom, startStroke, draft, setDraft }: ToolProps) {
   return (
     <button
       aria-label={t('adjustments.details.centre')}
-      className="absolute grid size-12 place-items-center rounded-full bg-black/40 text-white"
+      className="absolute icon-button bg-black/40 text-white"
       style={{
         left: draft.centréX * 100 + '%',
         top: draft.centréY * 100 + '%',
@@ -44,8 +44,7 @@ function Centre({ stage, zoom, startStroke, draft, setDraft }: ToolProps) {
   );
 }
 
-const button =
-  'min-h-12 rounded-xl bg-white/5 px-3 text-sm aria-pressed:bg-amber-300 aria-pressed:text-black disabled:opacity-40';
+const button = 'mode-button disabled:opacity-40';
 
 function ModelSwitch({
   model,
@@ -76,7 +75,7 @@ function ModelSwitch({
               refreshResources();
             }}
           />
-          <span className="w-full text-xs text-amber-100 [overflow-wrap:anywhere]">{status.missing}</span>
+          <span className="w-full text-xs text-action [overflow-wrap:anywhere]">{status.missing}</span>
         </>
       )}
     </div>

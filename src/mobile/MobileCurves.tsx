@@ -39,7 +39,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
   const settings = (draft.parametricCurve ?? DEFAULT_PARAMETRIC_CURVE)[channel];
   const point = points[index];
   const drag = useRef<{ start: Coord; origin: Coord; index: number } | null>(null);
-  const color = channel === ActiveChannel.Luma ? '#fcd34d' : CHANNEL_COLORS[channel];
+  const color = channel === ActiveChannel.Luma ? 'var(--color-accent)' : CHANNEL_COLORS[channel];
   function choose(next: Adjustments, target: ActiveChannel) {
     select(target);
     setIndex(0);
@@ -99,7 +99,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
       <div className={row + ' landscape:grid landscape:grid-cols-4'}>
         <select
           aria-label={t('modals.copyPaste.groups.curves')}
-          className="h-12 max-w-36 shrink-0 rounded-xl bg-zinc-800 px-2 landscape:col-span-4 landscape:max-w-full"
+          className="h-12 max-w-36 shrink-0 rounded-control bg-control px-2 landscape:col-span-4 landscape:max-w-full"
           value={parametric ? 'parametric' : 'point'}
           onChange={(event) => {
             const next = withCurveMode(draft, event.target.value === 'point' ? 'point' : 'parametric');
@@ -119,7 +119,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
       <div className="flex items-center justify-center gap-3 px-1 pb-3 landscape:py-2">
         <svg
           viewBox="0 0 255 255"
-          className="size-[min(46vw,22dvh)] landscape:size-[30dvh] shrink-0 touch-none overflow-visible bg-zinc-800"
+          className="size-[min(46vw,22dvh)] landscape:size-[30dvh] shrink-0 touch-none overflow-visible bg-control"
           onPointerDown={start}
           onLostPointerCapture={stop}
           onPointerMove={(e) => {
@@ -161,7 +161,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
               {[-1, 1].map((delta) => (
                 <button
                   key={delta}
-                  className="grid size-11 place-items-center rounded-xl bg-white/5 [&:nth-child(2)]:order-last"
+                  className="icon-button bg-white/5 [&:nth-child(2)]:order-last"
                   aria-label={axis + (delta === 1 ? '+' : '−')}
                   onClick={() =>
                     move(

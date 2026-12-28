@@ -179,10 +179,9 @@ function usePreview(
   return { frame, before, failed };
 }
 
-const iconButton =
-  'grid size-[clamp(44px,12vw,3rem)] shrink-0 place-items-center rounded-full active:bg-white/15 disabled:opacity-35';
-const badge = 'relative rounded-xl bg-zinc-900/90 px-5 py-3 text-amber-200 shadow-xl';
-const alertStyle = 'absolute bottom-3 mx-4 rounded-lg bg-zinc-900/95 p-3 text-center text-red-200';
+const iconButton = 'icon-button';
+const badge = 'relative rounded-control bg-sheet/90 px-5 py-3 text-accent shadow-xl';
+const alertStyle = 'absolute bottom-3 mx-4 rounded-control bg-sheet/95 p-3 text-center text-error';
 
 export default function MobileEditor(props: MobileEditorProps) {
   const { path, preview, onClose } = props;
@@ -593,19 +592,19 @@ function Studio({
   return (
     <>
       <div inert={!!sheet || saving} className="relative flex min-h-0 flex-1 flex-col">
-        <header className="relative flex min-h-14 shrink-0 items-center justify-center bg-[#141517] px-2">
+        <header className="relative flex min-h-14 shrink-0 items-center justify-center bg-panel px-2">
           {tool ? (
             <>
               <button
                 disabled={parameters.length < 2}
                 onClick={() => setSheet('parameters')}
-                className="flex min-h-12 min-w-0 items-center gap-2 px-2 font-medium"
+                className="flex min-h-touch min-w-0 items-center gap-2 px-2 font-medium"
               >
                 <span className="truncate">{t(param?.label ?? tool.label)}</span>
                 {param && (
                   <output
                     dir="ltr"
-                    className="rounded-full bg-amber-300/15 px-3 py-1 font-semibold text-amber-200 tabular-nums"
+                    className="rounded-control bg-accent/15 px-3 py-1 font-semibold text-accent tabular-nums"
                   >
                     {display(param, draft)}
                   </output>
@@ -616,7 +615,7 @@ function Studio({
                 <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
                   <div className="absolute -top-1 h-2 w-px bg-white" style={{ left: zero + '%' }} />
                   <div
-                    className="absolute h-full bg-amber-300"
+                    className="absolute h-full bg-accent"
                     style={{
                       left: Math.min(zero, position(param, value)) + '%',
                       width: Math.abs(position(param, value) - zero) + '%',
@@ -632,7 +631,7 @@ function Studio({
               </button>
               <span className="mx-1 flex-1 truncate text-sm text-zinc-300">{path.split('/').pop()}</span>
               <button
-                className={iconButton + ' aria-pressed:text-amber-200'}
+                className={iconButton + ' aria-pressed:text-accent'}
                 aria-pressed={analytics}
                 aria-label={t('editor.masks.toggleAnalyticsTooltip')}
                 onClick={() => setAnalytics(!analytics)}
@@ -723,7 +722,7 @@ function Studio({
                       key={p.label}
                       className={
                         'flex min-h-10 items-center justify-between gap-5 ' +
-                        (i === index ? 'font-semibold' : 'text-zinc-400')
+                        (i === index ? 'font-semibold' : 'text-muted')
                       }
                     >
                       <span>{t(p.label)}</span>
@@ -741,8 +740,8 @@ function Studio({
             <p
               role={details.failed ? 'alert' : 'status'}
               className={
-                'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-lg bg-zinc-900/95 p-2 text-sm [overflow-wrap:anywhere] ' +
-                (details.failed ? 'text-red-200' : 'text-amber-200')
+                'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-control bg-sheet/95 p-2 text-sm [overflow-wrap:anywhere] ' +
+                (details.failed ? 'text-error' : 'text-accent')
               }
             >
               {details.message}
@@ -757,18 +756,18 @@ function Studio({
           )}
         </div>
         {Panel && (
-          <div inert={pending} className="max-h-[36%] overflow-y-auto bg-[#141517]">
+          <div inert={pending} className="max-h-[36%] overflow-y-auto bg-panel">
             <Panel {...props} />
           </div>
         )}
         {tool ? (
-          <footer className="flex min-h-16 shrink-0 items-center justify-between gap-2 bg-[#18191c] px-3 py-2">
+          <footer className="flex min-h-16 shrink-0 items-center justify-between gap-2 bg-panel px-3 py-2">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
               <X />
             </button>
-            <tool.Icon size={22} className="text-zinc-400" />
+            <tool.Icon size={22} className="text-muted" />
             <button
-              className={iconButton + ' bg-amber-300 text-zinc-950 active:bg-amber-100'}
+              className={iconButton + ' bg-action text-ink'}
               disabled={!confirmable}
               aria-label={t('modals.confirm.confirm')}
               onClick={() => commit()}
@@ -777,15 +776,15 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-[#18191c] py-2">
+          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
             {nav.map(({ label, Icon, action }) => (
               <button
                 key={label}
                 disabled={!ready}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-zinc-200 active:text-amber-200 disabled:opacity-40"
+                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-zinc-200 active:text-accent disabled:opacity-40"
                 onClick={action}
               >
-                <Icon size={22} className="text-amber-200" />
+                <Icon size={22} className="text-accent" />
                 <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
               </button>
             ))}
@@ -803,7 +802,7 @@ function Studio({
             role="dialog"
             aria-label={t(titles[sheet])}
             aria-modal="true"
-            className="mx-auto flex max-h-[85%] w-full max-w-xl flex-col rounded-t-3xl bg-[#1c1d21] p-3 shadow-xl"
+            className="mx-auto flex max-h-[85%] w-full max-w-xl flex-col rounded-t-sheet bg-sheet p-3 shadow-xl"
           >
             <header className="flex items-center justify-between gap-2 ps-4 font-medium">
               <h2>{t(titles[sheet])}</h2>
@@ -826,10 +825,10 @@ function Studio({
                     .map((item) => (
                       <button
                         key={item.label}
-                        className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl px-1 py-2 text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
+                        className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-control px-1 py-2 text-sm text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-white/10"
                         onClick={() => openTool(item)}
                       >
-                        <item.Icon className="text-amber-200" />
+                        <item.Icon className="text-accent" />
                         {t(item.label)}
                       </button>
                     ))}
@@ -855,7 +854,7 @@ function Studio({
               {sheet === 'history' && (
                 <>
                   {saveFailed && (
-                    <p role="alert" className="p-3 text-red-200">
+                    <p role="alert" className="p-3 text-error">
                       {t('mobile.editor.saveFailed')}
                     </p>
                   )}
@@ -864,10 +863,10 @@ function Studio({
                       <button
                         key={i}
                         disabled={i === cursor}
-                        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-amber-300/10 disabled:text-amber-200"
+                        className="flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-accent/10 disabled:text-accent disabled:opacity-100"
                         onClick={() => commit(i)}
                       >
-                        <span className="w-6 shrink-0 text-zinc-400">{i}</span>
+                        <span className="w-6 shrink-0 text-muted">{i}</span>
                         {label}
                         {i === cursor && <Check size={18} className="ms-auto shrink-0" />}
                       </button>
@@ -880,7 +879,7 @@ function Studio({
                   <button
                     key={p.label}
                     aria-pressed={i === index}
-                    className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-4 aria-pressed:bg-amber-300/10 aria-pressed:text-amber-200"
+                    className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-4 aria-pressed:bg-accent/10 aria-pressed:text-accent"
                     onClick={() => {
                       setIndex(i);
                       setSheet(undefined);

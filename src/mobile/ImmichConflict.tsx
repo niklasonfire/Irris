@@ -156,7 +156,7 @@ export default function ImmichConflict({ scope, assetId, close, resolved, error 
           </button>
         </div>
         {failure && (
-          <p role="alert" className="text-sm text-red-200">
+          <p role="alert" className="text-sm text-error">
             {failure}
           </p>
         )}
@@ -183,18 +183,18 @@ export default function ImmichConflict({ scope, assetId, close, resolved, error 
               <button
                 key={url}
                 disabled={saving}
-                className="flex min-h-0 flex-col items-center gap-2 rounded-xl bg-zinc-900 p-2 text-sm active:bg-zinc-800 disabled:opacity-50"
+                className="flex min-h-0 flex-col items-center gap-2 rounded-control bg-sheet p-2 text-sm active:bg-control disabled:opacity-50"
                 onClick={() => void choose(i === 1)}
               >
                 <img className="min-h-0 w-full flex-1 object-contain" src={url} alt="" />
-                <span className="text-amber-200 [overflow-wrap:anywhere]">{label}</span>
+                <span className="text-accent [overflow-wrap:anywhere]">{label}</span>
               </button>
             ))}
           </div>
         ) : (
-          !failure && !missing && <LoaderCircle className="m-auto animate-spin text-amber-200" />
+          !failure && !missing && <LoaderCircle className="m-auto animate-spin text-accent" />
         )}
-        {saving && <LoaderCircle className="mx-auto animate-spin text-amber-200" />}
+        {saving && <LoaderCircle className="mx-auto animate-spin text-accent" />}
       </div>
     </dialog>
   );

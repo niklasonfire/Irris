@@ -36,8 +36,7 @@ import { activate, enabled, slider, type MobileTool, type Parameter, type ToolPr
 import { useImageCoordinates } from './useImageCoordinates';
 
 const row = 'flex items-center gap-2 overflow-x-auto px-3 py-1 text-sm';
-const button =
-  'min-h-11 shrink-0 rounded-xl bg-white/10 px-3 aria-pressed:bg-amber-300 aria-pressed:text-black disabled:opacity-40';
+const button = 'mode-button shrink-0 disabled:opacity-40';
 const amount = 'adjustments.effects.amount';
 const spatial = {
   lensBlur: { key: Effect.LensBlurDepthMap, flag: Effect.LensBlurEnabled, label: 'adjustments.effects.lensBlur' },
@@ -159,7 +158,7 @@ function MapToggle({ props, id, mask }: { props: ToolProps; id: Spatial; mask?: 
       )}
       {cached === null && status.missing && (
         <>
-          <span className="shrink-0 text-amber-200">{status.missing}</span>
+          <span className="shrink-0 text-accent">{status.missing}</span>
           <ModelDownload
             model={model}
             refresh={() => {
@@ -170,7 +169,7 @@ function MapToggle({ props, id, mask }: { props: ToolProps; id: Spatial; mask?: 
         </>
       )}
       {error && (
-        <span role="alert" className="text-red-200">
+        <span role="alert" className="text-error">
           {error}
         </span>
       )}
@@ -194,7 +193,7 @@ function Marker({
   return createPortal(
     <button
       aria-label={label}
-      className="absolute grid size-12 place-items-center text-amber-200 drop-shadow-md"
+      className="absolute icon-button text-accent drop-shadow-md"
       style={{
         left: point.x * 100 + '%',
         top: point.y * 100 + '%',

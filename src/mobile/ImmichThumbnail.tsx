@@ -153,7 +153,7 @@ function VisibleThumbnail({ scope, photo, person }: Props) {
         aria-label={originalFileName}
         className="absolute inset-0 size-full object-cover"
       />
-      {failed && <ImageOff className="relative text-zinc-500" />}
+      {failed && <ImageOff className="relative text-muted" />}
     </>
   );
 }
@@ -171,7 +171,7 @@ export function Thumbnail({ scope, photo, person }: Props) {
   }, []);
 
   return (
-    <div ref={tile} className="relative grid aspect-square place-items-center overflow-hidden bg-zinc-800">
+    <div ref={tile} className="relative grid aspect-square place-items-center overflow-hidden bg-control">
       {visible && (
         <VisibleThumbnail
           key={thumbnailKey({ scope, assetId: photo.id, version: photo.version, person })}

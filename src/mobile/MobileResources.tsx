@@ -63,14 +63,14 @@ export function ImportResource({
     <>
       <button
         disabled={loading}
-        className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl px-3 text-amber-200 disabled:opacity-40"
+        className="flex min-h-touch shrink-0 items-center gap-2 rounded-control px-3 text-accent disabled:opacity-40"
         onClick={pick}
       >
         <Import size={18} />
         {t('library.importCatalog.import')} {lens ? 'Lensfun XML' : t('ui.lut.label')}
       </button>
       {error && (
-        <span role="alert" className="text-sm text-red-200">
+        <span role="alert" className="text-sm text-error">
           {t(lens ? 'modals.lensCorrection.lensProfileNotFound' : 'ui.lut.importFailed')}
         </span>
       )}
@@ -104,7 +104,7 @@ export function ResourceAlert({
   return (
     <div
       role="alert"
-      className="flex max-h-32 flex-wrap items-center justify-between gap-1 overflow-y-auto bg-amber-300/10 px-4 py-1 text-sm text-amber-100"
+      className="flex max-h-32 flex-wrap items-center justify-between gap-1 overflow-y-auto bg-accent/10 px-4 py-1 text-sm text-action"
     >
       <span className="min-w-32 flex-1 [overflow-wrap:anywhere]">
         {t('video.mediaPool.missing')} ·{' '}
@@ -117,7 +117,7 @@ export function ResourceAlert({
         </bdi>
       </span>
       {(mask || map) && generate && !free && (
-        <button className="min-h-12 px-3 text-amber-200" onClick={generate}>
+        <button className="min-h-touch px-3 text-accent" onClick={generate}>
           {t('library.aiJobs.retry')}
         </button>
       )}
@@ -160,13 +160,13 @@ function LutPanel({ draft, setDraft }: ToolProps) {
   }
   return (
     <>
-      {draft.lutName && <p className="truncate px-3 text-center text-sm text-amber-200">{draft.lutName}</p>}
+      {draft.lutName && <p className="truncate px-3 text-center text-sm text-accent">{draft.lutName}</p>}
       {failed && <p role="alert">{t('ui.lut.importFailed')}</p>}
       <div className="flex items-center gap-2 overflow-x-auto px-2 text-sm">
         <ImportResource refresh={refresh} />
         <button
           disabled={busy || !draft.lutPath}
-          className="min-h-12 shrink-0 px-3 disabled:opacity-40"
+          className="min-h-touch shrink-0 px-3 disabled:opacity-40"
           onClick={() =>
             setDraft({
               ...draft,
@@ -185,7 +185,7 @@ function LutPanel({ draft, setDraft }: ToolProps) {
           <button
             key={entry.path}
             disabled={busy}
-            className="min-h-12 shrink-0 rounded-lg px-3 aria-pressed:bg-amber-300/10 aria-pressed:text-amber-200"
+            className="mode-button shrink-0"
             aria-pressed={
               draft.lutPath === entry.path ||
               (entry.isBuiltIn && draft.lutIsSceneReferred && draft.lutName === entry.name)

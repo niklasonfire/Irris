@@ -169,7 +169,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
     }
   }
 
-  const button = 'min-h-12 px-3 text-amber-200';
+  const button = 'min-h-touch px-3 text-accent';
   return (
     <div className="max-h-[33dvh] shrink-0 overflow-y-auto px-3 text-sm break-words">
       {progress ? (
@@ -234,7 +234,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
             )}
           </div>
           {saved?.missing.map(([file, reference]) => (
-            <p key={file + reference} className="text-amber-200">
+            <p key={file + reference} className="text-accent">
               {file} · {t('video.mediaPool.missing')} · <bdi>{reference}</bdi>
             </p>
           ))}
@@ -244,7 +244,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
             </button>
           ) : null}
           {saved?.pending.length ? (
-            <details className="pb-2 text-amber-200">
+            <details className="pb-2 text-accent">
               <summary className="py-2">
                 {t('mobile.album.incomplete')} · {saved.pending.length}
               </summary>
@@ -256,7 +256,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
         </>
       )}
       {errors.map((error, i) => (
-        <p key={i} role="alert" className="pb-2 text-amber-200">
+        <p key={i} role="alert" className="pb-2 text-accent">
           {error}
         </p>
       ))}

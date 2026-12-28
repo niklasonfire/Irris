@@ -78,7 +78,7 @@ export function ModelDownload({ model, refresh }: { model: string; refresh: () =
   return (
     <>
       <button
-        className="flex min-h-12 items-center gap-2 rounded-xl px-2 text-sm text-amber-200"
+        className="flex min-h-touch items-center gap-2 rounded-control px-2 text-sm text-accent"
         disabled={progress !== undefined}
         onClick={download}
       >
@@ -88,7 +88,7 @@ export function ModelDownload({ model, refresh }: { model: string; refresh: () =
           : t('editor.masks.settings.aiModelDownloading') + progress}
       </button>
       {error && (
-        <p role="alert" className="text-sm text-red-200 [overflow-wrap:anywhere]">
+        <p role="alert" className="text-sm text-error [overflow-wrap:anywhere]">
           {error}
         </p>
       )}
@@ -121,7 +121,7 @@ export function MobileAiSettings() {
     }
   }
   return (
-    <section className="mx-auto max-w-md space-y-3 px-5 pb-6 text-sm">
+    <section className="mx-auto max-w-md space-y-3 px-gutter pb-6 text-sm">
       <h2 className="text-lg font-medium">{t('settings.processing.ai.title')}</h2>
       <div className="flex flex-wrap gap-2">
         {(
@@ -134,7 +134,7 @@ export function MobileAiSettings() {
           <button
             key={id}
             disabled={saving}
-            className="min-h-12 rounded-xl bg-white/10 px-3 aria-pressed:bg-amber-300 aria-pressed:text-black"
+            className="mode-button"
             aria-pressed={value === id}
             onClick={() => select(id)}
           >
@@ -153,7 +153,7 @@ export function MobileAiSettings() {
             autoCapitalize="none"
             spellCheck={false}
             dir="ltr"
-            className="mt-2 block min-h-12 w-full rounded-xl bg-white/10 px-3"
+            className="mt-2 block min-h-touch w-full rounded-control bg-white/10 px-3"
           />
         </label>
       )}
@@ -161,13 +161,13 @@ export function MobileAiSettings() {
         <button
           disabled={saving || (value === 'ai-connector' && !host.trim())}
           onClick={save}
-          className="min-h-12 px-2 text-amber-200 disabled:opacity-40"
+          className="min-h-touch px-2 text-accent disabled:opacity-40"
         >
           {t(value === provider && host.trim() === address ? 'immich.settings.saved' : 'immich.settings.save')}
         </button>
       )}
       {failed && (
-        <p role="alert" className="text-red-200">
+        <p role="alert" className="text-error">
           {t('mobile.editor.saveFailed')}
         </p>
       )}

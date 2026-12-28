@@ -286,13 +286,13 @@ export function ImmichLibrary({
       {(open) => (
         <div className="relative flex h-full flex-col">
           {timeline.offline && (
-            <div role="status" className="px-4 py-1 text-sm text-amber-200">
+            <div role="status" className="px-4 py-1 text-sm text-accent">
               {t('immich.sync.offline')}
             </div>
           )}
           {!filtered && (problem || !!replay?.pending) && (
             <button
-              className="min-h-12 px-4 text-sm text-amber-200"
+              className="min-h-touch px-4 text-sm text-accent"
               onClick={() => window.dispatchEvent(new Event('immich-retry'))}
             >
               {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
@@ -301,7 +301,7 @@ export function ImmichLibrary({
             </button>
           )}
           {failed && (
-            <button className="min-h-12 text-amber-200" onClick={() => void load(failed.month, failed.page)}>
+            <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
               {t(failed.message)} · {t('ui.errors.retry')}
             </button>
           )}
@@ -321,7 +321,7 @@ export function ImmichLibrary({
             }}
           >
             {!items.length && !result.more && (
-              <p className="p-5 text-zinc-400">
+              <p className="p-5 text-muted">
                 {t(
                   search
                     ? 'library.search.noResults'
@@ -346,7 +346,7 @@ export function ImmichLibrary({
                       {stacks.has(photo.id) && (
                         <button
                           aria-label={t('mobile.versions.stack')}
-                          className="absolute end-0 top-0 grid size-10 place-items-center"
+                          className="absolute end-0 top-0 icon-button"
                           onClick={() => open(photo, true)}
                         >
                           <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
@@ -359,9 +359,7 @@ export function ImmichLibrary({
             ))}
             <div ref={end} className="h-px" />
           </div>
-          {busy && (
-            <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-amber-300" />
-          )}
+          {busy && <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />}
           {months.length > 1 && <TimeRail months={months} visibleMonth={visibleMonth} jump={jump} />}
         </div>
       )}
@@ -392,7 +390,7 @@ function TimeRail({
     <>
       {drag !== undefined && (
         <output
-          className="pointer-events-none absolute right-11 rounded-xl bg-zinc-900/95 px-4 py-2 text-sm text-amber-200"
+          className="pointer-events-none absolute right-11 rounded-control bg-sheet/95 px-4 py-2 text-sm text-accent"
           style={{ top: `${5 + (80 * selected) / (months.length - 1)}%` }}
         >
           {monthLabel}
@@ -403,7 +401,7 @@ function TimeRail({
         dir="ltr"
         aria-label={t('immich.section.timeline')}
         aria-valuetext={monthLabel}
-        className="absolute top-[5%] right-0 h-[90%] w-8 touch-none accent-amber-300 opacity-60 [writing-mode:vertical-lr] active:opacity-100"
+        className="absolute top-[5%] right-0 h-[90%] w-8 touch-none opacity-60 [writing-mode:vertical-lr] active:opacity-100"
         min={0}
         max={months.length - 1}
         value={selected}
@@ -453,10 +451,10 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
   const { t } = useTranslation();
   const [address, setAddress] = useState(serverUrl);
   const inputStyle =
-    'mt-2 block min-h-12 w-full rounded-xl border border-white/10 bg-white/5 px-4 text-base text-white focus:border-amber-300';
+    'mt-2 block min-h-touch w-full rounded-control border border-white/10 bg-white/5 px-4 text-base text-white focus:border-accent';
   return (
     <form
-      className="mx-auto flex max-w-md flex-col gap-5 p-5 text-sm text-zinc-300"
+      className="mx-auto flex max-w-md flex-col gap-5 px-gutter py-5 text-sm text-zinc-300"
       onSubmit={(event) => {
         event.preventDefault();
         const key = new FormData(event.currentTarget).get('key') as string;
@@ -465,7 +463,7 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
     >
       <h2 className="text-xl font-medium text-white">{t('immich.settings.title')}</h2>
       {timeline && (
-        <p className="break-words text-amber-200">
+        <p className="break-words text-accent">
           {timeline.offline
             ? timeline.userName + ' · ' + t('immich.sync.offline')
             : t('immich.settings.connected', { user: timeline.userName, version: timeline.version })}
@@ -502,21 +500,18 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
         />
       </label>
       {error && (
-        <p role="alert" className="text-red-300">
+        <p role="alert" className="text-error">
           {t(error)}
         </p>
       )}
-      <button
-        disabled={busy}
-        className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-amber-300 px-4 font-semibold text-black disabled:opacity-60"
-      >
+      <button disabled={busy} className="primary-button">
         {busy ? (
           <LoaderCircle className="animate-spin" />
         ) : (
           t('immich.settings.test') + ' · ' + t('immich.settings.save')
         )}
       </button>
-      <button type="button" className="min-h-12 text-amber-200" onClick={onLocal}>
+      <button type="button" className="min-h-touch text-accent" onClick={onLocal}>
         {t('mobile.local')}
       </button>
     </form>
@@ -551,14 +546,14 @@ function OriginalCache({ scope }: { scope: string }) {
     void update();
   }, [update]);
   return (
-    <fieldset disabled={busy} className="rounded-2xl bg-white/5 px-4 py-3">
+    <fieldset disabled={busy} className="rounded-sheet bg-white/5 px-4 py-3">
       <p>{t('settings.data.storage.immichDesc')}</p>
       {cache && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label>
             {t('settings.data.limit')}{' '}
             <select
-              className="min-h-12 bg-zinc-900 p-2"
+              className="min-h-touch bg-sheet p-2"
               value={cache.limit}
               onChange={(event) => void update(Number(event.target.value))}
             >
@@ -571,13 +566,13 @@ function OriginalCache({ scope }: { scope: string }) {
                 ))}
             </select>
           </label>
-          <button type="button" className="min-h-12 text-amber-200" onClick={() => void update(undefined, true)}>
+          <button type="button" className="min-h-touch text-accent" onClick={() => void update(undefined, true)}>
             {t('settings.data.clear')} · {formatBytes(cache.bytes, t, 1)}
           </button>
         </div>
       )}
       {failed && (
-        <p role="alert" className="text-red-300">
+        <p role="alert" className="text-error">
           {t('mobile.editor.saveFailed')}
         </p>
       )}

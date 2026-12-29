@@ -1,6 +1,5 @@
-use super::{STORAGE, active_session, config, resolve_thumbnail_cache_dir, storage, timeline};
+use super::{STORAGE, active_session, offline, resolve_thumbnail_cache_dir, storage, timeline};
 use crate::platform::documents::Documents;
-use rusqlite::OptionalExtension;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
@@ -52,15 +51,7 @@ pub async fn mobile_immich_idle_start(
             }
         }
         let db = timeline::index(&app_handle)?;
-        let gb = db
-            .query_row(
-                "SELECT gb FROM mobile_limits WHERE scope=?",
-                [&scope],
-                |row| row.get::<_, u32>(0),
-            )
-            .optional()
-            .map_err(|_| STORAGE)?
-            .unwrap_or_else(|| config::load(&app_handle).cache_limit_gb);
+        let gb = offline::cache_limit_gb(&app_handle, &db, &scope)?;
         let originals = db
             .query_row(
                 "SELECT COALESCE(SUM(bytes),0) FROM mobile_cache WHERE scope=?",

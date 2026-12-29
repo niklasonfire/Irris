@@ -63,6 +63,7 @@ interface Job {
   promise: Promise<Blob | null>;
   resolve: (image: Blob | null) => void;
   requestId?: string;
+  missing?: boolean;
 }
 
 const pending = new Map<string, Job>();
@@ -118,10 +119,13 @@ async function download(key: string, job: Job) {
         : new Blob([bytes]);
     remember(key, image, preview);
     job.resolve(image);
-  } catch {
+  } catch (reason) {
     // A cached timeline can reconnect while its offline disk lookup is in flight.
     if ((offline && !job.options.offline) || (idle && !idleOnly())) retry = true;
-    else job.resolve(null);
+    else {
+      job.missing = reason === 'missing' || reason === 'invalid';
+      job.resolve(null);
+    }
   } finally {
     if (retry) job.requestId = undefined;
     else if (pending.get(key) === job) pending.delete(key);
@@ -155,6 +159,9 @@ export function acquireThumbnail(options: ThumbnailRequest, priority: Priority =
   schedule();
   return {
     promise: job.promise,
+    get missing() {
+      return job.missing;
+    },
     release() {
       if (job.users.delete(user) && pending.get(key) === job) schedule();
     },

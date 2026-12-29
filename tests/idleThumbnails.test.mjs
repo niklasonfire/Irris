@@ -87,3 +87,25 @@ test('disk-only idle requests yield to visible work and never insert an empty im
   assert.ok(await last.promise);
   assert.equal(hasThumbnail(other), false);
 });
+
+test('one broken photo does not block older thumbnails, while network and budget errors pause the fill', async (t) => {
+  t.after(() => delete global.window);
+  for (const stop of ['paused', 'offline', 'full', 'storage']) {
+    const requested = [];
+    global.window = {
+      __TAURI_INTERNALS__: {
+        async invoke(command, { assetId }) {
+          if (command === 'mobile_immich_page') {
+            return { items: ['broken', 'older', 'stop', 'last'].map((id) => ({ id, version: 'v1' })), more: false };
+          }
+          requested.push(assetId);
+          if (assetId === 'broken') throw 'missing';
+          if (assetId === 'stop') throw stop;
+          return new ArrayBuffer(0);
+        },
+      },
+    };
+    await fillThumbnails(stop, new Set(), new AbortController().signal, acquireThumbnail);
+    assert.deepEqual(requested, ['broken', 'older', 'stop']);
+  }
+});

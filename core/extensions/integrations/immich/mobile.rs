@@ -189,9 +189,17 @@ struct Account {
 }
 
 fn request_error(error: String) -> &'static str {
-    match error.split_once(" (HTTP ").map(|(_, status)| status) {
-        Some(status) if status.starts_with("401)") => "unauthorized",
-        Some(status) if status.starts_with("403)") => "forbidden",
+    match error
+        .split_once(" (HTTP ")
+        .and_then(|(_, status)| status.split_once(')'))
+        .map(|(code, _)| code)
+    {
+        Some("401") => "unauthorized",
+        Some("403") => "forbidden",
+        // Deleted or unrenderable photos should not block later timeline pages.
+        Some("400" | "404" | "410" | "422") if error.starts_with("Immich rejected thumbnail ") => {
+            "missing"
+        }
         _ => "offline",
     }
 }
@@ -391,7 +399,7 @@ async fn cached_image(
         .await
         .map_err(request_error)?;
     if bytes.is_empty() {
-        return Err("offline");
+        return Err("missing");
     }
     let Some(file) = path else {
         return Ok(bytes);

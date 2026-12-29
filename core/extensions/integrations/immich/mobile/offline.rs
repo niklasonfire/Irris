@@ -236,6 +236,22 @@ fn disposable(original: &Original) -> Result<bool> {
     Ok(sync::fingerprint(&original.local()?) == base)
 }
 
+pub(super) fn cache_limit_gb(
+    app: &AppHandle,
+    db: &rusqlite::Connection,
+    scope: &str,
+) -> Result<u32> {
+    Ok(db
+        .query_row(
+            "SELECT gb FROM mobile_limits WHERE scope=?",
+            [scope],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()
+        .map_err(|_| STORAGE)?
+        .unwrap_or_else(|| config::load(app).cache_limit_gb))
+}
+
 #[tauri::command]
 pub async fn mobile_immich_cache(
     app_handle: AppHandle,
@@ -263,15 +279,7 @@ pub async fn mobile_immich_cache(
             )
             .map_err(|_| STORAGE)?;
         }
-        let limit = db
-            .query_row(
-                "SELECT gb FROM mobile_limits WHERE scope=?",
-                [&scope],
-                |row| row.get::<_, u32>(0),
-            )
-            .optional()
-            .map_err(|_| STORAGE)?
-            .unwrap_or_else(|| config::load(&app_handle).cache_limit_gb);
+        let limit = cache_limit_gb(&app_handle, &db, &scope)?;
         let mut stmt = db
             .prepare(
                 "SELECT c.asset,o.filename,c.bytes FROM mobile_cache c JOIN originals o

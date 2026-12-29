@@ -21,7 +21,7 @@ export async function fillThumbnails(
       const cached = await request.promise;
       signal.removeEventListener('abort', release);
       release();
-      if (!cached) return;
+      if (!cached && !request.missing) return;
     }
     if (!more) return;
   }

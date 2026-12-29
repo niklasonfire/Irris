@@ -1,3 +1,5 @@
+import { useDeviceImage, type DevicePhoto } from './DeviceAlbums';
+import { displayLocal, type GalleryItem } from './gallery';
 import { v4 as uuid } from 'uuid';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
@@ -40,8 +42,18 @@ interface Stack {
   photos: Photo[];
   snapshots: Snapshot[];
 }
+export interface LocalPreview {
+  path: string;
+  thumbnailPath?: string;
+  previewPath?: string;
+  device?: DevicePhoto;
+}
+
 interface ViewerProps {
-  localPreview?: (photo: Photo) => { path: string; thumbnailPath?: string; previewPath?: string } | undefined;
+  adjacent: (id: string, step: number) => GalleryItem | undefined;
+  selectedPath?: string | null;
+  offline?: boolean;
+  localPreview?: (photo: Photo | string) => LocalPreview | undefined;
   stacks: Map<string, Saved>;
   onSaved: (saved: Saved) => void;
   scope: string;
@@ -49,13 +61,25 @@ interface ViewerProps {
   children: (open: (photo?: Photo, stack?: boolean) => void) => ReactNode;
 }
 
-export function ImmichViewer({ stacks, scope, navigate, children, onSaved, localPreview }: ViewerProps) {
+export function ImmichViewer({
+  adjacent,
+  selectedPath,
+  offline,
+  stacks,
+  scope,
+  navigate,
+  children,
+  onSaved,
+  localPreview,
+}: ViewerProps) {
   const [autoStack, setAutoStack] = useState(false);
   const [selected, setSelected] = useState<Photo>();
   const [stack, setStack] = useState<Stack>();
   const [member, setMember] = useState<Photo>();
   const photo = member ?? selected;
   const cover = selected && stacks.get(selected.id)?.cover;
+  const current = cover?.id ?? photo?.id ?? selectedPath;
+  const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
   function select(item?: Photo, auto = false) {
     setAutoStack(auto);
     setMember(undefined);
@@ -69,6 +93,7 @@ export function ImmichViewer({ stacks, scope, navigate, children, onSaved, local
         <PhotoView
           key={JSON.stringify([scope, photo.id, photo.version])}
           scope={scope}
+          offline={offline}
           photo={photo}
           localPreview={localPreview}
           autoStack={autoStack && !stack}
@@ -88,22 +113,70 @@ export function ImmichViewer({ stacks, scope, navigate, children, onSaved, local
           }}
           navigate={(step) => {
             if (!stack) return navigate(cover?.id ?? photo.id, step, select);
-            const index = stack.photos.findIndex((p) => p.id === photo.id);
-            const next = index >= 0 && stack.photos[index + step];
+            const next = memberIndex >= 0 && stack.photos[memberIndex + step];
             if (next) setMember(next);
           }}
           close={() => select(stack ? cover : undefined)}
         />
       )}
+      {current &&
+        (!autoStack || stack) &&
+        [-1, 1].map((step) => {
+          const item = !stack ? adjacent(current, step) : undefined;
+          const neighbor = stack ? stack.photos[memberIndex + step] : item?.remote;
+          const source = (item && displayLocal(item)?.path) ?? neighbor;
+          if (!source) return null;
+          const local = localPreview?.(source);
+          return <WarmPreview key={step} photo={neighbor} local={local} scope={scope} offline={offline} />;
+        })}
     </>
   );
 }
 
-function useImage(scope: string, { id, version }: Photo, preview: boolean, local: boolean) {
+function WarmPreview({
+  photo,
+  local,
+  scope,
+  offline,
+}: {
+  photo?: Photo;
+  local?: LocalPreview;
+  scope: string;
+  offline?: boolean;
+}) {
+  const isLocal = !!local;
+  const path = local?.previewPath ? undefined : local?.path;
+  const device = !!local?.device;
+  const { id, version } = local?.device ?? photo ?? {};
+  useEffect(() => {
+    if (isLocal && !device) {
+      if (!path) return;
+      const frame = requestAnimationFrame(() => {
+        void invoke('update_thumbnail_queue', { paths: [path] }).catch(() => {});
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!id || version === undefined) return;
+    return acquireThumbnail(
+      { scope: device ? '' : scope, assetId: id, version, preview: true, device, offline },
+      'ahead',
+    ).release;
+  }, [scope, id, version, offline, device, path, isLocal]);
+  return null;
+}
+
+function useImage(
+  scope: string,
+  photo: Pick<Photo, 'id' | 'version'> | undefined,
+  preview: boolean,
+  offline?: boolean,
+  device = false,
+) {
+  const { id, version } = photo ?? {};
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
-    if (local) return;
-    const request = acquireThumbnail({ scope, assetId: id, version, preview });
+    if (!id || version === undefined) return;
+    const request = acquireThumbnail({ scope, assetId: id, version, preview, offline, device });
     let active = true;
     let url: string | undefined;
     void request.promise.then((blob) => {
@@ -116,11 +189,16 @@ function useImage(scope: string, { id, version }: Photo, preview: boolean, local
       request.release?.();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [scope, id, version, preview, local]);
-  return src;
+  }, [scope, id, version, preview, device, offline]);
+  return id ? src : undefined;
+}
+
+export function useDevicePreview(photo?: DevicePhoto) {
+  return useImage('', photo, true, undefined, true);
 }
 
 interface PhotoViewProps {
+  offline?: boolean;
   localPreview?: ViewerProps['localPreview'];
   autoStack: boolean;
   stack?: Stack;
@@ -258,6 +336,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  offline,
   localPreview,
   autoStack,
   stack,
@@ -275,14 +354,20 @@ function PhotoView({
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const candidate = localPreview?.(photo);
   const local = candidate?.path === brokenLocal ? undefined : candidate;
-  const pending = local && !local.previewPath ? local.path : undefined;
+  const pending = local && !local.device && !local.previewPath ? local.path : undefined;
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
-  const cloudThumbnail = useImage(scope, photo, false, !!local);
-  const cloudPreview = useImage(scope, photo, true, !!local);
+  const cloudThumbnail = useImage(scope, local ? undefined : photo, false, offline);
+  const devicePreview = useDevicePreview(local?.device);
+  const cloudPreview = useImage(
+    scope,
+    local && !(local.device && devicePreview === null) ? undefined : photo,
+    true,
+    offline,
+  );
   const thumbnail = local?.thumbnailPath ? convertFileSrc(local.thumbnailPath) : cloudThumbnail;
-  const preview = local?.previewPath ? convertFileSrc(local.previewPath) : cloudPreview;
+  const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [info, setInfo] = useState(false);
@@ -733,17 +818,11 @@ function PhotoView({
   );
 }
 
-function MemberThumbnail({
-  scope,
-  photo,
-  local,
-}: {
-  scope: string;
-  photo: Photo;
-  local?: ReturnType<NonNullable<ViewerProps['localPreview']>>;
-}) {
+function MemberThumbnail({ scope, photo, local }: { scope: string; photo: Photo; local?: LocalPreview }) {
   const [failed, setFailed] = useState(false);
-  if (!local || failed) return <Thumbnail scope={scope} photo={photo} />;
+  const device = useDeviceImage(local?.device);
+  if (!local || failed || device === null) return <Thumbnail scope={scope} photo={photo} />;
+  if (device) return <img src={device} alt="" className="size-full object-cover" />;
   return local.thumbnailPath ? (
     <img
       className="size-full object-cover"

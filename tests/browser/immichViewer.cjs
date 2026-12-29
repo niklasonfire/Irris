@@ -3,7 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
-function installBackend() {
+function installBackend(offline = false) {
+  window.previews = [];
+  window.delayed = new Map();
+  window.canceled = [];
   const items = ['a', 'b', 'c'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
@@ -23,10 +26,20 @@ function installBackend() {
     unregisterCallback() {},
     async invoke(command, args) {
       switch (command) {
+        case 'mobile_immich_cancel':
+          window.canceled.push(window.delayed.get(args.requestId)?.id);
+          return;
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: false };
+          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline };
+        case 'mobile_immich_stacks':
+          return window.stacked ? [{ cover: items[1], members: ['x', 'b', 'y', 'z'] }] : [];
+        case 'mobile_immich_stack':
+          return {
+            photos: ['x', 'b', 'y', 'z'].map((id) => ({ ...items[1], id, originalFileName: id + '.jpg' })),
+            snapshots: [],
+          };
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'get_or_create_internal_library_root':
@@ -43,6 +56,12 @@ function installBackend() {
           return { exposure: 1 };
         case 'apply_adjustments':
         case 'mobile_immich_thumbnail': {
+          if (args.preview) {
+            window.previews.push(args.assetId);
+            if (window.delayNeighbors && args.assetId !== 'b') {
+              await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
+            }
+          }
           const canvas = document.createElement('canvas');
           canvas.width = 100;
           canvas.height = 75;
@@ -54,6 +73,7 @@ function installBackend() {
         case 'mobile_immich_pin_status':
           return new Promise((resolve, reject) => window.pending.push({ id: args.photo.id, resolve, reject }));
         case 'mobile_immich_open':
+          window.actions.push([command, args.photo?.id]);
           return new Promise((resolve) => {
             window.finishDownload = () => resolve({ path: '/photos/a.jpg', assetId: 'a', offline: false });
           });
@@ -234,4 +254,78 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
   for (const frame of frames) assert.deepEqual(frame, { ...rect, cloud: true });
   await dialog.getByRole('button', { pressed: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions), [['mobile_immich_unpin', 'b']]);
+});
+
+test('offline viewer warms both adjacent previews after the current photo and reuses them in both directions', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, true);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg' }).click();
+  await page.getByAltText('b.jpg').evaluate((img) => img.decode());
+  assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'a', 'c']);
+  for (const [step, id] of [
+    [1, 'c'],
+    [-1, 'b'],
+    [-1, 'a'],
+  ]) {
+    await page.mouse.move(180, 300);
+    await page.mouse.down();
+    await page.mouse.move(180 - step * 100, 300);
+    await page.mouse.up();
+    await page.getByAltText(id + '.jpg').evaluate((img) => img.decode());
+  }
+  assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'a', 'c']);
+  assert.deepEqual(await page.evaluate(() => window.actions), []);
+});
+
+test('swiping promotes an in-flight neighbor and close releases it, ignoring late responses', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.evaluate(() => {
+    window.delayNeighbors = true;
+  });
+  const middle = page.getByRole('button', { name: 'b.jpg' });
+  await middle.click();
+  await page.waitForFunction(() => window.delayed.size === 2);
+  await page.mouse.move(180, 300);
+  await page.mouse.down();
+  await page.mouse.move(80, 300);
+  await page.mouse.up();
+  await page.getByRole('dialog', { name: 'c.jpg' }).waitFor();
+  await page.waitForFunction(() => window.canceled.length);
+  assert.deepEqual(await page.evaluate(() => window.canceled), ['a']);
+  await page.keyboard.press('Escape');
+  await middle.waitFor();
+  await page.waitForFunction(() => window.canceled.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.canceled), ['a', 'c']);
+  await page.evaluate(() => {
+    window.delayNeighbors = false;
+    for (const request of window.delayed.values()) request.resolve();
+  });
+  await middle.click();
+  await page.getByAltText('b.jpg').evaluate((img) => img.decode());
+  assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'a', 'c', 'a', 'c']);
+});
+
+test('opening a stack warms only the immediate neighbors in stack order', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.addInitScript(() => {
+    window.stacked = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.locator('[data-remote="b"] button').nth(1).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'y.jpg' }).waitFor();
+  await page.waitForFunction(() => window.previews.includes('y'));
+  assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'x', 'y']);
 });

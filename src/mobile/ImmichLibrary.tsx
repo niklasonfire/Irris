@@ -2,7 +2,7 @@ import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
-import { ImmichViewer, type Saved } from './ImmichViewer';
+import { ImmichViewer, type Saved, type LocalPreview } from './ImmichViewer';
 import { acquireThumbnail, outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
 import { hashScreens, preparePlaceholders } from './thumbHashes';
@@ -115,7 +115,7 @@ export function ImmichLibrary({
     cached?: Set<string>;
     unavailable?: Set<string>;
     scanning?: boolean;
-    preview: (photo: Photo) => { path: string; thumbnailPath?: string; previewPath?: string } | undefined;
+    preview: (photo: Photo | string) => LocalPreview | undefined;
     selected: string | null;
     selecting: boolean;
     inert: boolean;
@@ -390,9 +390,13 @@ export function ImmichLibrary({
     if (local?.selected) viewport.reveal(local.selected);
   }, [local?.selected, viewport.reveal]);
 
-  function navigate(id: string, step: number, select: (photo?: Photo) => void) {
+  function adjacent(id: string, step: number) {
     const index = items.findIndex((item) => item.key === id || item.local?.path === id);
-    const next = index >= 0 && items[index + step];
+    return index >= 0 ? items[index + step] : undefined;
+  }
+
+  function navigate(id: string, step: number, select: (photo?: Photo) => void) {
+    const next = adjacent(id, step);
     if (!next) return;
     const image = displayLocal(next);
     viewport.reveal(next.key);
@@ -401,7 +405,16 @@ export function ImmichLibrary({
   }
 
   return (
-    <ImmichViewer localPreview={local?.preview} stacks={stacks} scope={scope} navigate={navigate} onSaved={applySaved}>
+    <ImmichViewer
+      adjacent={adjacent}
+      selectedPath={local?.selected}
+      offline={offline}
+      localPreview={local?.preview}
+      stacks={stacks}
+      scope={scope}
+      navigate={navigate}
+      onSaved={applySaved}
+    >
       {(open) => (
         <>
           {local?.viewer(

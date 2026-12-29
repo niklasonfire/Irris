@@ -154,7 +154,7 @@ export function useDeviceAlbums(active: boolean) {
 
 // Limit outstanding native calls, skipping tiles that already scrolled away.
 let pending = Promise.resolve();
-export function useDeviceImage(photo?: DevicePhoto, preview = false) {
+export function useDeviceImage(photo?: DevicePhoto) {
   const [src, setSrc] = useState<string | null>();
   const id = photo?.id;
   useEffect(() => {
@@ -163,19 +163,18 @@ export function useDeviceImage(photo?: DevicePhoto, preview = false) {
     const load = async () => {
       if (!active) return;
       try {
-        const data = await invoke<string>('mobile_device_image', { id, preview });
+        const data = await invoke<string>('mobile_device_image', { id, preview: false });
         if (active) setSrc('data:image/jpeg;base64,' + data);
       } catch {
         if (active) setSrc(null);
       }
     };
-    if (preview) void load();
-    else pending = pending.then(load);
+    pending = pending.then(load);
     return () => {
       active = false;
     };
-  }, [id, preview]);
-  return src;
+  }, [id]);
+  return id ? src : undefined;
 }
 
 export function DeviceTile({ photo, open }: { photo: DevicePhoto; open: () => void }) {

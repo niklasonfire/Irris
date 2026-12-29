@@ -1,5 +1,5 @@
 import { useIdleThumbnails } from './useIdleThumbnails';
-import { DeviceTile, useDeviceAlbums, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
+import { DeviceTile, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import { localOriginals } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useGalleryChecksums } from './useGalleryChecksums';
@@ -7,7 +7,7 @@ import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
-import { PhotoInfo, usePhotoGestures } from './ImmichViewer';
+import { PhotoInfo, usePhotoGestures, useDevicePreview } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
 import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -275,13 +275,13 @@ export default function LocalLibrary({
   }
   const unavailable = useMemo(() => new Set([...missing, ...broken]), [missing, broken]);
   const originals = useMemo(
-    () => localOriginals(images ?? [], checksums, unavailable),
-    [images, checksums, unavailable],
+    () => localOriginals(combined ?? [], combinedChecksums, unavailable),
+    [combined, combinedChecksums, unavailable],
   );
   useIdleThumbnails(timeline, combined, combinedChecksums, unavailable, scanning);
-  function preview(item: Photo) {
-    const path = item.checksum && originals.get(item.checksum);
-    return path ? (thumbnails[path] ?? { path }) : undefined;
+  function preview(item: Photo | string) {
+    const path = typeof item === 'string' ? item : item.checksum && originals.get(item.checksum);
+    return path ? (thumbnails[path] ?? { path, device: device.photos.get(path) }) : undefined;
   }
 
   function openLocal(path: string | null) {
@@ -654,7 +654,7 @@ function LocalViewer({
     if (!path.startsWith('device:') && photo === undefined)
       void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
   }, [path, photo]);
-  const preview = useDeviceImage(device, true);
+  const preview = useDevicePreview(device);
   const { date, time } = captureMoment(image?.exif);
   const facts = {
     originalFileName: device?.name ?? nameOf(path),

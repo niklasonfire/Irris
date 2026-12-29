@@ -8,6 +8,7 @@ function installBackend() {
   window.access = 'limited';
   window.photos = [{ id: '1', name: 'camera.jpg', modified: 1760000000, version: '1' }];
   window.unsafe = [];
+  window.previews = [];
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -30,6 +31,31 @@ function installBackend() {
             offline: true,
             items: [{ id: 'one', originalFileName: 'cloud.jpg', checksum, fileCreatedAt: '2026-01-01T10:00:00Z' }],
           };
+        case 'mobile_immich_stacks':
+          if (window.stacked)
+            await new Promise((resolve) => {
+              window.showStack = resolve;
+            });
+          return window.stacked
+            ? [
+                {
+                  cover: { id: 'cover', version: '1', originalFileName: 'cover.jpg' },
+                  members: ['cover', 'one'],
+                  checksums: [checksum],
+                },
+              ]
+            : [];
+        case 'mobile_immich_stack':
+          return {
+            photos: [
+              { id: 'cover', version: '1', originalFileName: 'cover.jpg' },
+              { id: 'one', version: '1', originalFileName: 'cloud.jpg', checksum },
+            ],
+            snapshots: [],
+          };
+        case 'mobile_immich_thumbnail':
+          if (args.preview) window.previews.push(args.assetId);
+          return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'get_or_create_internal_library_root':
@@ -50,6 +76,7 @@ function installBackend() {
         case 'mobile_device_checksums':
           return { 1: checksum };
         case 'mobile_device_image':
+          if (args.preview) window.previews.push(args.id);
           return canvas.toDataURL('image/jpeg').split(',')[1];
         default:
           return [];
@@ -102,5 +129,46 @@ test('device albums persist, reconcile on resume and open locally with limited p
   await button('new.jpg').waitFor({ state: 'detached' });
   await button('edit.jpg').waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
+test('device preview is warmed from an adjacent local edit and reused on swipe', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.addInitScript(() => localStorage.setItem('irris-device-albums', '["a"]'));
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).waitFor();
+  await page.getByRole('button', { name: 'edit.jpg' }).click();
+  await page.getByRole('dialog').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.previews), ['1']);
+  await page.mouse.move(120, 300);
+  await page.mouse.down();
+  await page.mouse.move(240, 300);
+  await page.mouse.up();
+  await page.getByAltText('camera.jpg', { exact: true }).evaluate((image) => image.decode());
+  assert.deepEqual(await page.evaluate(() => window.previews), ['1']);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
+test('stack preview uses a matching device photo without downloading its remote preview', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.addInitScript(() => localStorage.setItem('irris-device-albums', '["a"]'));
+  await page.addInitScript(() => {
+    window.stacked = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).waitFor();
+  await page.evaluate(() => window.showStack());
+  await page.locator('[data-remote="cover"] button').nth(1).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'cloud.jpg' }).click();
+  await page.getByAltText('cloud.jpg', { exact: true }).evaluate((image) => image.decode());
+  assert.deepEqual(await page.evaluate(() => window.previews), ['cover', '1']);
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });

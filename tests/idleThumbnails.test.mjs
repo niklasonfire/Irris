@@ -47,3 +47,43 @@ test('idle fills newest first beyond 1000, skips local hits, stops on cancellati
       .filter((id) => !['3', '51'].includes(id)),
   );
 });
+
+import { acquireThumbnail, hasThumbnail } from '../src/mobile/thumbnailQueue.ts';
+import { setImmediate as tick } from 'node:timers/promises';
+
+test('disk-only idle requests yield to visible work and never insert an empty image into memory', async (t) => {
+  const calls = [];
+  let finish;
+  global.window = {
+    __TAURI_INTERNALS__: {
+      async invoke(command, { assetId, idle }) {
+        calls.push([assetId, idle]);
+        if (idle)
+          return new Promise((resolve) => {
+            finish = () => resolve(new ArrayBuffer(0));
+          });
+        return new ArrayBuffer(27);
+      },
+    },
+  };
+  t.after(() => delete global.window);
+  const photo = { scope: 'test', assetId: 'idle', version: 'v1' };
+  const idle = acquireThumbnail(photo, 'idle');
+  const visible = acquireThumbnail({ ...photo, assetId: 'visible' });
+  await tick();
+  assert.deepEqual(calls, [
+    ['visible', false],
+    ['idle', true],
+  ]);
+  const promoted = acquireThumbnail(photo);
+  finish();
+  assert.equal((await promoted.promise).size, 27);
+  assert.equal((await visible.promise).size, 27);
+  assert.ok(await idle.promise);
+  const other = { ...photo, assetId: 'other' };
+  const last = acquireThumbnail(other, 'idle');
+  await tick();
+  finish();
+  assert.ok(await last.promise);
+  assert.equal(hasThumbnail(other), false);
+});

@@ -146,6 +146,7 @@ pub(super) async fn pin(
         &photo.id,
         &photo.version,
         "thumbnail",
+        false,
     )
     .await?;
     let preview = cached_image(
@@ -155,6 +156,7 @@ pub(super) async fn pin(
         &photo.id,
         &photo.version,
         "preview",
+        false,
     )
     .await?;
     active_session(scope)?;
@@ -254,6 +256,7 @@ pub async fn mobile_immich_cache(
     let (limit, files) = {
         let db = timeline::index(&app_handle)?;
         if let Some(gb) = limit {
+            super::idle::invalidate();
             db.execute(
                 "INSERT OR REPLACE INTO mobile_limits(scope,gb) VALUES (?,?)",
                 params![scope, gb],

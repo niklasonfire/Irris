@@ -18,6 +18,7 @@ use tokio::sync::{Mutex, Semaphore, oneshot};
 
 pub mod edits;
 pub mod gallery;
+pub mod idle;
 pub mod offline;
 pub mod save;
 pub mod timeline;
@@ -319,6 +320,7 @@ pub async fn mobile_immich_thumbnail(
     request_id: String,
     preview: bool,
     person: Option<bool>,
+    idle: Option<bool>,
 ) -> Result<Response, &'static str> {
     if !is_asset_id(&asset_id) {
         return Err("invalid");
@@ -331,11 +333,15 @@ pub async fn mobile_immich_thumbnail(
     } else {
         "thumbnail"
     };
+    let idle = idle.unwrap_or(false);
+    if idle && size != "thumbnail" {
+        return Err("invalid");
+    }
     let (cancel, canceled) = oneshot::channel();
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let result = tokio::select! {
         _ = canceled => Err("canceled"),
-        result = cached_image(&app_handle, client.as_deref(), &scope, &asset_id, &version, size) => result,
+        result = cached_image(&app_handle, client.as_deref(), &scope, &asset_id, &version, size, idle) => result,
     };
     REQUESTS.lock().await.remove(&request_id);
     active_session(&scope)?;
@@ -349,12 +355,21 @@ async fn cached_image(
     asset_id: &str,
     version: &str,
     size: &str,
+    idle: bool,
 ) -> Result<Vec<u8>, &'static str> {
     let path = resolve_thumbnail_cache_dir(app).ok().map(|directory| {
         let key = blake3::hash(format!("{scope}\0{asset_id}\0{version}\0{size}").as_bytes());
         directory.join(format!("mobile_{key}"))
     });
-    if let Some(file) = &path
+    if idle {
+        let file = path.as_ref().ok_or(STORAGE)?;
+        if tokio::fs::metadata(file)
+            .await
+            .is_ok_and(|meta| meta.len() > 0)
+        {
+            return Ok(Vec::new());
+        }
+    } else if let Some(file) = &path
         && let Ok(bytes) = tokio::fs::read(file).await
         && !bytes.is_empty()
     {
@@ -364,10 +379,13 @@ async fn cached_image(
     if size != "person"
         && let Some(bytes) = offline::image(app, scope, asset_id, version, size, client.is_none())?
     {
-        return Ok(bytes);
+        return Ok(if idle { Vec::new() } else { bytes });
     }
     let client = client.ok_or("offline")?;
     let _permit = DOWNLOADS.acquire().await.map_err(|_| "offline")?;
+    if idle && (!idle::fits(scope, 1) || !idle::wifi(app).await) {
+        return Err("paused");
+    }
     let bytes = client
         .thumbnail(asset_id, size)
         .await
@@ -378,12 +396,18 @@ async fn cached_image(
     let Some(file) = path else {
         return Ok(bytes);
     };
+    let scope = scope.to_owned();
     tokio::task::spawn_blocking(move || {
+        if idle && !idle::fits(&scope, bytes.len() as u64) {
+            return Err("full");
+        }
         if write_file_atomic(&file, &bytes).is_ok() {
             storage::record_thumbnail_write(bytes.len() as u64);
+        } else if idle {
+            return Err(STORAGE);
         }
-        bytes
+        Ok(if idle { Vec::new() } else { bytes })
     })
     .await
-    .map_err(|_| STORAGE)
+    .map_err(|_| STORAGE)?
 }

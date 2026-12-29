@@ -109,7 +109,7 @@
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,
-@@ -861,8 +902,70 @@
+@@ -861,8 +902,72 @@
              integrations::tethering::tether_get_preview,
              integrations::tethering::tether_autofocus,
              adjustments::guided_perspective::calculate_guided_perspective,
@@ -168,6 +168,8 @@
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::timeline::mobile_immich_months,
 +            #[cfg(target_os = "android")]
++            integrations::immich::mobile::idle::mobile_immich_idle_start,
++            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_thumbnail,
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_cancel,
@@ -180,7 +182,7 @@
              integrations::immich::commands::immich_test_connection,
              integrations::immich::commands::immich_list_albums,
              integrations::immich::commands::immich_create_album,
-@@ -942,7 +1045,7 @@
+@@ -942,7 +1047,7 @@
              video::ai_maps::video_prepare_scene,
              video::ai_maps::video_depth_preview,
          ])
@@ -235,3 +237,25 @@
 -
  [lints.rust]
  unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
+--- a/src-tauri/src/app/storage.rs
++++ b/src-tauri/src/app/storage.rs
+@@ -247,7 +247,19 @@
+     THUMBNAIL_CACHE.reset_estimate();
+ }
+ 
++// Idle fills measure disk usage once, then include all concurrent writes.
++// DiskBudget's estimate starts at zero and is reset during pruning.
++static THUMBNAIL_WRITES: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn thumbnail_budget() -> (u64, u64) {
++    (
++        THUMBNAIL_CACHE.limit.load(Ordering::Relaxed),
++        THUMBNAIL_WRITES.load(Ordering::Relaxed),
++    )
++}
++
+ pub fn record_thumbnail_write(bytes: u64) {
++    THUMBNAIL_WRITES.fetch_add(bytes, Ordering::Relaxed);
+     THUMBNAIL_CACHE.record_write(bytes);
+ }
+ 

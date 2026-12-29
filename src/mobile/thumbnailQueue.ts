@@ -96,14 +96,22 @@ function schedule() {
 async function download(key: string, job: Job) {
   running++;
   const { preview = false, person = false, offline, device, ...options } = job.options;
+  const idleOnly = () => Math.min(...job.users.values()) === priorities.idle;
+  const idle = idleOnly();
   let retry = false;
   try {
     const requestId = uuid();
     job.requestId = requestId;
     const bytes = device
       ? await invoke<string>('mobile_device_image', { id: options.assetId, preview })
-      : await invoke<ArrayBuffer>('mobile_immich_thumbnail', { ...options, preview, person, requestId });
+      : await invoke<ArrayBuffer>('mobile_immich_thumbnail', { ...options, preview, person, requestId, idle });
     if (pending.get(key) !== job) return;
+    // Idle writes stay on disk. A tile promoted during the write now needs the bytes.
+    if (idle) {
+      if (idleOnly()) job.resolve(new Blob());
+      else retry = true;
+      return;
+    }
     const image =
       typeof bytes === 'string'
         ? new Blob([Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0))], { type: 'image/jpeg' })
@@ -112,7 +120,7 @@ async function download(key: string, job: Job) {
     job.resolve(image);
   } catch {
     // A cached timeline can reconnect while its offline disk lookup is in flight.
-    if (offline && !job.options.offline) retry = true;
+    if ((offline && !job.options.offline) || (idle && !idleOnly())) retry = true;
     else job.resolve(null);
   } finally {
     if (retry) job.requestId = undefined;

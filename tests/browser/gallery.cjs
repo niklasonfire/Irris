@@ -5,8 +5,9 @@ const { chromium } = require('playwright');
 
 function installBackend(mode) {
   const large = mode === true || mode === 'slow';
-  const paged = mode === 'paged' || mode === 'reconnect';
-  const items = Array.from({ length: large ? 20000 : 90 }, (_, i) => ({
+  const hashes = mode === 'hashes';
+  const paged = mode === 'paged' || mode === 'reconnect' || hashes;
+  const items = Array.from({ length: large ? 20000 : hashes ? 400 : 90 }, (_, i) => ({
     id: String(i),
     originalFileName: i + '.jpg',
     fileCreatedAt: new Date(Date.UTC(2026, 0, 31 - Math.floor(i / 12))).toISOString(),
@@ -15,9 +16,26 @@ function installBackend(mode) {
     version: '1',
     thumbhash: null,
   }));
+  if (hashes) {
+    const bytes = atob('G502RycI9wiIh4hwj3CI+AiIgIAICIgA');
+    const ids = new Map();
+    items.forEach((item, i) => {
+      item.fileCreatedAt = items[0].fileCreatedAt;
+      item.thumbhash =
+        i === 1 ? null : i === 2 ? 'AAAAAAAA' : btoa(bytes.slice(0, -2) + String.fromCharCode(i >> 8, i % 256));
+      ids.set(item.thumbhash, i);
+    });
+    const decode = window.atob;
+    window.decoded = [];
+    window.atob = (hash) => {
+      if (ids.has(hash)) window.decoded.push(ids.get(hash));
+      return decode(hash);
+    };
+  }
   const canvas = document.createElement('canvas');
   canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
   const thumbnail = new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
+  const delayed = hashes && new Promise((resolve) => (window.finishThumbnails = resolve));
   window.requested = [];
   let active = 0;
   window.peak = 0;
@@ -81,6 +99,7 @@ function installBackend(mode) {
           return { language: 'en' };
         case 'mobile_immich_thumbnail':
           window.requested.push(args.assetId);
+          if (delayed) await delayed;
           if (mode === 'reconnect' && args.assetId === '1' && !window.failOfflineRead) {
             return new Promise((_, reject) => {
               window.failOfflineRead = () => reject('offline');
@@ -224,4 +243,31 @@ test('an offline miss arriving after reconnect retries the visible thumbnail', a
     () => document.querySelector('[data-remote="1"] canvas')?.getContext('2d').getImageData(0, 0, 1, 1).data[3],
   );
   assert.equal(await page.evaluate(() => window.requested.filter((id) => id === '1').length), 2);
+});
+
+test('offline ThumbHashes prepare six screens beyond mounted tiles, reverse and yield to sharp thumbnails', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, 'hashes');
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const tile = (id) => page.locator(`[data-remote="${id}"]`);
+  await page.waitForFunction(() => window.decoded.includes(90));
+  assert.equal(await tile(90).count(), 0);
+  assert.equal(await page.evaluate(() => window.decoded.includes(120)), false);
+  await tile(0).locator('img').waitFor();
+  assert.equal(await tile(1).locator('img').count(), 0);
+  assert.equal(await tile(2).locator('img').count(), 0);
+  const before = await tile(0).boundingBox();
+  assert.equal(await page.evaluate(() => window.requested.includes('90')), false);
+  await page.evaluate(() => window.finishThumbnails());
+  await tile(0).locator('img').waitFor({ state: 'detached' });
+  assert.deepEqual(await tile(0).boundingBox(), before);
+  const grid = page.locator('div.touch-pan-y').first();
+  await grid.evaluate((el) => (el.scrollTop = 10000));
+  await page.waitForFunction(() => window.decoded.includes(330));
+  assert.equal(await page.evaluate(() => window.decoded.includes(155)), false);
+  await grid.evaluate((el) => (el.scrollTop = 9300));
+  await page.waitForFunction(() => window.decoded.includes(155));
 });

@@ -5,6 +5,7 @@ import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved } from './ImmichViewer';
 import { acquireThumbnail, outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
+import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
@@ -322,6 +323,14 @@ export function ImmichLibrary({
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;
+  useEffect(() => {
+    if (local?.selecting) return;
+    const windowRows = range(0, hashScreens);
+    if (direction < 0) windowRows.reverse();
+    return preparePlaceholders(
+      windowRows.flatMap((row) => row.photos.map((item) => (displayLocal(item) ? null : item.remote?.thumbhash))),
+    );
+  }, [range, direction, local?.selecting]);
   const offline = timeline?.offline;
   useEffect(() => {
     if (local?.selecting || local?.scanning || !rows.length) return;

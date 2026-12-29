@@ -2,9 +2,11 @@ import { acquireThumbnail, clearThumbnailMemory, hasThumbnail, thumbnailKey } fr
 export { acquireThumbnail };
 import { ImageOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { thumbHashToDataURL } from 'thumbhash';
+import { cachedPlaceholder, clearPlaceholders, waitForPlaceholder } from './thumbHashes';
+export { placeholder } from './thumbHashes';
 
 window.addEventListener('irris-trim-memory', clearThumbnailMemory);
+window.addEventListener('irris-trim-memory', clearPlaceholders);
 
 export interface Photo {
   checksum?: string | null;
@@ -25,14 +27,10 @@ interface Props {
   photo: Pick<Photo, 'id' | 'version' | 'originalFileName'> & Partial<Pick<Photo, 'width' | 'height' | 'thumbhash'>>;
 }
 
-export function placeholder(hash: string | null) {
-  if (!hash) return;
-  try {
-    const bytes = Uint8Array.from(atob(hash), (char) => char.charCodeAt(0));
-    if (bytes.length >= 5) return thumbHashToDataURL(bytes);
-  } catch {
-    return;
-  }
+function Placeholder({ hash }: { hash: string }) {
+  const [src, setSrc] = useState(() => cachedPlaceholder(hash));
+  useEffect(() => waitForPlaceholder(hash, setSrc), [hash]);
+  return src && <img className="absolute inset-0 size-full object-cover" alt="" src={src} />;
 }
 
 function ThumbnailCanvas({ scope, photo, person, priority, offline }: Props) {
@@ -64,7 +62,7 @@ function ThumbnailCanvas({ scope, photo, person, priority, offline }: Props) {
           target.width = bitmap.width;
           target.height = bitmap.height;
           target.getContext('2d')?.drawImage(bitmap, 0, 0);
-          setSrc(undefined);
+          setSharp(true);
           setFailed(false);
         }
         bitmap.close();
@@ -81,12 +79,10 @@ function ThumbnailCanvas({ scope, photo, person, priority, offline }: Props) {
     };
   }, [scope, id, version, width, height, person, priority, offline]);
 
-  const [src, setSrc] = useState(() =>
-    hasThumbnail({ scope, assetId: id, version, person }) ? undefined : placeholder(thumbhash ?? null),
-  );
+  const [sharp, setSharp] = useState(() => hasThumbnail({ scope, assetId: id, version, person }));
   return (
     <>
-      {src && <img className="absolute inset-0 size-full object-cover" alt="" src={src} />}
+      {!sharp && thumbhash && <Placeholder key={thumbhash} hash={thumbhash} />}
       <canvas
         ref={canvas}
         role="img"

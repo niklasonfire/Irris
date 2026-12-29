@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { hashScreens } from './thumbHashes';
 import type { GalleryItem } from './gallery';
 
 const gap = 2;
@@ -65,7 +66,7 @@ export function useGalleryViewport(
     setView((old) =>
       old.top === top && old.width === width && old.height === height
         ? old
-        : { width, height, top, direction: old.height ? Math.sign(top - old.top) || old.direction : 1 },
+        : { width, height, top, direction: old.height && top > 0 ? Math.sign(top - old.top) || old.direction : 1 },
     );
   }, [grid]);
   useLayoutEffect(() => {
@@ -156,7 +157,7 @@ export function useGalleryViewport(
       return 'visible';
     },
     month: rows[index]?.day.slice(0, 7),
-    nearEnd: view.height > 0 && view.top + view.height * 4 >= lastRemote,
+    nearEnd: view.height > 0 && view.top + view.height * (1 + hashScreens) >= lastRemote,
     jump,
     reveal,
     measure,

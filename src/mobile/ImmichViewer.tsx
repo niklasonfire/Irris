@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -292,7 +293,7 @@ function PhotoView({
   async function showStack() {
     setMessage('');
     setLoadingStack(true);
-    const requestId = crypto.randomUUID();
+    const requestId = uuid();
     request.current = requestId;
     try {
       const result = await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id });
@@ -367,7 +368,7 @@ function PhotoView({
   }
   async function edit(sourceId?: string, action: 'edit' | 'plan' | 'pin' | 'unpin' = 'edit', restore?: Snapshot) {
     if (request.current) return;
-    const requestId = crypto.randomUUID();
+    const requestId = uuid();
     request.current = requestId;
     setMessage('');
     setProgress(null);

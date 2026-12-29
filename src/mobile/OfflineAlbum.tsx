@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import { connectionError } from './ImmichLibrary';
 import type { Photo } from './ImmichThumbnail';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
@@ -140,7 +141,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
     let finished = done;
     for (const { photo, sourceId } of members) {
       signal.throwIfAborted();
-      const requestId = crypto.randomUUID();
+      const requestId = uuid();
       const cancel = () => void invoke('mobile_immich_cancel', { requestId });
       signal.addEventListener('abort', cancel);
       const caption = `${finished} / ${done + members.length} · ${photo.originalFileName}`;

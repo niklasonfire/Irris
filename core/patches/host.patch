@@ -82,12 +82,18 @@
              adjustments::lut_processing::list_luts,
              adjustments::lut_processing::import_luts,
              adjustments::lut_processing::remove_lut,
-@@ -690,6 +713,20 @@
+@@ -690,6 +713,26 @@
              platform::viewer_window::release_viewer_video,
              render::commands::sample_preview_area,
              platform::android::resolve_android_content_uri_name,
 +            #[cfg(target_os = "android")]
 +            platform::documents::mobile_pick_photos,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_device_albums,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_device_image,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_device_checksums,
 +            #[cfg(target_os = "android")]
 +            platform::documents::mobile_pick_folder,
 +            #[cfg(target_os = "android")]
@@ -103,7 +109,7 @@
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,
-@@ -861,8 +896,68 @@
+@@ -861,8 +902,68 @@
              integrations::tethering::tether_get_preview,
              integrations::tethering::tether_autofocus,
              adjustments::guided_perspective::calculate_guided_perspective,
@@ -172,7 +178,7 @@
              integrations::immich::commands::immich_test_connection,
              integrations::immich::commands::immich_list_albums,
              integrations::immich::commands::immich_create_album,
-@@ -942,7 +1037,7 @@
+@@ -942,7 +1043,7 @@
              video::ai_maps::video_prepare_scene,
              video::ai_maps::video_depth_preview,
          ])

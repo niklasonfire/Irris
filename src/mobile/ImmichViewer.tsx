@@ -80,6 +80,10 @@ export function ImmichViewer({
   const cover = selected && stacks.get(selected.id)?.cover;
   const current = cover?.id ?? photo?.id ?? selectedPath;
   const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
+  function previewFor(item: GalleryItem | undefined, remote?: Photo) {
+    const source = (item && displayLocal(item)?.path) ?? remote;
+    return source ? localPreview?.(source) : undefined;
+  }
   function select(item?: Photo, auto = false) {
     setAutoStack(auto);
     setMember(undefined);
@@ -95,6 +99,7 @@ export function ImmichViewer({
           scope={scope}
           offline={offline}
           photo={photo}
+          candidate={previewFor(stack ? undefined : adjacent(photo.id, 0), photo)}
           localPreview={localPreview}
           autoStack={autoStack && !stack}
           stack={stack}
@@ -124,9 +129,8 @@ export function ImmichViewer({
         [-1, 1].map((step) => {
           const item = !stack ? adjacent(current, step) : undefined;
           const neighbor = stack ? stack.photos[memberIndex + step] : item?.remote;
-          const source = (item && displayLocal(item)?.path) ?? neighbor;
-          if (!source) return null;
-          const local = localPreview?.(source);
+          const local = previewFor(item, neighbor);
+          if (!local && !neighbor) return null;
           return <WarmPreview key={step} photo={neighbor} local={local} scope={scope} offline={offline} />;
         })}
     </>
@@ -199,6 +203,7 @@ export function useDevicePreview(photo?: DevicePhoto) {
 
 interface PhotoViewProps {
   offline?: boolean;
+  candidate?: LocalPreview;
   localPreview?: ViewerProps['localPreview'];
   autoStack: boolean;
   stack?: Stack;
@@ -337,6 +342,7 @@ type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
   offline,
+  candidate,
   localPreview,
   autoStack,
   stack,
@@ -352,7 +358,6 @@ function PhotoView({
   const dialog = useRef<HTMLDialogElement>(null);
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
-  const candidate = localPreview?.(photo);
   const local = candidate?.path === brokenLocal ? undefined : candidate;
   const pending = local && !local.device && !local.previewPath ? local.path : undefined;
   useEffect(() => {

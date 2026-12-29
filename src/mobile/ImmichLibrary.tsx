@@ -436,12 +436,7 @@ export function ImmichLibrary({
       adjacent={adjacent}
       selectedPath={local?.selected}
       offline={offline}
-      localPreview={(photo) => {
-        if (typeof photo === 'string') return local?.preview(photo);
-        const item = items.find((item) => item.remote?.id === photo.id);
-        const path = item && displayLocal(item)?.path;
-        return local?.preview(path ?? photo);
-      }}
+      localPreview={local?.preview}
       stacks={stacks}
       scope={scope}
       navigate={navigate}

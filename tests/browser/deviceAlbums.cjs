@@ -31,10 +31,13 @@ function installBackend() {
             more: false,
             offline: true,
             items: [
+              ...(window.morePhotos ?? []),
               {
                 id: 'one',
                 version: '1',
                 originalFileName: 'cloud.jpg',
+                width: 4000,
+                height: 3000,
                 checksum,
                 fileCreatedAt: '2026-01-01T10:00:00Z',
               },
@@ -94,7 +97,7 @@ function installBackend() {
         case 'mobile_device_checksums':
           if (window.holdScan) await new Promise((resolve) => (window.finishScan = resolve));
           if (window.slow) await new Promise((resolve) => setTimeout(resolve, 650));
-          return { 1: checksum };
+          return { 1: window.cameraChecksum ?? checksum };
         case 'mobile_device_image':
           if (window.failure === 'tile') window.failedTile = true;
           if (window.failure === (args.preview ? 'preview' : 'tile')) throw Error('unavailable');
@@ -298,12 +301,17 @@ test('camera redaction, original permission and persisted hashes keep a single l
   assert.equal(await page.getByRole('button', { name: 'cloud.jpg' }).count(), 1);
 });
 
-test('Edit opens the same Immich original with and without a checksum-matched camera photo', async (t) => {
+async function cameraPage(t, width = 360) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 375, height: 720 } });
+  const page = await browser.newPage({ viewport: { width, height: 720 } });
   page.setDefaultTimeout(5000);
   await page.addInitScript(installBackend);
+  return page;
+}
+
+test('Edit opens the same Immich original with and without a checksum-matched camera photo', async (t) => {
+  const page = await cameraPage(t, 375);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   for (const camera of [false, true]) {
     if (camera) {
@@ -322,11 +330,7 @@ test('Edit opens the same Immich original with and without a checksum-matched ca
 });
 
 test('swiping from an unmatched device JPEG to a unique redacted capture keeps Edit on the matching original', async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
-  page.setDefaultTimeout(5000);
-  await page.addInitScript(installBackend);
+  const page = await cameraPage(t);
   await page.addInitScript(() => {
     localStorage.setItem('irris-device-albums', '["a"]');
     document.addEventListener(
@@ -378,11 +382,7 @@ test('swiping from an unmatched device JPEG to a unique redacted capture keeps E
 });
 
 test('Edit becomes available when the camera checksum finishes while viewing the photo', async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
-  page.setDefaultTimeout(5000);
-  await page.addInitScript(installBackend);
+  const page = await cameraPage(t);
   await page.addInitScript(() => {
     localStorage.setItem('irris-device-albums', '["a"]');
     window.holdScan = true;
@@ -397,3 +397,54 @@ test('Edit becomes available when the camera checksum finishes while viewing the
   await edit.click();
   assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'one']]);
 });
+
+for (const original of [true, false]) {
+  const scenario = original ? 'no matching original' : 'a different exact match after redaction';
+  test('a provisional camera match stays uneditable with ' + scenario, async (t) => {
+    const page = await cameraPage(t);
+    await page.addInitScript((original) => {
+      localStorage.setItem('irris-device-albums', '["a"]');
+      window.holdScan = true;
+      window.cameraChecksum = 'c'.repeat(40);
+      if (!original)
+        window.morePhotos = [
+          {
+            id: 'exact',
+            originalFileName: 'other.jpg',
+            version: '1',
+            checksum: window.cameraChecksum,
+            fileCreatedAt: '2025-01-01T10:00:00Z',
+          },
+        ];
+      document.addEventListener(
+        'readystatechange',
+        () => {
+          Object.assign(window.photos[0], {
+            name: 'cloud.jpg',
+            taken: Date.parse('2026-01-01T10:00:00Z'),
+            width: 4000,
+            height: 3000,
+            original,
+          });
+        },
+        { once: true },
+      );
+    }, original);
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    await page.waitForFunction(() => !!window.finishScan);
+    await page.locator('[data-remote="one"]').getByRole('button', { name: 'cloud.jpg' }).click();
+    await page.getByAltText('cloud.jpg').evaluate((image) => image.decode());
+    const edit = page.getByRole('button', { name: 'Edit Image' });
+    assert.equal(await edit.count(), 0);
+    await page.evaluate(() => window.finishScan());
+    if (!original) {
+      await edit.click();
+      assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'exact']]);
+      return;
+    }
+    await page.locator('[data-key="device:1:1"]').waitFor();
+    await page.getByRole('dialog', { name: 'cloud.jpg' }).waitFor();
+    assert.equal(await edit.count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.edits), []);
+  });
+}

@@ -290,6 +290,9 @@ export default function LocalLibrary({
   }
 
   const photo = selected ? thumbnails[selected] : undefined;
+  const camera = selected ? device.photos.get(selected) : undefined;
+  // Metadata can point at a different asset until the device checksum is known.
+  const provisional = selected && camera && !device.checksums[selected] && (device.scanning || camera.original);
   const action = (
     <div className="grid grid-cols-3 gap-2 text-sm font-medium">
       {device.toggle}
@@ -497,9 +500,9 @@ export default function LocalLibrary({
                   path={selected}
                   image={images?.find((item) => item.path === selected)}
                   photo={photo}
-                  device={device.photos.get(selected)}
+                  device={camera}
                   offline={!!timeline?.offline}
-                  remote={remote}
+                  remote={provisional ? undefined : remote}
                   unavailable={unavailable.has(selected) || !combined?.some((image) => image.path === selected)}
                   openRemote={(item) => {
                     onSelect(null);

@@ -45,7 +45,11 @@ struct Credentials {
 
 impl Credentials {
     fn save(&self) -> Result<(), &'static str> {
-        let data = serde_json::to_string(self).map_err(|_| STORAGE)?;
+        Self::store(Some(self))
+    }
+
+    fn store(profile: Option<&Self>) -> Result<(), &'static str> {
+        let data = serde_json::to_string(&profile).map_err(|_| STORAGE)?;
         match with_entry(PROFILE, move |entry| {
             entry.set_password(&data)?;
             Ok(entry.get_password()? == data)
@@ -65,7 +69,7 @@ impl Credentials {
         }
 
         if let Some(data) = read(PROFILE)? {
-            return serde_json::from_str(&data).map(Some).map_err(|_| STORAGE);
+            return serde_json::from_str(&data).map_err(|_| STORAGE);
         }
         let server_url = config::load(app).server_url;
         if server_url.trim().is_empty() {
@@ -99,9 +103,44 @@ impl Credentials {
 }
 
 #[tauri::command]
-pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<String>, &'static str> {
+pub async fn mobile_immich_logout() -> Result<(), &'static str> {
     let _guard = CONNECT.lock().await;
-    Ok(Credentials::load(&app_handle)?.map(|c| c.server_url))
+    // Explicit null prevents the next launch from migrating legacy credentials again.
+    Credentials::store(None)?;
+    *ACTIVE.write().unwrap() = None;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    server_url: String,
+    cached: Option<Timeline>,
+}
+
+#[tauri::command]
+pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profile>, &'static str> {
+    let _guard = CONNECT.lock().await;
+    let Some(credentials) = Credentials::load(&app_handle)? else {
+        return Ok(None);
+    };
+    let server_url = credentials.server_url;
+    // A missing or unreadable cache must not prevent a fresh connection.
+    let cached = credentials.account.and_then(|account| {
+        let page = timeline::cached_page(&app_handle, &account.scope, None, 1).ok()?;
+        *ACTIVE.write().unwrap() = Some(Session {
+            scope: account.scope.clone(),
+            client: None,
+        });
+        Some(Timeline {
+            server_url: server_url.clone(),
+            account,
+            page,
+            offline: true,
+            connection_error: None,
+        })
+    });
+    Ok(Some(Profile { server_url, cached }))
 }
 
 #[derive(Serialize, Deserialize)]

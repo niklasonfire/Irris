@@ -55,14 +55,33 @@ export default function MobileApp() {
     setTab(next);
   }
 
-  async function connect(serverUrl: string, apiKey: string, restoring = false) {
+  async function logout() {
+    setBusy(true);
+    try {
+      await invoke('mobile_immich_logout');
+      setTimeline(undefined);
+      setAlbumId(undefined);
+      setSearch(undefined);
+      setServer('');
+      setError(undefined);
+      navigate('photos');
+    } catch {
+      setError('mobile.connection.storage');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function connect(serverUrl: string, apiKey: string, restoring = false, previousScope = timeline?.scope) {
     const current = navigation.current;
     setBusy(true);
     setError(undefined);
     try {
       const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, apiKey, restoring });
-      setAlbumId(undefined);
-      setSearch(undefined);
+      if (!restoring || previousScope !== result.scope) {
+        setAlbumId(undefined);
+        setSearch(undefined);
+      }
       setTimeline(result);
       if (result.connectionError) setError(connectionError(result.connectionError));
       setServer(result.serverUrl);
@@ -76,12 +95,13 @@ export default function MobileApp() {
 
   useEffect(() => {
     let active = true;
-    void invoke<string | null>('mobile_immich_profile')
-      .then((url) => {
+    void invoke<{ serverUrl: string; cached: Timeline | null } | null>('mobile_immich_profile')
+      .then((saved) => {
         if (!active) return;
-        if (url) {
-          setServer(url);
-          void connect(url, '', true);
+        if (saved) {
+          setServer(saved.serverUrl);
+          if (saved.cached) setTimeline(saved.cached);
+          void connect(saved.serverUrl, '', true, saved.cached?.scope);
         } else setBusy(false);
       })
       .catch(() => {
@@ -210,6 +230,11 @@ export default function MobileApp() {
               onConnect={connect}
               onLocal={() => navigate('photos')}
             />
+          )}
+          {server && (
+            <button type="button" className="min-h-touch w-full text-accent" disabled={busy} onClick={logout}>
+              {t('settings.processing.ai.cloud.signedIn.logout')}
+            </button>
           )}
           {profile && <MobileAiSettings />}
           {profile && updates.settings}

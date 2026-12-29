@@ -24,7 +24,7 @@ function installBackend() {
     async invoke(command, args) {
       switch (command) {
         case 'mobile_immich_profile':
-          return 'https://immich.example.org';
+          return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
           return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: false };
         case 'mobile_immich_resume':

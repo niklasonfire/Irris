@@ -53,6 +53,7 @@
     "queue": {
       "saved": "버전을 기기에 저장했습니다. Immich에 업로드할 예정입니다."
     },
+    "savedPreviewUnavailable": "편집 내용을 저장했습니다. Immich 미리보기를 사용할 수 없습니다.",
     "remoteUnavailable": "사진을 불러올 수 없습니다. Immich 연결을 확인하세요.",
     "search": "검색",
     "storage": {

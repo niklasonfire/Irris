@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Version enregistrée sur cet appareil, en attente d’envoi vers Immich."
     },
+    "savedPreviewUnavailable": "Modifications enregistrées. L’aperçu Immich est indisponible.",
     "remoteUnavailable": "Photo indisponible. Vérifiez la connexion à Immich.",
     "search": "Recherche",
     "storage": {

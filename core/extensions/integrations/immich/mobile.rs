@@ -329,6 +329,7 @@ pub async fn mobile_immich_thumbnail(
     preview: bool,
     person: Option<bool>,
     idle: Option<bool>,
+    refresh: Option<bool>,
 ) -> Result<Response, &'static str> {
     if !is_asset_id(&asset_id) {
         return Err("invalid");
@@ -345,11 +346,12 @@ pub async fn mobile_immich_thumbnail(
     if idle && size != "thumbnail" {
         return Err("invalid");
     }
+    let refresh = size == "preview" && refresh.unwrap_or(false);
     let (cancel, canceled) = oneshot::channel();
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let result = tokio::select! {
         _ = canceled => Err("canceled"),
-        result = cached_image(&app_handle, client.as_deref(), &scope, &asset_id, &version, size, idle) => result,
+        result = cached_image(&app_handle, client.as_deref(), &scope, &asset_id, &version, size, idle, refresh) => result,
     };
     REQUESTS.lock().await.remove(&request_id);
     active_session(&scope)?;
@@ -364,6 +366,7 @@ async fn cached_image(
     version: &str,
     size: &str,
     idle: bool,
+    refresh: bool,
 ) -> Result<Vec<u8>, &'static str> {
     let path = resolve_thumbnail_cache_dir(app).ok().map(|directory| {
         let key = blake3::hash(format!("{scope}\0{asset_id}\0{version}\0{size}").as_bytes());
@@ -377,14 +380,16 @@ async fn cached_image(
         {
             return Ok(Vec::new());
         }
-    } else if let Some(file) = &path
+    } else if !refresh
+        && let Some(file) = &path
         && let Ok(bytes) = tokio::fs::read(file).await
         && !bytes.is_empty()
     {
         storage::mark_used(file);
         return Ok(bytes);
     }
-    if size != "person"
+    if !refresh
+        && size != "person"
         && let Some(bytes) = offline::image(app, scope, asset_id, version, size, client.is_none())?
     {
         return Ok(if idle { Vec::new() } else { bytes });

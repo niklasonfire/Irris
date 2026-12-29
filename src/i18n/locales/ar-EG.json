@@ -53,6 +53,7 @@
     "queue": {
       "saved": "حُفظ الإصدار محليًا وهو بانتظار الرفع إلى Immich."
     },
+    "savedPreviewUnavailable": "تم حفظ التعديل. معاينة Immich غير متاحة.",
     "remoteUnavailable": "الصورة غير متاحة. تحقّق من الاتصال بـ Immich.",
     "search": "بحث",
     "storage": {

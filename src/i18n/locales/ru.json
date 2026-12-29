@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Версия сохранена на устройстве и ожидает отправки в Immich."
     },
+    "savedPreviewUnavailable": "Изменения сохранены. Предпросмотр в Immich недоступен.",
     "remoteUnavailable": "Фото недоступно. Проверьте подключение к Immich.",
     "search": "Поиск",
     "storage": {

@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Versionen har sparats lokalt och väntar på uppladdning till Immich."
     },
+    "savedPreviewUnavailable": "Ändringarna har sparats. Förhandsvisningen från Immich är inte tillgänglig.",
     "remoteUnavailable": "Fotot är inte tillgängligt. Kontrollera anslutningen till Immich.",
     "search": "Sök",
     "storage": {

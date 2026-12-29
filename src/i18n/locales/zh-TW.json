@@ -53,6 +53,7 @@
     "queue": {
       "saved": "版本已儲存在裝置上，等待上傳至 Immich。"
     },
+    "savedPreviewUnavailable": "已儲存編輯。無法顯示 Immich 預覽。",
     "remoteUnavailable": "相片無法使用。請檢查與 Immich 的連線。",
     "search": "搜尋",
     "storage": {

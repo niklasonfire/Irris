@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Verze je uložená v zařízení a čeká na nahrání do Immich."
     },
+    "savedPreviewUnavailable": "Úpravy uloženy. Náhled z Immich není dostupný.",
     "remoteUnavailable": "Fotka není dostupná. Zkontrolujte připojení k Immich.",
     "search": "Hledat",
     "storage": {

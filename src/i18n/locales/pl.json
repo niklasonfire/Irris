@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Wersja zapisana na urządzeniu oczekuje na przesłanie do Immich."
     },
+    "savedPreviewUnavailable": "Zapisano zmiany. Podgląd z Immich jest niedostępny.",
     "remoteUnavailable": "Zdjęcie niedostępne. Sprawdź połączenie z Immich.",
     "search": "Szukaj",
     "storage": {

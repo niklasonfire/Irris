@@ -58,8 +58,7 @@ import {
   type Stroke,
 } from './MobileTools';
 
-interface MobileEditorProps extends Omit<OutputActions, 'onSave'> {
-  onSave?: (adjustments: Adjustments, preview: Blob) => Promise<void>;
+interface MobileEditorProps extends OutputActions {
   path: string;
   onCopyCreated?: (path: string) => void;
   preview?: string;
@@ -383,7 +382,7 @@ function Studio({
       useEditorStore.getState().setEditor({ histogram: null, waveform: null });
     };
   }, [path]);
-  const showClipping = analytics && clipping && sheet !== 'export';
+  const showClipping = analytics && clipping && !(onSave && sheet === 'export');
   const shown = useMemo(
     () => ({ ...draft, crop: tool?.uncropped ? null : draft.crop, showClipping }),
     [tool, draft, resources.revision, details.revision, showClipping],
@@ -1011,8 +1010,8 @@ function Studio({
               {sheet === 'export' && (
                 <MobileExport
                   {...actions}
-                  onSave={onSave && ((adjustments) => onSave(adjustments, frame!.blob))}
-                  saveReady={confirmable}
+                  onSave={onSave}
+                  preview={confirmable ? frame.blob : undefined}
                   resources={resources}
                   path={path}
                   adjustments={base}

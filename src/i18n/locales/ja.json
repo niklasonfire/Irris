@@ -53,6 +53,7 @@
     "queue": {
       "saved": "バージョンを端末に保存しました。Immich へのアップロード待ちです。"
     },
+    "savedPreviewUnavailable": "編集を保存しました。Immich のプレビューを表示できません。",
     "remoteUnavailable": "写真を表示できません。Immich への接続を確認してください。",
     "search": "検索",
     "storage": {

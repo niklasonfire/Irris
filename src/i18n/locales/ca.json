@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Versió desada localment i pendent de pujar a Immich."
     },
+    "savedPreviewUnavailable": "S’ha desat l’edició. La previsualització d’Immich no està disponible.",
     "remoteUnavailable": "Foto no disponible. Comprova la connexió amb Immich.",
     "search": "Cerca",
     "storage": {

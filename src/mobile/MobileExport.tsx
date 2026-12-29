@@ -9,11 +9,11 @@ import type { Adjustments } from '@rapidraw/utils/adjustments';
 
 export interface OutputActions {
   localTarget?: { scope: string; published: (saved: Saved) => void };
-  onSave?: (adjustments: Adjustments) => Promise<void>;
+  onSave?: (adjustments: Adjustments, preview: Blob) => Promise<void>;
 }
 
 interface Props extends OutputActions {
-  saveReady: boolean;
+  preview?: Blob;
   resources: ReturnType<typeof useResources>;
   path: string;
   adjustments: Adjustments;
@@ -27,7 +27,7 @@ export default function MobileExport({
   resources,
   localTarget,
   onSave,
-  saveReady,
+  preview,
   setSaving,
   close,
 }: Props) {
@@ -57,7 +57,7 @@ export default function MobileExport({
     invoke<boolean | null>('mobile_output', { path, adjustments, share, tiff });
   const actions = [
     ...(onSave
-      ? [{ label: 'immich.settings.save' as const, Icon: Save, run: onSave }]
+      ? [{ label: 'immich.settings.save' as const, Icon: Save, run: preview && (() => onSave(adjustments, preview)) }]
       : upload
         ? [{ label: 'mobile.localUpload.save' as const, Icon: CloudUpload, run: upload }]
         : []),
@@ -71,14 +71,14 @@ export default function MobileExport({
       {actions.map(({ label, Icon, run }) => (
         <button
           key={label}
-          disabled={resources.missing?.length !== 0 || (run === onSave && !saveReady)}
+          disabled={resources.missing?.length !== 0 || !run}
           className="flex min-h-14 w-full items-center gap-4 rounded-control px-4 text-start active:bg-white/10 disabled:opacity-40"
           onClick={async () => {
-            if (resources.missing?.length !== 0) return;
+            if (!run || resources.missing?.length !== 0) return;
             setSaving(true);
             setFailed('');
             try {
-              if ((await run(adjustments)) !== null) close();
+              if ((await run()) !== null) close();
             } catch (reason) {
               resources.refresh();
               setFailed(

@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Đã lưu phiên bản trên thiết bị và đưa vào hàng đợi tải lên Immich."
     },
+    "savedPreviewUnavailable": "Đã lưu chỉnh sửa. Không có bản xem trước từ Immich.",
     "remoteUnavailable": "Ảnh không khả dụng. Hãy kiểm tra kết nối với Immich.",
     "search": "Tìm kiếm",
     "storage": {

@@ -54,6 +54,7 @@
     "queue": {
       "saved": "Version saved locally and queued for upload to Immich."
     },
+    "savedPreviewUnavailable": "Edit saved. The Immich preview is unavailable.",
     "remoteUnavailable": "Photo unavailable. Check your connection to Immich.",
     "search": "Search",
     "storage": {

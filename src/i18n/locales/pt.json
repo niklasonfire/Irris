@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Versão guardada localmente e a aguardar envio para o Immich."
     },
+    "savedPreviewUnavailable": "Edição salva. A prévia do Immich não está disponível.",
     "remoteUnavailable": "Foto indisponível. Verifique a ligação ao Immich.",
     "search": "Pesquisar",
     "storage": {

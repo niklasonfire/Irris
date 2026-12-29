@@ -147,6 +147,7 @@ pub(super) async fn pin(
         &photo.version,
         "thumbnail",
         false,
+        false,
     )
     .await?;
     let preview = cached_image(
@@ -156,6 +157,7 @@ pub(super) async fn pin(
         &photo.id,
         &photo.version,
         "preview",
+        false,
         false,
     )
     .await?;

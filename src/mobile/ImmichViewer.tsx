@@ -185,25 +185,47 @@ function useImage(
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
     if (!id || version === undefined) return;
-    const load = () => acquireThumbnail({ scope, assetId: id, version, preview, offline, device: source === 'device' });
+    let refresh = false;
+    const load = () =>
+      acquireThumbnail({ scope, assetId: id, version, preview, offline, refresh, device: source === 'device' });
     let request = load();
     let timer: number | undefined;
     let attempt = 0;
     let active = true;
     let url: string | undefined;
+    function stop() {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      request.release?.();
+      if (url) URL.revokeObjectURL(url);
+    }
     const deadline =
       source === 'saved'
         ? window.setTimeout(() => {
-            active = false;
-            clearTimeout(timer);
-            request.release?.();
+            stop();
             setSrc(null);
           }, 7500)
         : undefined;
     async function display() {
       const blob = await request.promise;
       if (!active) return;
-      if (!blob && source === 'saved' && attempt < 4) {
+      if (blob) url = URL.createObjectURL(blob);
+      if (source === 'saved' && url) {
+        const image = new Image();
+        image.src = url;
+        try {
+          await image.decode();
+        } catch {
+          if (!active) return;
+          URL.revokeObjectURL(url);
+          url = undefined;
+          refresh = true;
+        }
+      }
+      if (!active) return;
+      if (!url && source === 'saved' && attempt < 4) {
         timer = window.setTimeout(
           () => {
             request = load();
@@ -214,17 +236,10 @@ function useImage(
         return;
       }
       clearTimeout(deadline);
-      if (blob) url = URL.createObjectURL(blob);
       setSrc(url ?? null);
     }
     void display();
-    return () => {
-      active = false;
-      clearTimeout(deadline);
-      clearTimeout(timer);
-      request.release?.();
-      if (url) URL.revokeObjectURL(url);
-    };
+    return stop;
   }, [scope, id, version, preview, source, offline]);
   return id ? src : undefined;
 }
@@ -403,8 +418,8 @@ function PhotoView({
 }: PhotoViewProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [justSaved] = useState(!!savedFrame);
-  if (justSaved) candidate = undefined;
+  const [openedWithSavedFrame] = useState(!!savedFrame);
+  if (openedWithSavedFrame) candidate = undefined;
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const local = candidate?.path === brokenLocal ? undefined : candidate;
@@ -416,8 +431,14 @@ function PhotoView({
   const remote = !local || (local.device && devicePreview === null) ? photo : undefined;
   const [brokenThumbnail, setBrokenThumbnail] = useState<string>();
   const localThumbnail = candidate?.thumbnailPath === brokenThumbnail ? undefined : candidate?.thumbnailPath;
-  const cloudThumbnail = useImage(scope, justSaved || localThumbnail ? undefined : remote, false, offline);
-  const cloudPreview = useImage(scope, remote, true, justSaved ? undefined : offline, justSaved ? 'saved' : 'cloud');
+  const cloudThumbnail = useImage(scope, openedWithSavedFrame || localThumbnail ? undefined : remote, false, offline);
+  const cloudPreview = useImage(
+    scope,
+    remote,
+    true,
+    openedWithSavedFrame ? undefined : offline,
+    openedWithSavedFrame ? 'saved' : 'cloud',
+  );
   const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : cloudThumbnail;
   const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
   const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
@@ -430,10 +451,10 @@ function PhotoView({
     setEditUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [savedFrame]);
-  const fallbackImage = justSaved ? savedFrame && editUrl : (!thumbnailState.failed && thumbnail) || hash;
+  const fallbackImage = openedWithSavedFrame ? savedFrame && editUrl : (!thumbnailState.failed && thumbnail) || hash;
   const previewImage = previewState.failed ? undefined : preview;
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
-  const missing = previewState.failed && (justSaved || thumbnailState.failed);
+  const missing = previewState.failed && (openedWithSavedFrame || thumbnailState.failed);
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -651,7 +672,9 @@ function PhotoView({
         {previewImage && (
           <img
             className={
-              justSaved ? 'viewer-image' : 'viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100'
+              openedWithSavedFrame
+                ? 'viewer-image'
+                : 'viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100'
             }
             style={{ transform }}
             data-ready={previewState.ready}
@@ -676,7 +699,7 @@ function PhotoView({
                 : 'grid h-full place-items-center overflow-auto px-6 text-center text-sm'
             }
           >
-            <p role="alert">{t('mobile.remoteUnavailable')}</p>
+            <p role="alert">{t(savedFrame ? 'mobile.savedPreviewUnavailable' : 'mobile.remoteUnavailable')}</p>
           </div>
         )}
       </div>

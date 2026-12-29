@@ -53,6 +53,7 @@
     "queue": {
       "saved": "版本已保存在本机，等待上传到 Immich。"
     },
+    "savedPreviewUnavailable": "编辑已保存。Immich 预览不可用。",
     "remoteUnavailable": "照片不可用。请检查与 Immich 的连接。",
     "search": "搜索",
     "storage": {

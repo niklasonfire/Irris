@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Sürüm cihaza kaydedildi ve Immich’e yüklenmeyi bekliyor."
     },
+    "savedPreviewUnavailable": "Düzenleme kaydedildi. Immich önizlemesi kullanılamıyor.",
     "remoteUnavailable": "Fotoğraf kullanılamıyor. Immich bağlantınızı kontrol edin.",
     "search": "Arama",
     "storage": {

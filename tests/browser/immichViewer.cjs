@@ -75,6 +75,7 @@ function installBackend(offline = false) {
               await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
             }
           }
+          if (args.assetId === 'out' && args.preview && window.badPreview && !args.refresh) return new ArrayBuffer(4);
           if (args.assetId === 'out' && !window.outputReady) throw 'missing';
           const canvas = document.createElement('canvas');
           canvas.width = 100;
@@ -452,8 +453,8 @@ test('persistent preview failures back off even while login succeeds', async (t)
   assert.equal(await page.evaluate(() => window.connects), 2);
 });
 
-async function saveEdit(t) {
-  const { page } = await openNarrowViewer(t, false);
+async function saveEdit(t, setup) {
+  const { page } = await openNarrowViewer(t, false, setup);
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Edit Image').click();
   await page.waitForFunction(() => !!window.finishDownload);
@@ -485,16 +486,25 @@ test('saving keeps the edit visible until Immich provides the new preview', asyn
   await page.evaluate(() => {
     window.outputReady = true;
   });
-  await page.waitForFunction(() => window.previews.filter((id) => id === 'out').length >= 2);
-  await page.waitForTimeout(300);
+  await dialog.getByAltText('render.jpg').and(dialog.locator('[data-ready="true"]')).waitFor();
   assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 0, 255]);
   assert.equal(await dialog.getByRole('alert').count(), 0);
 });
 
 test('a permanently missing Immich preview reports the failure and keeps the edit visible', async (t) => {
   const { page, dialog } = await saveEdit(t);
-  await dialog.getByRole('alert').filter({ hasText: 'Photo unavailable' }).waitFor({ timeout: 8000 });
+  await dialog.getByRole('alert').filter({ hasText: 'Edit saved' }).waitFor({ timeout: 8000 });
   assert.deepEqual(await dialog.evaluate(visiblePixel), [255, 0, 0]);
   const attempts = await page.evaluate(() => window.previews.filter((id) => id === 'out').length);
   assert.ok(attempts > 1 && attempts <= 5);
+});
+
+test('a corrupt saved preview is fetched again without reusing the corrupt cache entry', async (t) => {
+  const { dialog } = await saveEdit(t, () => {
+    window.badPreview = true;
+    window.outputReady = true;
+  });
+  await dialog.getByAltText('render.jpg').and(dialog.locator('[data-ready="true"]')).waitFor();
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 0, 255]);
+  assert.equal(await dialog.getByRole('alert').count(), 0);
 });

@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Версію збережено на пристрої. Вона очікує на надсилання в Immich."
     },
+    "savedPreviewUnavailable": "Зміни збережено. Попередній перегляд в Immich недоступний.",
     "remoteUnavailable": "Фото недоступне. Перевірте з’єднання з Immich.",
     "search": "Пошук",
     "storage": {

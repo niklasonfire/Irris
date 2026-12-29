@@ -53,6 +53,7 @@
     "queue": {
       "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."
     },
+    "savedPreviewUnavailable": "Pakeitimai išsaugoti. „Immich“ peržiūra nepasiekiama.",
     "remoteUnavailable": "Nuotrauka nepasiekiama. Patikrinkite ryšį su „Immich“.",
     "search": "Paieška",
     "storage": {

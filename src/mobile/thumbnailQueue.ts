@@ -35,11 +35,19 @@ interface ThumbnailRequest {
   version: string;
   preview?: boolean;
   person?: boolean;
+  device?: boolean;
   offline?: boolean;
 }
 
-export function thumbnailKey({ scope, assetId, version, preview = false, person = false }: ThumbnailRequest) {
-  return JSON.stringify([scope, assetId, version, preview, person]);
+export function thumbnailKey({
+  scope,
+  assetId,
+  version,
+  preview = false,
+  person = false,
+  device = false,
+}: ThumbnailRequest) {
+  return JSON.stringify([scope, assetId, version, preview, person, device]);
 }
 
 export function hasThumbnail(options: ThumbnailRequest) {
@@ -72,7 +80,7 @@ function schedule() {
       if (!job.users.size) {
         pending.delete(key);
         job.resolve(null);
-        if (job.requestId) void invoke('mobile_immich_cancel', { requestId: job.requestId });
+        if (job.requestId && !job.options.device) void invoke('mobile_immich_cancel', { requestId: job.requestId });
       } else if (!job.requestId) {
         queue.push({ key, job, priority: Math.min(...job.users.values()) });
       }
@@ -87,14 +95,19 @@ function schedule() {
 
 async function download(key: string, job: Job) {
   running++;
-  const { preview = false, person = false, offline, ...options } = job.options;
+  const { preview = false, person = false, offline, device, ...options } = job.options;
   let retry = false;
   try {
     const requestId = uuid();
     job.requestId = requestId;
-    const bytes = await invoke<ArrayBuffer>('mobile_immich_thumbnail', { ...options, preview, person, requestId });
+    const bytes = device
+      ? await invoke<string>('mobile_device_image', { id: options.assetId, preview })
+      : await invoke<ArrayBuffer>('mobile_immich_thumbnail', { ...options, preview, person, requestId });
     if (pending.get(key) !== job) return;
-    const image = new Blob([bytes]);
+    const image =
+      typeof bytes === 'string'
+        ? new Blob([Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0))], { type: 'image/jpeg' })
+        : new Blob([bytes]);
     remember(key, image, preview);
     job.resolve(image);
   } catch {

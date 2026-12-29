@@ -65,3 +65,32 @@ test('the 16 MiB thumbnail cache evicts by bytes, preserves recent hits and clea
   clearThumbnailMemory();
   assert.equal(hasThumbnail(image('first')), false);
 });
+
+test('device and Immich previews share five slots without displacing gallery thumbnails', async (t) => {
+  const { started, finish } = backend(t);
+  const load = async (id, preview = true) => {
+    const request = acquireThumbnail({ ...image(id), preview });
+    await tick();
+    finish();
+    await request.promise;
+  };
+  await load('tile', false);
+  for (const id of ['a', 'b', 'c', 'd', 'e']) await load(id);
+  const invoke = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = (command, args) => {
+    if (command !== 'mobile_device_image') return invoke(command, args);
+    started.push('local:' + args.id);
+    return 'AQID';
+  };
+  const device = { ...image('device'), preview: true, device: true };
+  const ahead = acquireThumbnail(device, 'ahead');
+  const current = acquireThumbnail(device);
+  ahead.release();
+  await tick();
+  assert.equal(started.at(-1), 'local:device');
+  assert.equal((await current.promise).size, 3);
+  assert.equal((await acquireThumbnail(device).promise).size, 3);
+  assert.equal(hasThumbnail(image('tile')), true);
+  await load('a');
+  assert.deepEqual(started, ['tile', 'a', 'b', 'c', 'd', 'e', 'local:device', 'a']);
+});

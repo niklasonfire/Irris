@@ -88,7 +88,7 @@ async function openLight(t, viewport, photo, scale) {
   return { page, button, editor, slider, image };
 }
 
-test('Light gives the photo the space above the controls and restores the normal view on cancel', async (t) => {
+test('Light keeps the photo above its controls and preserves the top edge on cancel', async (t) => {
   const { page, button, editor, slider, image } = await openLight(
     t,
     { width: 320, height: 640 },
@@ -129,7 +129,8 @@ test('Light gives the photo the space above the controls and restores the normal
   await settle();
   const normal = await image.boundingBox();
   const nav = await editor.locator('nav').boundingBox();
-  assert.ok(Math.abs(2 * normal.y + normal.height - (header.y + header.height + nav.y)) < 1);
+  assert.equal(normal.y, photo.y);
+  assert.ok(normal.y + normal.height <= nav.y - 12);
 });
 
 test('vertical swipes follow the finger and horizontal swipes edit only the highlighted parameter', async (t) => {

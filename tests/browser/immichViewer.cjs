@@ -9,7 +9,7 @@ function installBackend() {
     originalFileName: id + '.jpg',
     fileCreatedAt: '2026-01-01T10:00:00Z',
     width: 100,
-    height: 100,
+    height: 75,
     version: '1',
     thumbhash: null,
   }));
@@ -33,20 +33,33 @@ function installBackend() {
           return '/photos';
         case 'load_settings':
           return { language: 'en' };
+        case 'load_metadata':
+          return { adjustments: null };
+        case 'load_image':
+          return new Promise((resolve) => {
+            window.finishLoad = () => resolve({ width: 100, height: 75, is_raw: false });
+          });
+        case 'calculate_auto_adjustments':
+          return { exposure: 1 };
+        case 'apply_adjustments':
         case 'mobile_immich_thumbnail': {
           const canvas = document.createElement('canvas');
-          canvas.width = canvas.height = 100;
+          canvas.width = 100;
+          canvas.height = 75;
           const ctx = canvas.getContext('2d');
-          ctx.fillStyle = { a: 'red', b: 'green', c: 'blue' }[args.assetId];
-          ctx.fillRect(0, 0, 100, 100);
+          ctx.fillStyle = { a: 'red', b: 'green', c: 'blue' }[args.assetId ?? 'a'];
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
           return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         }
         case 'mobile_immich_pin_status':
           return new Promise((resolve, reject) => window.pending.push({ id: args.photo.id, resolve, reject }));
+        case 'mobile_immich_open':
+          return new Promise((resolve) => {
+            window.finishDownload = () => resolve({ path: '/photos/a.jpg', assetId: 'a', offline: false });
+          });
         case 'mobile_immich_unpin':
         case 'mobile_immich_prepare_pin':
-        case 'mobile_immich_open':
-          window.actions.push([command, args.assetId ?? args.selection.assetId]);
+          window.actions.push([command, args.assetId]);
           throw 'offline';
         default:
           return [];
@@ -55,6 +68,63 @@ function installBackend() {
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
+
+test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 34, bottom: 14 } });
+  page.setDefaultTimeout(10000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('a.jpg').tap();
+  const preview = page.getByAltText('a.jpg');
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  const image = editor.locator('img').first();
+  async function bounds(photo) {
+    await photo.evaluate((img) => img.decode());
+    return photo.boundingBox();
+  }
+  const opened = await bounds(preview);
+  await button('Zoom In').tap();
+  const zoomed = await bounds(preview);
+  assert.equal(zoomed.y, opened.y);
+  assert.equal(zoomed.width, opened.width * 2);
+  await button('Reset Zoom').tap();
+  assert.deepEqual(await bounds(preview), opened);
+  await button('Edit Image').tap();
+  await button('Cancel Download').waitFor();
+  const downloading = await bounds(preview);
+  await page.evaluate(() => window.finishDownload());
+  await page.waitForFunction(() => !!window.finishLoad);
+  const loading = await bounds(image);
+  await editor.evaluate((dialog) => {
+    window.startupFrames = [];
+    function sample() {
+      const { x, y, width, height } = dialog.querySelector('img').getBoundingClientRect();
+      window.startupFrames.push({ x, y, width, height });
+      if (!dialog.querySelector('nav button:enabled')) requestAnimationFrame(sample);
+    }
+    sample();
+    window.finishLoad();
+  });
+  await editor.locator('nav button:enabled').first().waitFor();
+  const ready = await bounds(image);
+  await button('Tools').tap();
+  await button('Auto Adjust').tap();
+  await editor.getByRole('button', { name: 'Confirm', disabled: false }).waitFor();
+  const editing = await bounds(image);
+  await button('Confirm').tap();
+  await button('Tools').waitFor();
+  const confirmed = await bounds(image);
+  assert.deepEqual(editing, { x: 0, y: 106, width: 360, height: 270 });
+  const startup = await page.evaluate(() => window.startupFrames);
+  for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, confirmed })) {
+    assert.deepEqual(rect, editing, phase);
+  }
+});
 
 test('Immich preview keeps Edit and cloud targets stable through slow, reversed and failed pin lookups', async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });

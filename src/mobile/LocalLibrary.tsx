@@ -605,15 +605,12 @@ function LocalViewer({
       role="dialog"
       aria-modal="true"
       aria-label={facts.originalFileName}
-      className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-canvas"
+      className="photo-screen z-10 flex overflow-hidden"
     >
-      <div
-        className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden select-none"
-        {...handlers}
-      >
+      <div className="viewer-area grid place-items-center" {...handlers}>
         {photo ? (
           <img
-            className="pointer-events-none absolute inset-0 size-full object-contain"
+            className="viewer-image"
             style={{ transform }}
             src={convertFileSrc(photo.previewPath)}
             alt={facts.originalFileName}

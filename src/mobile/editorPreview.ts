@@ -1,8 +1,25 @@
-export function fitPreview(size: { width: number; height: number }, aspect: number, active: boolean) {
-  const margin = active ? Math.min(16, size.height / 8) : 0;
+interface Size {
+  width: number;
+  height: number;
+}
+
+export function fitPreview(size: Size, aspect: number) {
+  const margin = Math.min(16, size.height / 8);
   const width = Math.min(size.width, (size.height - 2 * margin) * aspect);
   const height = width / aspect;
-  return { width, height, top: active ? margin : (size.height - height) / 2 };
+  return { width, height, top: margin };
+}
+
+// Keep a zoomed photo within reach and return it to its top inset at fit.
+export function limitPreviewPan(size: Size, photo: Size & { top: number }, scale: number, x: number, y: number) {
+  const limitX = Math.max(0, (photo.width * scale - size.width) / 2);
+  const limitY = Math.max(0, (photo.height * scale - size.height) / 2);
+  const offsetY = Math.min(((scale - 1) * photo.height) / 2, (size.height - photo.height) / 2 - photo.top);
+  return {
+    scale,
+    x: Math.max(-limitX, Math.min(limitX, x)),
+    y: Math.max(offsetY - limitY, Math.min(offsetY + limitY, y)),
+  };
 }
 
 interface Range {

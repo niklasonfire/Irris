@@ -1,10 +1,10 @@
-import { digits, fitPreview, parseValue, steppedValue } from './editorPreview';
+import { digits, fitPreview, limitPreviewPan, parseValue, steppedValue } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
 import MobileHistory from './MobileHistory';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import { ResourceAlert, useResources } from './MobileResources';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   ChartNoAxesCombined,
@@ -249,26 +249,27 @@ export default function MobileEditor(props: MobileEditorProps) {
       role="dialog"
       aria-modal="true"
       aria-label={t('contextMenus.editor.editImage')}
-      className="fixed inset-0 z-20 flex flex-col bg-canvas select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      className="photo-screen z-20 flex select-none"
     >
       {session ? (
         <Studio {...props} session={session} />
       ) : (
         <>
-          {preview && <img className="absolute inset-0 h-full w-full object-contain" src={preview} alt="" />}
-          <button
-            className={iconButton + ' relative m-2 bg-black/60'}
-            aria-label={t('modals.confirm.cancel')}
-            onClick={onClose}
-          >
-            <X />
-          </button>
-          {failed ? (
+          <div className="viewer-header">
+            <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={onClose}>
+              <X />
+            </button>
+          </div>
+          <div className="viewer-area">
+            {preview && <img className="viewer-image" src={preview} alt="" />}
+            {!failed && (
+              <LoaderCircle className="absolute inset-0 m-auto animate-spin rounded-full bg-black/60 p-2" size={44} />
+            )}
+          </div>
+          {failed && (
             <p role="alert" className={alertStyle}>
               {t('mobile.openFailed')} · {failed}
             </p>
-          ) : (
-            <LoaderCircle className="absolute inset-0 m-auto animate-spin rounded-full bg-black/60 p-2" size={44} />
           )}
         </>
       )}
@@ -354,7 +355,8 @@ function Studio({
     setParameters,
     setDragging,
   };
-  const { width, height, top } = fitPreview(size, aspect, !!tool);
+  const photo = fitPreview(size, aspect);
+  const { width, height, top } = photo;
   const resolution =
     width &&
     calculateTargetResolution(
@@ -394,13 +396,17 @@ function Studio({
     !original &&
     frame.adjustments === shown &&
     !frame.interactive;
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Measure before the first paint so the loading preview never collapses to zero.
+    const target = area.current!;
+    const { width, height } = target.getBoundingClientRect();
+    setSize({ width, height });
     const observer = new ResizeObserver(([entry]) => {
       setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
       setView(fit);
       setScale(1);
     });
-    observer.observe(area.current!);
+    observer.observe(target);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer.current);
@@ -553,18 +559,12 @@ function Studio({
       const rect = event.currentTarget.getBoundingClientRect();
       const zoom = clamp(touch.view.scale * (touch.distance ? point.distance / touch.distance : 1), 1, 12);
       const ratio = zoom / touch.view.scale;
-      const limitX = Math.max(0, (width * zoom - size.width) / 2);
       const centerY = top + height / 2;
-      const limitY = Math.max(0, (height * zoom - size.height) / 2);
-      // Zoom around the actual photo center. Restore the top inset at fit.
-      const offsetY = Math.min(((zoom - 1) * height) / 2, size.height / 2 - centerY);
       const x = touch.x - rect.left - rect.width / 2,
         y = touch.y - rect.top - centerY;
-      setView({
-        scale: zoom,
-        x: clamp(x + dx - (x - touch.view.x) * ratio, -limitX, limitX),
-        y: clamp(y + dy - (y - touch.view.y) * ratio, offsetY - limitY, offsetY + limitY),
-      });
+      setView(
+        limitPreviewPan(size, photo, zoom, x + dx - (x - touch.view.x) * ratio, y + dy - (y - touch.view.y) * ratio),
+      );
     } else if (touch.axis === 'y') {
       const next = clamp(touch.index - dy / parameterHeight, 0, parameters.length - 1);
       // Discard overscroll so reversing at either end moves the list immediately.
@@ -623,7 +623,7 @@ function Studio({
   return (
     <>
       <div inert={!!sheet || saving} className="relative flex min-h-0 flex-1 flex-col">
-        <header className="flex min-h-14 shrink-0 items-center px-2">
+        <header className="flex min-h-(--photo-header) shrink-0 items-center px-2">
           {tool ? (
             <>
               <h2 className="mx-2 flex-1 truncate text-lg font-medium">
@@ -881,7 +881,7 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
+          <nav className="grid min-h-(--photo-nav) shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
             {nav.map(({ label, Icon, action }) => (
               <button
                 key={label}

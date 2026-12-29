@@ -3,6 +3,7 @@ import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichTh
 import { Channel, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
+import { fitPreview, limitPreviewPan } from './editorPreview';
 import {
   Layers,
   Cloud,
@@ -168,11 +169,9 @@ export function PhotoInfo({
 }
 
 const fit = { x: 0, y: 0, scale: 1 };
-function clamp(value: number, limit: number) {
-  return Math.max(-limit, Math.min(limit, value));
-}
 
 export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: (x: number, y: number) => void) {
+  const area = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, PointerEvent>());
   const start = useRef<PointerEvent | null>(null);
   const [view, setView] = useState(fit);
@@ -192,14 +191,18 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
     start.current = pointers.current.size === 1 && view.scale === 1 ? event : null;
   }
 
+  function geometry() {
+    const rect = area.current!.getBoundingClientRect();
+    return { rect, image: fitPreview(rect, imageRatio.current || rect.width / rect.height) };
+  }
+
   function move(event: PointerEvent) {
     const previous = pointers.current.get(event.pointerId);
     if (!previous) return;
     pointers.current.set(event.pointerId, event);
     if (start.current || pointers.current.size > 2) return;
     const other = Array.from(pointers.current.values()).find((p) => p.pointerId !== event.pointerId);
-    const { width, height, left, top } = event.currentTarget.getBoundingClientRect();
-    const aspect = imageRatio.current || width / height;
+    const { rect, image } = geometry();
     const deltaX = event.clientX - previous.clientX;
     const deltaY = event.clientY - previous.clientY;
     const distance = (p: PointerEvent, q: PointerEvent) => Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY);
@@ -208,19 +211,15 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
       if (other) {
         const factor = distance(event, other) / Math.max(1, distance(previous, other));
         scale = Math.max(1, Math.min(8, current.scale * factor));
-        const focalX = (previous.clientX + other.clientX - width) / 2 - left;
-        const focalY = (previous.clientY + other.clientY - height) / 2 - top;
+        const focalX = (previous.clientX + other.clientX - rect.width) / 2 - rect.left;
+        const focalY = (previous.clientY + other.clientY - image.height) / 2 - rect.top - image.top;
         x += (x - focalX) * (scale / current.scale - 1) + deltaX / 2;
         y += (y - focalY) * (scale / current.scale - 1) + deltaY / 2;
       } else {
         x += deltaX;
         y += deltaY;
       }
-      return {
-        scale,
-        x: clamp(x, Math.max(0, Math.min(width, height * aspect) * scale - width) / 2),
-        y: clamp(y, Math.max(0, Math.min(height, width / aspect) * scale - height) / 2),
-      };
+      return limitPreviewPan(rect, image, scale, x, y);
     });
   }
 
@@ -235,10 +234,13 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
   }
 
   return {
-    handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end },
+    handlers: { ref: area, onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end },
     imageRatio,
     zoomed: view.scale > 1,
-    toggleZoom: () => setView(view.scale === 1 ? { ...fit, scale: 2 } : fit),
+    toggleZoom: () => {
+      const { rect, image } = geometry();
+      setView(view.scale === 1 ? limitPreviewPan(rect, image, 2, 0, 0) : fit);
+    },
     transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
   };
 }
@@ -464,32 +466,32 @@ function PhotoView({
         else dismiss();
       }}
       aria-label={photo.originalFileName}
-      className="fixed inset-0 size-full max-h-none max-w-none overflow-hidden bg-canvas text-ink open:flex open:flex-col"
+      className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
-      <div inert={!!original} className="relative min-h-0 flex-1 touch-none overflow-hidden select-none" {...handlers}>
-        <div className="pointer-events-none size-full" style={{ transform }}>
-          {(thumbnail || hash) && (
-            <img
-              className="absolute inset-0 size-full object-contain transition-opacity data-[ready=true]:opacity-0"
-              data-ready={ready}
-              src={thumbnail || hash}
-              alt=""
-            />
-          )}
-          {preview && (
-            <img
-              className="absolute inset-0 size-full object-contain opacity-0 transition-opacity data-[ready=true]:opacity-100"
-              data-ready={ready}
-              src={preview}
-              alt={photo.originalFileName}
-              onLoad={({ currentTarget }) => {
-                imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
-                setReady(true);
-              }}
-              onError={() => setFailed(true)}
-            />
-          )}
-        </div>
+      <div inert={!!original} className="viewer-area" {...handlers}>
+        {(thumbnail || hash) && (
+          <img
+            className="viewer-image transition-opacity data-[ready=true]:opacity-0"
+            style={{ transform }}
+            data-ready={ready}
+            src={thumbnail || hash}
+            alt=""
+          />
+        )}
+        {preview && (
+          <img
+            className="viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100"
+            style={{ transform }}
+            data-ready={ready}
+            src={preview}
+            alt={photo.originalFileName}
+            onLoad={({ currentTarget }) => {
+              imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              setReady(true);
+            }}
+            onError={() => setFailed(true)}
+          />
+        )}
       </div>
       <div inert={!!original || !!choices || !!plan || progress !== undefined} className="viewer-header">
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>

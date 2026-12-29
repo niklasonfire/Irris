@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fitPreview, parseValue } from '../src/mobile/editorPreview.ts';
 
-test('a tool fits landscape, square and portrait photos against the top margin on a small screen', () => {
+test('the preview fits landscape, square and portrait photos against the same top margin', () => {
   const size = { width: 320, height: 420 };
-  assert.deepEqual(fitPreview(size, 2, true), { width: 320, height: 160, top: 16 });
-  assert.deepEqual(fitPreview(size, 1, true), { width: 320, height: 320, top: 16 });
-  assert.deepEqual(fitPreview(size, 0.5, true), { width: 194, height: 388, top: 16 });
-  assert.deepEqual(fitPreview(size, 2, false), { width: 320, height: 160, top: 130 });
+  assert.deepEqual(fitPreview(size, 2), { width: 320, height: 160, top: 16 });
+  assert.deepEqual(fitPreview(size, 1), { width: 320, height: 320, top: 16 });
+  assert.deepEqual(fitPreview(size, 0.5), { width: 194, height: 388, top: 16 });
 });
 
 test('precise exposure accepts signed decimal input and rejects invalid or out-of-range values', () => {

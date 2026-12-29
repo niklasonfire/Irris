@@ -1,8 +1,8 @@
 import { useIdleThumbnails } from './useIdleThumbnails';
-import { DeviceTile, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
+import { DeviceTile, isDevicePath, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import { localOriginals } from './gallery';
 import type { Photo } from './ImmichThumbnail';
-import { useGalleryChecksums } from './useGalleryChecksums';
+import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
@@ -70,10 +70,6 @@ export default function LocalLibrary({
 
   const [selection, setSelection] = useState<string[]>();
   const device = useDeviceAlbums(visible);
-  const removed = !!selected?.startsWith('device:') && !device.photos.has(selected);
-  useEffect(() => {
-    if (removed) onSelect(null);
-  }, [removed, onSelect]);
   const combined = useMemo(
     () => (selection || !device.images.length ? images : [...(images ?? []), ...device.images]),
     [images, device.images, selection],
@@ -187,7 +183,7 @@ export default function LocalLibrary({
   }
 
   useEffect(() => {
-    if (!selected || virtual || selected.startsWith('device:')) return;
+    if (!selected || virtual || isDevicePath(selected)) return;
     let active = true;
     void invoke<boolean>('mobile_document_status', { path: selected, persist: false })
       .catch(() => false)
@@ -278,9 +274,12 @@ export default function LocalLibrary({
     () => localOriginals(combined ?? [], combinedChecksums, unavailable),
     [combined, combinedChecksums, unavailable],
   );
-  useIdleThumbnails(timeline, combined, combinedChecksums, unavailable, scanning);
+  const pending = scanning || device.scanning;
+  const deferDownloads = useDeferDownloads(pending);
+  useIdleThumbnails(timeline, combined, combinedChecksums, unavailable, pending);
   function preview(item: Photo | string) {
     const path = typeof item === 'string' ? item : item.checksum && originals.get(item.checksum);
+    if (path && isDevicePath(path) && !device.photos.has(path)) return;
     return path ? (thumbnails[path] ?? { path, device: device.photos.get(path) }) : undefined;
   }
 
@@ -373,7 +372,7 @@ export default function LocalLibrary({
           local={{
             images: combined,
             checksums: combinedChecksums,
-            scanning,
+            scanning: deferDownloads,
             unavailable,
             preview,
             cached,
@@ -437,7 +436,10 @@ export default function LocalLibrary({
             ),
             tile: ({ path }) => {
               const media = device.photos.get(path);
-              if (media) return <DeviceTile key={path} photo={media} open={() => openLocal(path)} />;
+              if (media)
+                return (
+                  <DeviceTile key={path} photo={media} failed={() => markBroken(path)} open={() => openLocal(path)} />
+                );
               const thumbnail = thumbnails[path];
               return (
                 <button
@@ -478,8 +480,7 @@ export default function LocalLibrary({
             },
             viewer: (navigate, openRemote, remote) =>
               selected &&
-              !editing &&
-              !removed && (
+              !editing && (
                 <LocalViewer
                   key={selected}
                   path={selected}
@@ -648,13 +649,18 @@ function LocalViewer({
   const [fallback, setFallback] = useState(remote);
   if (remote && remote !== fallback) setFallback(remote);
   useEffect(() => {
-    if (unavailable && fallback && !retain) openRemote(fallback);
-  }, [unavailable, fallback, retain, openRemote]);
+    if (!unavailable || retain) return;
+    if (fallback) openRemote(fallback);
+    else if (isDevicePath(path) && !device) close();
+  }, [unavailable, fallback, retain, openRemote, close, path, device]);
   useEffect(() => {
-    if (!path.startsWith('device:') && photo === undefined)
+    if (!isDevicePath(path) && photo === undefined)
       void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
   }, [path, photo]);
   const preview = useDevicePreview(device);
+  useEffect(() => {
+    if (preview === null && !unavailable) failed();
+  }, [preview, unavailable, failed]);
   const { date, time } = captureMoment(image?.exif);
   const facts = {
     originalFileName: device?.name ?? nameOf(path),

@@ -11,13 +11,9 @@ export function useGalleryChecksums(
   const reportFailure = useEffectEvent(onError);
   const [cached, setCached] = useState<CachedMatches>();
   const [checksums, setChecksums] = useState<Record<string, string>>({});
-  const [scanning, setScanning] = useState(true);
+  const [scannedImages, setScannedImages] = useState<ImageFile[]>();
+  const scanning = !images || scannedImages !== images;
   const [missing, setMissing] = useState(new Set<string>());
-  // Give the cached checksum lookup a head start without blocking a cold library scan.
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setScanning(false), 300);
-    return () => window.clearTimeout(timeout);
-  }, []);
   const scope = timeline?.offline ? timeline.scope : undefined;
   useEffect(() => {
     setCached(undefined);
@@ -48,7 +44,7 @@ export function useGalleryChecksums(
           });
         }
       }
-      if (active) setScanning(false);
+      if (active) setScannedImages(images);
       if (active && scope && paths.length) {
         const matches = await invoke<string[]>('mobile_gallery_matches', { scope, checksums: Object.values(known) });
         if (active) setCached({ scope, matches: new Set(matches) });
@@ -56,7 +52,7 @@ export function useGalleryChecksums(
     }
     void scan(images.filter((image) => !image.is_virtual_copy).map((image) => image.path)).catch(() => {
       if (active) {
-        setScanning(false);
+        setScannedImages(images);
         reportFailure();
       }
     });
@@ -66,4 +62,18 @@ export function useGalleryChecksums(
   }, [images, scope]);
 
   return { checksums, scanning, missing, cached: offlineMatches(timeline, cached) };
+}
+
+// Only bound foreground waiting. Idle prefetch must wait for the real scan to finish.
+export function useDeferDownloads(scanning: boolean) {
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    if (!scanning) {
+      setStalled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStalled(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [scanning]);
+  return scanning && !stalled;
 }

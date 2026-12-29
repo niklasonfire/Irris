@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ImageFile } from '@rapidraw/types/library';
 import { Images, ImageOff, LoaderCircle } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface DevicePhoto {
@@ -10,6 +10,14 @@ export interface DevicePhoto {
   version: string;
   modified: number;
 }
+const prefix = 'device:';
+export function isDevicePath(path: string) {
+  return path.startsWith(prefix);
+}
+function devicePath(photo: DevicePhoto) {
+  return prefix + photo.id + ':' + photo.version;
+}
+
 interface Snapshot {
   access: 'full' | 'limited' | 'denied';
   albums: Record<string, string>;
@@ -30,6 +38,8 @@ export function useDeviceAlbums(active: boolean) {
   const { t } = useTranslation();
   const [albums, setAlbums] = useState(savedAlbums);
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [listed, setListed] = useState<string[]>();
+  const [scanned, setScanned] = useState<Map<string, DevicePhoto>>();
   const [expanded, setExpanded] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -43,10 +53,16 @@ export function useDeviceAlbums(active: boolean) {
     let current = true;
     void invoke<Snapshot>('mobile_device_albums', { albums, request: false })
       .then((result) => {
-        if (current) setSnapshot(result);
+        if (current) {
+          setSnapshot(result);
+          setListed(albums);
+        }
       })
       .catch(() => {
-        if (current) setSnapshot(undefined);
+        if (current) {
+          setSnapshot(undefined);
+          setListed(albums);
+        }
       });
     return () => {
       document.removeEventListener('visibilitychange', resume);
@@ -67,7 +83,7 @@ export function useDeviceAlbums(active: boolean) {
 
   const photos = useMemo(() => {
     const result = new Map<string, DevicePhoto>();
-    for (const photo of snapshot?.photos ?? []) result.set('device:' + photo.id + ':' + photo.version, photo);
+    for (const photo of snapshot?.photos ?? []) result.set(devicePath(photo), photo);
     return result;
   }, [snapshot]);
   const images = useMemo(
@@ -105,7 +121,11 @@ export function useDeviceAlbums(active: boolean) {
         setChecksums(Object.fromEntries(cache));
       }
     }
-    void scan().catch(() => {});
+    void scan()
+      .catch(() => {})
+      .finally(() => {
+        if (current) setScanned(photos);
+      });
     return () => {
       current = false;
     };
@@ -149,7 +169,8 @@ export function useDeviceAlbums(active: boolean) {
         ))}
     </div>
   );
-  return { photos, images, toggle, picker, checksums };
+  const scanning = albums.length > 0 && (listed !== albums || scanned !== photos);
+  return { photos, images, toggle, picker, checksums, scanning };
 }
 
 // Limit outstanding native calls, skipping tiles that already scrolled away.
@@ -177,8 +198,12 @@ export function useDeviceImage(photo?: DevicePhoto) {
   return id ? src : undefined;
 }
 
-export function DeviceTile({ photo, open }: { photo: DevicePhoto; open: () => void }) {
+export function DeviceTile({ photo, open, failed }: { photo: DevicePhoto; open: () => void; failed: () => void }) {
   const src = useDeviceImage(photo);
+  const reportFailure = useEffectEvent(failed);
+  useEffect(() => {
+    if (src === null) reportFailure();
+  }, [src]);
   return (
     <button
       aria-label={photo.name}
@@ -186,7 +211,7 @@ export function DeviceTile({ photo, open }: { photo: DevicePhoto; open: () => vo
       onClick={open}
     >
       {src ? (
-        <img src={src} alt="" className="h-full w-full object-cover" />
+        <img src={src} onError={failed} alt="" className="h-full w-full object-cover" />
       ) : src === null ? (
         <ImageOff />
       ) : (

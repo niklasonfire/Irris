@@ -42,6 +42,7 @@ function installBackend(offline) {
         case 'list_images_recursive':
           return present ? [{ path, modified: 1760000000 }] : [];
         case 'mobile_gallery_checksums':
+          await new Promise((resolve) => setTimeout(resolve, 650));
           return { [path]: checksum };
         case 'plugin:event|listen':
           events.set(args.event, callbacks.get(args.handler));

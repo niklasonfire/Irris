@@ -29,7 +29,15 @@ function installBackend() {
             scope: 'photos',
             more: false,
             offline: true,
-            items: [{ id: 'one', originalFileName: 'cloud.jpg', checksum, fileCreatedAt: '2026-01-01T10:00:00Z' }],
+            items: [
+              {
+                id: 'one',
+                version: '1',
+                originalFileName: 'cloud.jpg',
+                checksum,
+                fileCreatedAt: '2026-01-01T10:00:00Z',
+              },
+            ],
           };
         case 'mobile_immich_stacks':
           if (window.stacked)
@@ -54,6 +62,7 @@ function installBackend() {
             snapshots: [],
           };
         case 'mobile_immich_thumbnail':
+          if (!args.preview) window.remoteTile = true;
           if (args.preview) window.previews.push(args.assetId);
           return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         case 'mobile_immich_resume':
@@ -74,8 +83,11 @@ function installBackend() {
             photos: args.albums.includes('a') ? window.photos : [],
           };
         case 'mobile_device_checksums':
+          if (window.slow) await new Promise((resolve) => setTimeout(resolve, 650));
           return { 1: checksum };
         case 'mobile_device_image':
+          if (window.failure === 'tile') window.failedTile = true;
+          if (window.failure === (args.preview ? 'preview' : 'tile')) throw Error('unavailable');
           if (args.preview) window.previews.push(args.id);
           return canvas.toDataURL('image/jpeg').split(',')[1];
         default:
@@ -92,6 +104,9 @@ test('device albums persist, reconcile on resume and open locally with limited p
   const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
   page.setDefaultTimeout(5000);
   await page.addInitScript(installBackend);
+  await page.addInitScript(() => {
+    window.slow = true;
+  });
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Device albums').click();
@@ -100,12 +115,14 @@ test('device albums persist, reconcile on resume and open locally with limited p
   await button('camera.jpg').waitFor();
   await page.reload();
   await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).waitFor();
+  assert.equal(await page.evaluate(() => !!window.remoteTile), false);
   await button('edit.jpg').waitFor();
   await button('camera.jpg')
     .locator('img')
     .evaluate((image) => image.decode());
   await button('camera.jpg').click();
   await page.getByAltText('camera.jpg', { exact: true }).evaluate((image) => image.decode());
+  await page.getByRole('dialog').getByRole('button').first().click();
   await page.evaluate(() => {
     window.photos = [
       { id: '1', name: 'changed.jpg', modified: 1760000001, version: '2' },
@@ -172,3 +189,33 @@ test('stack preview uses a matching device photo without downloading its remote 
   assert.deepEqual(await page.evaluate(() => window.previews), ['cover', '1']);
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });
+
+for (const failure of ['revoked', 'tile', 'preview']) {
+  test('device match falls back to Immich on ' + failure, async (t) => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+    page.setDefaultTimeout(4000);
+    await page.addInitScript(installBackend);
+    await page.addInitScript((failure) => {
+      localStorage.setItem('irris-device-albums', '["a"]');
+      window.failure = failure;
+    }, failure);
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    if (failure === 'tile') {
+      await page.waitForFunction(() => window.failedTile);
+      await page.getByRole('button', { name: 'cloud.jpg' }).click();
+    } else {
+      await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).click();
+      if (failure === 'revoked') {
+        await page.getByAltText('camera.jpg').evaluate((image) => image.decode());
+        await page.evaluate(() => {
+          window.access = 'denied';
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+    }
+    await page.getByAltText('cloud.jpg').evaluate((image) => image.decode());
+    assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+  });
+}

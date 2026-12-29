@@ -3,7 +3,7 @@ import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved } from './ImmichViewer';
-import { Thumbnail, type Photo } from './ImmichThumbnail';
+import { outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
 import { mergeGallery, type GalleryItem } from './gallery';
 import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
@@ -227,7 +227,8 @@ export function ImmichLibrary({
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void load(result.month, result.page + 1);
       },
-      { root: grid.current, rootMargin: '160px' },
+      // Fetch the next page before its tiles enter the thumbnail buffer.
+      { root: grid.current, rootMargin: '480px 0px' },
     );
     // Older local imports can extend well past the last loaded page of the timeline.
     const remote = grid.current?.querySelectorAll('[data-remote]');
@@ -308,10 +309,11 @@ export function ImmichLibrary({
       (entries) => {
         const paths = entries
           .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => Number(outsideGrid(a)) - Number(outsideGrid(b)))
           .map((entry) => entry.target.getAttribute('data-path')!);
         if (paths.length) void invoke('update_thumbnail_queue', { paths }).catch(() => reportFailure());
       },
-      { root: grid.current, rootMargin: '200px' },
+      { root: grid.current, rootMargin: thumbnailMargin },
     );
     grid.current.querySelectorAll('[data-path]').forEach((button) => observer.observe(button));
     return () => observer.disconnect();
@@ -403,7 +405,7 @@ export function ImmichLibrary({
                                 aria-label={photo.originalFileName}
                                 onClick={() => open(photo)}
                               >
-                                <Thumbnail scope={scope} photo={photo} />
+                                <Thumbnail scope={scope} photo={photo} grid={grid} />
                               </button>
                             )}
                         {cloud && (

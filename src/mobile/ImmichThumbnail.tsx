@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { ImageOff } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, startTransition, useEffect, useRef, useState } from 'react';
 import { thumbHashToDataURL } from 'thumbhash';
 
 export interface Photo {
@@ -15,6 +15,7 @@ export interface Photo {
 }
 
 interface Props {
+  grid?: RefObject<HTMLDivElement | null>;
   person?: boolean;
   scope: string;
   photo: Pick<Photo, 'id' | 'version' | 'originalFileName'> & Partial<Pick<Photo, 'width' | 'height' | 'thumbhash'>>;
@@ -96,7 +97,7 @@ export function placeholder(hash: string | null) {
   }
 }
 
-function VisibleThumbnail({ scope, photo, person }: Props) {
+function ThumbnailCanvas({ scope, photo, person }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const { id, version, width, height, thumbhash, originalFileName } = photo;
@@ -159,22 +160,36 @@ function VisibleThumbnail({ scope, photo, person }: Props) {
   );
 }
 
-export function Thumbnail({ scope, photo, person }: Props) {
+const preloadDistance = 360;
+export const thumbnailMargin = `${preloadDistance}px 0px`;
+
+export function outsideGrid({ boundingClientRect: tile, rootBounds: root }: IntersectionObserverEntry) {
+  // rootBounds includes the preload margin. Give tiles within the actual scroll area priority.
+  return !!root && (tile.bottom <= root.top + preloadDistance || tile.top >= root.bottom - preloadDistance);
+}
+
+export function Thumbnail({ scope, photo, person, grid }: Props) {
   const tile = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [inRange, setInRange] = useState(false);
   useEffect(() => {
+    // The gallery clips its children, so expanding the window's margin would still stop at the grid edge.
     const observer = new IntersectionObserver(
-      (entries) => setVisible(entries[entries.length - 1].intersectionRatio > 0),
-      { threshold: 0.001 },
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry.intersectionRatio) setInRange(false);
+        else if (grid && outsideGrid(entry)) startTransition(() => setInRange(true));
+        else setInRange(true);
+      },
+      { root: grid?.current, rootMargin: grid ? thumbnailMargin : '0px', threshold: 0.001 },
     );
     observer.observe(tile.current!);
     return () => observer.disconnect();
-  }, []);
+  }, [grid]);
 
   return (
     <div ref={tile} className="relative grid aspect-square place-items-center overflow-hidden bg-control">
-      {visible && (
-        <VisibleThumbnail
+      {inRange && (
+        <ThumbnailCanvas
           key={thumbnailKey({ scope, assetId: photo.id, version: photo.version, person })}
           person={person}
           scope={scope}

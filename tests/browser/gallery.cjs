@@ -3,8 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
-function installBackend() {
-  const items = Array.from({ length: 90 }, (_, i) => ({
+function installBackend(mode) {
+  const large = mode === true;
+  const paged = mode === 'paged';
+  const items = Array.from({ length: large ? 20000 : 90 }, (_, i) => ({
     id: String(i),
     originalFileName: i + '.jpg',
     fileCreatedAt: new Date(Date.UTC(2026, 0, 31 - Math.floor(i / 12))).toISOString(),
@@ -18,6 +20,18 @@ function installBackend() {
   const thumbnail = new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
   window.requested = [];
   let callback = 0;
+  const locals =
+    large || paged
+      ? Array.from({ length: 300 }, (_, i) => ({ path: '/photos/local-' + i + '.jpg', modified: 1500000000 - i }))
+      : [];
+  const timeline = {
+    items: paged ? items.slice(0, 48) : items,
+    scope: 'photos',
+    more: paged,
+    userName: 'test',
+    version: '1',
+    offline: false,
+  };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
     plugins: { os: { platform: 'android' } },
@@ -26,9 +40,25 @@ function installBackend() {
     async invoke(command, args) {
       switch (command) {
         case 'mobile_immich_profile':
-          return 'https://immich.example.org';
+          return { serverUrl: 'https://immich.example.org', cached: paged ? { ...timeline, offline: true } : null };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: false };
+          if (!paged) return timeline;
+          return new Promise((resolve) => {
+            window.refreshTimeline = () =>
+              resolve({
+                ...timeline,
+                items: [
+                  { ...items[0], id: 'new', originalFileName: 'new.jpg', fileCreatedAt: '2026-02-01T10:00:00Z' },
+                  ...items.slice(0, 47),
+                ],
+              });
+          });
+        case 'mobile_immich_page':
+          return { items: items.slice(48), more: false };
+        case 'list_images_recursive':
+          return locals;
+        case 'mobile_immich_months':
+          return large ? ['2026-01', '2025-12'] : [];
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'get_or_create_internal_library_root':
@@ -66,11 +96,77 @@ test('Photos paints nearby thumbnails beyond the screen and moves the buffer whe
   await waitForBuffer();
   const initial = await page.evaluate(() => window.requested.splice(0));
   assert(!initial.includes('45'));
-  await photo(45).scrollIntoViewIfNeeded();
+  await page
+    .locator('div.touch-pan-y')
+    .first()
+    .evaluate((el) => (el.scrollTop = 1850));
   await waitForBuffer();
   const next = await page.evaluate(() => window.requested);
   assert(!next.includes('89'));
   const first = await photo(next[0]).boundingBox();
   assert(first.y + first.height > 0 && first.y < page.viewportSize().height, 'load on-screen photos before the buffer');
   assert.equal(await photo(0).getByRole('img', { name: '0.jpg' }).count(), 0);
+});
+
+test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer and selection', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(15000);
+  await page.addInitScript(installBackend, true);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.locator('button[aria-label="0.jpg"]').waitFor();
+  const bounded = async () => assert.ok((await page.locator('button[aria-label$=".jpg"]').count()) < 100);
+  await bounded();
+  const grid = page.locator('div.touch-pan-y').first();
+  await grid.evaluate((el) => {
+    for (const fraction of [0.8, 0.1, 0.6, 1]) el.scrollTop = el.scrollHeight * fraction;
+  });
+  await button('local-299.jpg').waitFor();
+  await bounded();
+  await page.getByRole('slider').press('End');
+  await page.getByRole('heading', { name: 'December 31, 2025' }).waitFor();
+  const anchor = button('372.jpg');
+  const before = await anchor.boundingBox();
+  assert.ok(before.y > 0 && before.y < 240);
+  await anchor.click();
+  await page.getByRole('dialog').waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event('mobile-back', { cancelable: true })));
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.equal((await anchor.boundingBox()).y, before.y);
+  await bounded();
+  await grid.evaluate((el) => (el.scrollTop = 0));
+  await button('Select items').click();
+  await button('local-0.jpg').click();
+  await grid.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await button('local-299.jpg').click();
+  assert.equal(await button('local-0.jpg').count(), 0);
+  await grid.evaluate((el) => (el.scrollTop = 0));
+  assert.equal(await button('local-0.jpg').getAttribute('aria-pressed'), 'true');
+});
+
+test('older local imports do not block paging and a newer upload keeps the cached page anchored', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
+  await page.addInitScript(installBackend, 'paged');
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('0.jpg').waitFor();
+  const grid = page.locator('div.touch-pan-y').first();
+  await grid.evaluate((el) => (el.scrollTop = 1750));
+  const anchor = button('48.jpg');
+  await anchor.waitFor();
+  await anchor.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForFunction(() => !!window.refreshTimeline);
+  const before = await anchor.boundingBox();
+  await page.evaluate(() => window.refreshTimeline());
+  await page
+    .getByRole('status')
+    .filter({ hasText: /offline/i })
+    .waitFor({ state: 'hidden' });
+  assert.ok(Math.abs((await anchor.boundingBox()).y - before.y) < 1);
+  await grid.evaluate((el) => (el.scrollTop = 0));
+  await button('new.jpg').waitFor();
 });

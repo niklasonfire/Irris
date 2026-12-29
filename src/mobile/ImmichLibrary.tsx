@@ -5,7 +5,8 @@ import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved } from './ImmichViewer';
 import { outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
-import { mergeGallery, type GalleryItem } from './gallery';
+import { useGalleryViewport, headingHeight } from './useGalleryViewport';
+import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
@@ -111,6 +112,9 @@ export function ImmichLibrary({
     images?: ImageFile[];
     checksums: Record<string, string>;
     cached?: Set<string>;
+    unavailable?: Set<string>;
+    scanning?: boolean;
+    preview: (photo: Photo) => { path: string; thumbnailPath?: string; previewPath?: string } | undefined;
     selected: string | null;
     selecting: boolean;
     inert: boolean;
@@ -118,7 +122,7 @@ export function ImmichLibrary({
     failed: () => void;
     toolbar: ReactNode;
     tile: (image: ImageFile) => ReactNode;
-    viewer: (navigate: (step: number) => void) => ReactNode;
+    viewer: (navigate: (step: number) => void, open: (photo?: Photo) => void, remote?: Photo) => ReactNode;
   };
   albumId?: string;
   search?: SearchSelection;
@@ -128,16 +132,15 @@ export function ImmichLibrary({
   const scope = timeline?.scope ?? '';
   const { stacks, applySaved } = useContext(StackContext)!;
   const [months, setMonths] = useState<string[]>([]);
-  const [visibleMonth, setVisibleMonth] = useState('');
   const [result, setResult] = useState(() => firstPage(timeline, filtered));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ month: string; page: number; message: ConnectionError }>();
   const grid = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const pendingMonth = useRef<string | null>(null);
   const generation = useRef(0);
 
   const [columns, setColumns] = useState<number>();
-  const pinch = useRef<{ distance: number; columns: number; tile: HTMLElement; y: number } | null>(null);
+  const pinch = useRef<{ distance: number; columns: number; key: string; y: number } | null>(null);
 
   function zoom(event: TouchEvent<HTMLDivElement>) {
     if (event.touches.length !== 2) {
@@ -151,14 +154,14 @@ export function ImmichLibrary({
       const x = (a.clientX + b.clientX) / 2;
       const y = (a.clientY + b.clientY) / 2;
       const tile =
-        document.elementFromPoint(x, y)?.closest('button') ??
-        document.elementFromPoint(x + 3, y + 3)?.closest('button');
+        document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-key]') ??
+        document.elementFromPoint(x + 3, y + 3)?.closest<HTMLElement>('[data-key]');
       if (!tile || !event.currentTarget.contains(tile)) return;
       pinch.current = {
         distance,
         columns: Math.round(event.currentTarget.clientWidth / tile.offsetWidth),
-        tile,
-        y: tile.getBoundingClientRect().top,
+        key: tile.dataset.key!,
+        y: tile.getBoundingClientRect().top - event.currentTarget.getBoundingClientRect().top,
       };
     } else {
       const start = pinch.current;
@@ -166,16 +169,23 @@ export function ImmichLibrary({
     }
   }
 
-  useLayoutEffect(() => {
-    const anchor = pinch.current;
-    if (anchor) grid.current!.scrollTop += anchor.tile.getBoundingClientRect().top - anchor.y;
-  }, [columns]);
-
   if (result.source !== timeline) {
-    setResult(firstPage(timeline, filtered));
+    const next = firstPage(timeline, filtered);
+    // Keep already paged-in photos addressable during background revalidation.
+    if (
+      timeline &&
+      timeline.scope === result.source?.scope &&
+      !filtered &&
+      !result.month &&
+      (result.page > 1 || result.source.offline) &&
+      next.more
+    ) {
+      next.items = Array.from(new Map([...result.items, ...next.items].map((photo) => [photo.id, photo])).values());
+      next.items.sort((a, b) => (b.fileCreatedAt ?? '').localeCompare(a.fileCreatedAt ?? ''));
+    }
+    setResult(next);
     setFailed(undefined);
     setBusy(false);
-    setVisibleMonth('');
   }
 
   useEffect(() => {
@@ -209,8 +219,7 @@ export function ImmichLibrary({
         // Only Immich (or the offline index) knows whether older pages still exist.
         setResult({ source: timeline, items, more: next.more, month, page });
         if (page === 1) {
-          grid.current!.scrollTop = 0;
-          setVisibleMonth(month);
+          pendingMonth.current = month;
         }
       } catch (reason) {
         if (current === generation.current) setFailed({ month, page, message: connectionError(reason) });
@@ -220,39 +229,6 @@ export function ImmichLibrary({
     },
     [scope, timeline, albumId, search, result.items],
   );
-
-  useEffect(() => {
-    if (!end.current || local?.selecting || !result.more || failed || busy) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void load(result.month, result.page + 1);
-      },
-      // Fetch the next page before its tiles enter the thumbnail buffer.
-      { root: grid.current, rootMargin: '480px 0px' },
-    );
-    // Older local imports can extend well past the last loaded page of the timeline.
-    const remote = grid.current?.querySelectorAll('[data-remote]');
-    if (remote?.length) observer.observe(remote[remote.length - 1]);
-    observer.observe(end.current);
-    return () => observer.disconnect();
-  }, [result, failed, busy, load, local?.selecting, stacks, local?.checksums]);
-
-  useLayoutEffect(() => {
-    if (!result.month || result.page !== 1) return;
-    grid.current?.querySelector(`[data-month="${result.month}"]`)?.scrollIntoView({ block: 'start' });
-  }, [result]);
-
-  function jump(index: number) {
-    const month = months[index];
-    const target = grid.current!.querySelector<HTMLElement>(`[data-month="${month}"]`);
-    if (target && result.items.some((item) => item.fileCreatedAt?.startsWith(month))) {
-      generation.current++;
-      setBusy(false);
-      setFailed(undefined);
-      target.scrollIntoView({ block: 'start' });
-      setVisibleMonth(month);
-    } else void load(month, 1);
-  }
 
   const [replay, setReplay] = useState<Replay>();
   useEffect(() => {
@@ -298,10 +274,39 @@ export function ImmichLibrary({
   const problem = replay?.error || timeline?.connectionError;
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' });
   const items = useMemo(() => {
-    const merged = mergeGallery(local?.images ?? [], local?.checksums ?? {}, result.items, stacks, local?.cached);
+    const merged = mergeGallery(
+      local?.images ?? [],
+      local?.checksums ?? {},
+      result.items,
+      stacks,
+      local?.cached,
+      local?.unavailable,
+    );
     return local?.selecting ? merged.filter((item) => item.local) : merged;
-  }, [local?.images, local?.checksums, local?.cached, local?.selecting, result.items, stacks]);
+  }, [local?.images, local?.checksums, local?.cached, local?.unavailable, local?.selecting, result.items, stacks]);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
+  const viewport = useGalleryViewport(grid, days, columns, pinch);
+  useEffect(() => {
+    if (!local?.selecting && result.more && !failed && !busy && viewport.nearEnd)
+      void load(result.month, result.page + 1);
+  }, [result, failed, busy, load, local?.selecting, viewport.nearEnd]);
+
+  useLayoutEffect(() => {
+    const month = pendingMonth.current;
+    if (month === null) return;
+    if (!month || !viewport.jump(month)) grid.current!.scrollTop = 0;
+    pendingMonth.current = null;
+  }, [result, viewport.jump]);
+
+  function jump(index: number) {
+    const month = months[index];
+    if (result.items.some((item) => item.fileCreatedAt?.startsWith(month)) && viewport.jump(month)) {
+      generation.current++;
+      setBusy(false);
+      setFailed(undefined);
+    } else void load(month, 1);
+  }
+
   const reportFailure = useEffectEvent(() => local?.failed());
   useEffect(() => {
     if (!grid.current || !local?.images?.length) return;
@@ -317,29 +322,31 @@ export function ImmichLibrary({
     );
     grid.current.querySelectorAll('[data-path]').forEach((button) => observer.observe(button));
     return () => observer.disconnect();
-  }, [days, local?.images]);
+  }, [viewport.rows, local?.images]);
 
   useEffect(() => {
-    if (local?.selected) {
-      grid.current
-        ?.querySelector<HTMLButtonElement>(`[data-path="${CSS.escape(local.selected)}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [local?.selected, days]);
+    if (local?.selected) viewport.reveal(local.selected);
+  }, [local?.selected, viewport.reveal]);
 
   function navigate(id: string, step: number, select: (photo?: Photo) => void) {
     const index = items.findIndex((item) => item.key === id || item.local?.path === id);
     const next = index >= 0 && items[index + step];
     if (!next) return;
-    local?.open(next.local?.path ?? null);
-    select(next.local ? undefined : next.remote);
+    const image = displayLocal(next);
+    viewport.reveal(next.key);
+    local?.open(image?.path ?? null);
+    select(image ? undefined : next.remote);
   }
 
   return (
-    <ImmichViewer stacks={stacks} scope={scope} navigate={navigate} onSaved={applySaved}>
+    <ImmichViewer localPreview={local?.preview} stacks={stacks} scope={scope} navigate={navigate} onSaved={applySaved}>
       {(open) => (
         <>
-          {local?.viewer((step) => navigate(local.selected!, step, open))}
+          {local?.viewer(
+            (step) => navigate(local.selected!, step, open),
+            open,
+            local.selected ? items.find((item) => item.local?.path === local.selected)?.remote : undefined,
+          )}
           <div inert={local?.inert} className="relative flex h-full flex-col">
             {timeline?.offline && (
               <div role="status" className="px-4 py-1 text-sm text-accent">
@@ -367,14 +374,8 @@ export function ImmichLibrary({
               onTouchMove={zoom}
               onTouchEnd={zoom}
               onTouchCancel={zoom}
-              className="min-h-0 flex-1 touch-pan-y overflow-y-auto"
-              onScroll={(event) => {
-                const area = event.currentTarget.getBoundingClientRect();
-                const month = document
-                  .elementFromPoint(area.left + area.width / 2, area.top + 12)
-                  ?.closest<HTMLElement>('[data-month]')?.dataset.month;
-                if (month) setVisibleMonth(month);
-              }}
+              className="relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]"
+              onScroll={viewport.measure}
             >
               {local?.toolbar}
               {!items.length && !result.more && (!local || local.images) && (
@@ -388,55 +389,64 @@ export function ImmichLibrary({
                   )}
                 </p>
               )}
-              {Array.from(days, ([day, photos]) => (
-                <div key={day} data-month={day.slice(0, 7)}>
-                  {day && <h2 className="px-4 pt-4 pb-2 text-sm font-medium">{dates.format(new Date(day))}</h2>}
-                  <div
-                    className="grid grid-cols-3 gap-0.5 landscape:grid-cols-6"
-                    style={{ gridTemplateColumns: columns ? `repeat(${columns},minmax(0,1fr))` : undefined }}
-                  >
-                    {photos.map(({ key, cloud, local: image, remote: photo }) => (
-                      <div className="relative" key={key} data-remote={photo?.id}>
-                        {image
-                          ? local?.tile(image)
-                          : photo && (
+              <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
+                {viewport.rows.map(({ top, day, photos, heading }) => (
+                  <div className="absolute inset-x-0" style={{ top }} key={photos[0].key} data-month={day.slice(0, 7)}>
+                    {heading && (
+                      <h2 style={{ height: headingHeight }} className="px-4 pt-4 pb-2 text-sm font-medium">
+                        {dates.format(new Date(day))}
+                      </h2>
+                    )}
+                    <div
+                      className="grid gap-[2px]"
+                      style={{ gridTemplateColumns: `repeat(${viewport.columns},minmax(0,1fr))` }}
+                    >
+                      {photos.map((item) => {
+                        const { key, cloud, remote: photo } = item;
+                        const image = local?.selecting ? item.local : displayLocal(item);
+                        return (
+                          <div className="relative aspect-square" key={key} data-key={key} data-remote={photo?.id}>
+                            {image
+                              ? local?.tile(image)
+                              : photo && (
+                                  <button
+                                    className="block w-full"
+                                    aria-label={photo.originalFileName}
+                                    onClick={() => open(photo)}
+                                  >
+                                    {!local?.scanning && <Thumbnail scope={scope} photo={photo} grid={grid} />}
+                                  </button>
+                                )}
+                            {cloud && (
+                              <Cloud
+                                aria-label={t('immich.settings.title')}
+                                role="img"
+                                size={23}
+                                className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
+                              />
+                            )}
+                            {photo && !local?.selecting && stacks.has(photo.id) && (
                               <button
-                                className="block w-full"
-                                aria-label={photo.originalFileName}
-                                onClick={() => open(photo)}
+                                aria-label={t('mobile.versions.stack')}
+                                className="absolute end-0 top-0 icon-button"
+                                onClick={() => open(photo, true)}
                               >
-                                <Thumbnail scope={scope} photo={photo} grid={grid} />
+                                <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
                               </button>
                             )}
-                        {cloud && (
-                          <Cloud
-                            aria-label={t('immich.settings.title')}
-                            role="img"
-                            size={23}
-                            className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
-                          />
-                        )}
-                        {photo && !local?.selecting && stacks.has(photo.id) && (
-                          <button
-                            aria-label={t('mobile.versions.stack')}
-                            className="absolute end-0 top-0 icon-button"
-                            onClick={() => open(photo, true)}
-                          >
-                            <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
-              <div ref={end} className="h-px" />
+                ))}
+              </div>
             </div>
             {busy && (
               <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
             )}
             {!local?.selecting && months.length > 1 && (
-              <TimeRail months={months} visibleMonth={visibleMonth} jump={jump} />
+              <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />
             )}
           </div>
         </>

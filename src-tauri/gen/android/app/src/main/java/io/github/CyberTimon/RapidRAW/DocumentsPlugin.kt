@@ -8,6 +8,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.provider.DocumentsContract as Documents
 import android.provider.DocumentsContract.Document
@@ -43,6 +44,12 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   override fun onDestroy(activity: AppCompatActivity) {
     media.close()
     io.shutdown()
+  }
+
+  @Command
+  fun unmeteredWifi(invoke: Invoke) {
+    val connectivity = host.getSystemService(ConnectivityManager::class.java)
+    invoke.resolveObject(connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.unmeteredWifi() == true)
   }
 
   private fun run(invoke: Invoke, action: () -> Any?) {

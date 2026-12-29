@@ -13,6 +13,15 @@ pub struct Documents {
     handle: PluginHandle<Wry>,
 }
 
+impl Documents {
+    pub(crate) async fn unmetered_wifi(&self) -> bool {
+        self.handle
+            .run_mobile_plugin_async("unmeteredWifi", json!({}))
+            .await
+            .unwrap_or(false)
+    }
+}
+
 pub fn plugin() -> TauriPlugin<Wry> {
     Builder::new("documents")
         .setup(|app, api| {

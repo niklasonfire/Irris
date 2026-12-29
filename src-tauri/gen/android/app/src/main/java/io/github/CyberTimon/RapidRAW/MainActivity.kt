@@ -1,6 +1,9 @@
 package io.github.CyberTimon.RapidRAW
 
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -12,6 +15,35 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
   private val safeMarginBackgroundColor = Color.rgb(24, 24, 24)
   private var webView: WebView? = null
+
+  private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+  private val changes = object : ConnectivityManager.NetworkCallback() {
+    private var allowed = false
+
+    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+      changed(caps.unmeteredWifi())
+    }
+
+    override fun onLost(network: Network) = changed(false)
+
+    private fun changed(next: Boolean) {
+      if (next == allowed) return
+      allowed = next
+      runOnUiThread {
+        webView?.evaluateJavascript("window.dispatchEvent(new Event('irris-network'))", null)
+      }
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    connectivity.registerDefaultNetworkCallback(changes)
+  }
+
+  override fun onStop() {
+    connectivity.unregisterNetworkCallback(changes)
+    super.onStop()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -64,3 +96,9 @@ class MainActivity : TauriActivity() {
     })
   }
 }
+
+
+internal fun NetworkCapabilities.unmeteredWifi() =
+  hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+    !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)

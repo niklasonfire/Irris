@@ -172,38 +172,73 @@ export function ImmichLibrary({
   if (result.source !== timeline) {
     const next = firstPage(timeline, filtered);
     // Keep already paged-in photos addressable during background revalidation.
-    if (
-      timeline &&
-      timeline.scope === result.source?.scope &&
-      !filtered &&
-      !result.month &&
-      (result.page > 1 || result.source.offline) &&
-      next.more
-    ) {
-      next.items = Array.from(new Map([...result.items, ...next.items].map((photo) => [photo.id, photo])).values());
-      next.items.sort((a, b) => (b.fileCreatedAt ?? '').localeCompare(a.fileCreatedAt ?? ''));
+    if (timeline && timeline.scope === result.source?.scope && !filtered) {
+      if (result.month) {
+        Object.assign(next, result, { source: timeline });
+      } else if ((result.page > 1 || result.source.offline) && next.more) {
+        next.page = result.page;
+        if (result.page > 1) next.more = result.more;
+        next.items = Array.from(new Map([...result.items, ...next.items].map((photo) => [photo.id, photo])).values());
+        next.items.sort((a, b) => (b.fileCreatedAt ?? '').localeCompare(a.fileCreatedAt ?? ''));
+      }
     }
     setResult(next);
     setFailed(undefined);
     setBusy(false);
   }
 
+  const [refresh, setRefresh] = useState<'progress' | 'complete'>();
   useEffect(() => {
+    if (filtered || !timeline) return;
     let active = true;
-    if (!filtered && timeline) {
+    function months() {
       void invoke<string[]>('mobile_immich_months', { scope })
         .then((values) => {
           if (active) setMonths(values);
         })
-        .catch(() => {
-          if (active) setMonths([]);
-        });
+        .catch(() => {});
     }
+    function indexed(event: Event) {
+      months();
+      const complete = (event as CustomEvent).detail.complete;
+      setRefresh((pending) => (complete || pending === 'complete' ? 'complete' : 'progress'));
+    }
+    months();
+    window.addEventListener('immich-indexed', indexed);
     return () => {
       active = false;
       generation.current++;
+      window.removeEventListener('immich-indexed', indexed);
     };
   }, [scope, timeline, filtered]);
+
+  useEffect(() => {
+    if (!refresh || filtered || !timeline || busy) return;
+    let active = true;
+    async function update() {
+      // Only the loaded window needs refreshing. Leave scroll anchoring to the viewport.
+      if (refresh === 'progress' && result.more) {
+        setRefresh(undefined);
+        return;
+      }
+      const next = await invoke<Page>('mobile_immich_page', {
+        scope,
+        month: result.month || null,
+        page: 1,
+        pages: result.page,
+      });
+      if (active) {
+        setRefresh(undefined);
+        setResult({ ...result, ...next });
+      }
+    }
+    void update().catch(() => {
+      if (active) setRefresh(undefined);
+    });
+    return () => {
+      active = false;
+    };
+  }, [scope, timeline, filtered, refresh, result, busy]);
 
   const load = useCallback(
     async (month: string, page: number) => {

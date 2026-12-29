@@ -143,18 +143,7 @@ pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profi
     Ok(Some(Profile { server_url, cached }))
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Photo {
-    checksum: Option<String>,
-    id: String,
-    original_file_name: String,
-    file_created_at: Option<String>,
-    thumbhash: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
-    version: String,
-}
+pub use timeline::Photo;
 
 impl From<Asset> for Photo {
     fn from(item: Asset) -> Self {
@@ -290,7 +279,7 @@ async fn connect(
     let scope = blake3::hash(format!("{}\0{}", server_url, user.id).as_bytes())
         .to_hex()
         .to_string();
-    let page = timeline::fetch_page(app, client, &scope, None, 1).await?;
+    let page = timeline::first_page(app, client, &scope).await?;
     Ok((
         Account {
             scope,

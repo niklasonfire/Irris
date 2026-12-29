@@ -114,6 +114,39 @@ export default function MobileApp() {
     };
   }, []);
 
+  const connectedScope = timeline?.offline ? undefined : timeline?.scope;
+  useEffect(() => {
+    if (!connectedScope) return;
+    let active = true;
+    let running = false;
+    async function scan() {
+      if (running) return;
+      running = true;
+      let refreshed = performance.now();
+      try {
+        while (active) {
+          const more = await invoke<boolean>('mobile_immich_scan', { scope: connectedScope });
+          if (!active || typeof more !== 'boolean') return;
+          if (!more || performance.now() - refreshed > 1500) {
+            window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: !more } }));
+            refreshed = performance.now();
+          }
+          if (!more) break;
+        }
+      } catch {
+        // The last committed page remains available. Resume on connectivity or foreground changes.
+      } finally {
+        running = false;
+      }
+    }
+    void scan();
+    window.addEventListener('immich-resume', scan);
+    return () => {
+      active = false;
+      window.removeEventListener('immich-resume', scan);
+    };
+  }, [connectedScope]);
+
   useEffect(() => {
     if (!timeline || busy) return;
     const { offline, serverUrl } = timeline;

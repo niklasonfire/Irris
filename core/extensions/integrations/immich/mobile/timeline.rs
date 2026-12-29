@@ -1,61 +1,21 @@
 use super::super::client::{Album, People};
-use super::{ImmichClient, Photo, STORAGE, active_session, request_error, save::Saved};
+use super::{ImmichClient, STORAGE, active_session, request_error, save::Saved};
 use chrono::{Months, NaiveDate};
 use rusqlite::{Connection, params};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::Arc;
 use tauri::{AppHandle, Manager};
+use tokio::sync::Mutex;
 
-const PAGE_SIZE: u32 = 48;
-
-#[derive(Serialize)]
-pub struct Page {
-    items: Vec<Photo>,
-    more: bool,
-}
+mod scan;
+use scan::PAGE_SIZE;
+pub use scan::{Page, Photo};
 
 pub(super) fn index(app: &AppHandle) -> Result<Connection, &'static str> {
     let dir = app.path().app_data_dir().map_err(|_| STORAGE)?;
     let db = Connection::open(dir.join("mobile-immich.sqlite")).map_err(|_| STORAGE)?;
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS timeline (
-            scope TEXT NOT NULL, id TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,
-            PRIMARY KEY (scope, id)
-        );
-        CREATE TABLE IF NOT EXISTS originals (
-            scope TEXT NOT NULL, cover TEXT NOT NULL, asset TEXT NOT NULL, filename TEXT NOT NULL,
-            PRIMARY KEY (scope, cover)
-        );
-        CREATE TABLE IF NOT EXISTS mobile_stacks (
-            scope TEXT NOT NULL, cover TEXT NOT NULL, stack TEXT NOT NULL,
-            PRIMARY KEY (scope, cover)
-        );
-        CREATE TABLE IF NOT EXISTS mobile_cache (
-            scope TEXT NOT NULL, asset TEXT NOT NULL, bytes INTEGER NOT NULL, used INTEGER NOT NULL,
-            PRIMARY KEY (scope, asset)
-        );
-        CREATE TABLE IF NOT EXISTS mobile_limits (
-            scope TEXT PRIMARY KEY, gb INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS offline_albums (
-            scope TEXT NOT NULL, id TEXT NOT NULL, album TEXT NOT NULL,
-            PRIMARY KEY (scope, id)
-        );
-        CREATE TABLE IF NOT EXISTS offline_album_members (
-            scope TEXT NOT NULL, album TEXT NOT NULL, position INTEGER NOT NULL,
-            photo TEXT NOT NULL, source TEXT,
-            PRIMARY KEY (scope, album, position)
-        );
-        CREATE TABLE IF NOT EXISTS offline_photos (
-            scope TEXT NOT NULL, asset TEXT NOT NULL, owner TEXT NOT NULL, cover TEXT NOT NULL,
-            version TEXT NOT NULL, thumbnail BLOB NOT NULL, preview BLOB NOT NULL,
-            PRIMARY KEY (scope, asset, owner)
-        );
-        CREATE INDEX IF NOT EXISTS offline_cover ON offline_photos(scope,cover);
-        CREATE INDEX IF NOT EXISTS timeline_date ON timeline(scope, taken DESC, id DESC);",
-    )
-    .map_err(|_| STORAGE)?;
+    scan::initialize(&db)?;
     Ok(db)
 }
 
@@ -123,22 +83,7 @@ pub(super) fn remember(
         }
         store_stacks(&tx, scope, std::slice::from_ref(saved))?;
     }
-    {
-        let mut insert = tx
-            .prepare("INSERT OR REPLACE INTO timeline (scope,id,taken,photo) VALUES (?,?,?,?)")
-            .map_err(|_| STORAGE)?;
-        for photo in items {
-            let data = serde_json::to_string(photo).map_err(|_| STORAGE)?;
-            insert
-                .execute(params![
-                    scope,
-                    photo.id,
-                    photo.file_created_at.as_deref().unwrap_or_default(),
-                    data
-                ])
-                .map_err(|_| STORAGE)?;
-        }
-    }
+    scan::store(&tx, scope, items)?;
     tx.commit().map_err(|_| STORAGE)
 }
 
@@ -148,120 +93,98 @@ pub(super) fn cached_page(
     before: Option<&str>,
     page: u32,
 ) -> Result<Page, &'static str> {
-    cached_photos(
-        app,
-        scope,
-        before,
-        page,
-        "SELECT photo FROM timeline WHERE scope=? AND (?2 IS NULL OR taken < ?2)
-         ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?",
-    )
+    scan::read(&index(app)?, scope, before, page, 1)
 }
 
-fn cached_photos(
-    app: &AppHandle,
-    scope: &str,
-    filter: Option<&str>,
-    page: u32,
-    query: &str,
-) -> Result<Page, &'static str> {
-    let db = index(app)?;
-    let mut statement = db.prepare(query).map_err(|_| STORAGE)?;
-    let rows = statement
-        .query_map(
-            params![
-                scope,
-                filter,
-                PAGE_SIZE + 1,
-                i64::from(page - 1) * i64::from(PAGE_SIZE)
-            ],
-            |row| row.get::<_, String>(0),
-        )
-        .map_err(|_| STORAGE)?;
-    let mut items = Vec::new();
-    for row in rows {
-        items.push(serde_json::from_str(&row.map_err(|_| STORAGE)?).map_err(|_| STORAGE)?);
+static SCAN: Mutex<()> = Mutex::const_new(());
+
+async fn timeline_page(client: &ImmichClient, page: u32) -> Result<Page, &'static str> {
+    let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline"});
+    let (assets, more) = client
+        .search_page(&query, page, PAGE_SIZE)
+        .await
+        .map_err(request_error)?;
+    if more && assets.len() != PAGE_SIZE as usize {
+        return Err("offline");
     }
-    let more = items.len() > PAGE_SIZE as usize;
-    items.truncate(PAGE_SIZE as usize);
+    let items = assets
+        .into_iter()
+        .filter(|asset| {
+            asset.kind == "IMAGE"
+                && !asset.is_trashed
+                && asset.visibility.as_deref().is_none_or(|v| v == "timeline")
+        })
+        .map(Photo::from)
+        .collect();
     Ok(Page { items, more })
 }
 
-// Only a contiguous traversal from the first page of the same connection can
-// invalidate earlier sightings. Month jumps and partial syncs keep their cache.
-struct Scan {
-    client: Weak<ImmichClient>,
-    next: u32,
-    cutoff: i64,
-}
-
-static SCAN: Mutex<Option<Scan>> = Mutex::new(None);
-
-fn remember_page(
+pub(super) async fn first_page(
     app: &AppHandle,
-    client: &Arc<ImmichClient>,
+    client: &ImmichClient,
     scope: &str,
-    page: u32,
-    result: &Page,
-) -> Result<(), &'static str> {
-    let mut scan = SCAN.lock().map_err(|_| STORAGE)?;
-    if page == 1 {
-        // INSERT OR REPLACE gives refreshed entries new rowids. Concurrent uploads
-        // and pins added during traversal are also newer than this boundary.
-        let cutoff = index(app)?
-            .query_row("SELECT COALESCE(MAX(rowid),0) FROM timeline", [], |row| {
-                row.get(0)
-            })
-            .map_err(|_| STORAGE)?;
-        *scan = Some(Scan {
-            client: Arc::downgrade(client),
-            next: 1,
-            cutoff,
-        });
-    }
-    remember(app, scope, &result.items, None)?;
-    let Some(current) = scan
-        .as_mut()
-        .filter(|s| s.next == page && s.client.ptr_eq(&Arc::downgrade(client)))
-    else {
-        return Ok(());
-    };
-    if result.more {
-        current.next = page.saturating_add(1);
-    } else {
-        index(app)?
-            .execute(
-                "DELETE FROM timeline WHERE scope=?1 AND rowid<=?2
-             AND NOT EXISTS (SELECT 1 FROM offline_photos WHERE scope=?1 AND cover=timeline.id)
-             AND NOT EXISTS (SELECT 1 FROM originals WHERE scope=?1 AND cover=timeline.id)",
-                params![scope, current.cutoff],
-            )
-            .map_err(|_| STORAGE)?;
-        *scan = None;
-    }
-    Ok(())
-}
-
-pub(super) async fn fetch_page(
-    app: &AppHandle,
-    client: &Arc<ImmichClient>,
-    scope: &str,
-    before: Option<&str>,
-    page: u32,
 ) -> Result<Page, &'static str> {
-    let mut query = json!({"type": "IMAGE", "order": "desc", "visibility": "timeline"});
-    if let Some(before) = before {
-        query["takenBefore"] = json!(before);
-    }
-    let result = search_photos(client, query, page)
-        .await
-        .map_err(request_error)?;
-    if before.is_none() {
-        remember_page(app, client, scope, page, &result)?;
+    let result = timeline_page(client, 1).await?;
+    let _guard = SCAN.lock().await;
+    let mut db = index(app)?;
+    if scan::next(&db, scope)? == 1 {
+        scan::record(&mut db, scope, 1, &result.items, result.more)?;
     } else {
+        // Reconnecting refreshes the newest photos without losing the saved cursor.
         remember(app, scope, &result.items, None)?;
     }
-    Ok(result)
+    scan::read(&db, scope, None, 1, 1)
+}
+
+#[tauri::command]
+pub async fn mobile_immich_scan(
+    app_handle: AppHandle,
+    scope: String,
+) -> Result<bool, &'static str> {
+    let _guard = SCAN.lock().await;
+    let client = active_session(&scope)?.ok_or("offline")?;
+    let current = || {
+        if active_session(&scope)?.is_some_and(|session| Arc::ptr_eq(&session, &client)) {
+            Ok(())
+        } else {
+            Err("unauthorized")
+        }
+    };
+    let mut db = index(&app_handle)?;
+    let page = scan::next(&db, &scope)?;
+    if page != 0 {
+        let result = timeline_page(&client, page).await?;
+        current()?;
+        scan::record(&mut db, &scope, page, &result.items, result.more)?;
+        return Ok(true);
+    }
+
+    let pending = scan::missing(&db, &scope)?;
+    let mut removed = Vec::new();
+    for id in &pending {
+        current()?;
+        if !super::is_asset_id(id) {
+            continue;
+        }
+        let gone = match client.asset(id).await {
+            Ok(asset) => {
+                asset.id == *id
+                    && (asset.is_trashed
+                        || asset.visibility.as_deref().is_some_and(|v| v != "timeline"))
+            }
+            Err(error) if error.starts_with("Immich rejected asset (HTTP 404)") => true,
+            // Some keys allow search but not individual asset lookups. Keep
+            // inaccessible entries without blocking subsequent library scans.
+            Err(error) if error.starts_with("Immich rejected asset (HTTP 4") => false,
+            Err(error) => return Err(request_error(error)),
+        };
+        if gone {
+            removed.push(id.as_str());
+        }
+    }
+    current()?;
+    scan::finish(&mut db, &scope, &removed)?;
+    Ok(false)
 }
 
 async fn search_photos(
@@ -318,6 +241,7 @@ pub async fn mobile_immich_page(
     album_id: Option<String>,
     search: Option<Search>,
     page: u32,
+    pages: Option<u32>,
 ) -> Result<Page, &'static str> {
     if page == 0 {
         return Err("invalid");
@@ -346,11 +270,12 @@ pub async fn mobile_immich_page(
     let result = match (active_session(&scope)?, album_id) {
         (client, Some(album)) => {
             let cached = || {
-                cached_photos(
-                    &app_handle,
+                scan::cached_photos(
+                    &index(&app_handle)?,
                     &scope,
                     Some(&album),
                     page,
+                    1,
                     "SELECT photo FROM offline_album_members WHERE scope=? AND album=? ORDER BY position LIMIT ? OFFSET ?",
                 )
             };
@@ -371,10 +296,13 @@ pub async fn mobile_immich_page(
                 cached()
             }
         }
-        (Some(client), None) => {
-            fetch_page(&app_handle, &client, &scope, before.as_deref(), page).await
-        }
-        (None, None) => cached_page(&app_handle, &scope, before.as_deref(), page),
+        (_, None) => scan::read(
+            &index(&app_handle)?,
+            &scope,
+            before.as_deref(),
+            page,
+            pages.unwrap_or(1),
+        ),
     };
     active_session(&scope)?;
     result
@@ -385,27 +313,17 @@ pub async fn mobile_immich_months(
     app_handle: AppHandle,
     scope: String,
 ) -> Result<Vec<String>, &'static str> {
-    let mut months: Vec<String> = match active_session(&scope)? {
-        Some(client) => client
-            .timeline_months()
-            .await
-            .map_err(request_error)?
-            .into_iter()
-            .filter_map(|bucket| bucket.time_bucket.get(..7).map(str::to_owned))
-            .collect(),
-        None => {
-            let db = index(&app_handle)?;
-            let mut statement = db
-                .prepare(
-                    "SELECT DISTINCT substr(taken,1,7) FROM timeline WHERE scope=? AND taken!=''",
-                )
-                .map_err(|_| STORAGE)?;
-            statement
-                .query_map([&scope], |row| row.get(0))
-                .map_err(|_| STORAGE)?
-                .collect::<Result<_, _>>()
-                .map_err(|_| STORAGE)?
-        }
+    active_session(&scope)?;
+    let mut months: Vec<String> = {
+        let db = index(&app_handle)?;
+        let mut statement = db
+            .prepare("SELECT DISTINCT substr(taken,1,7) FROM timeline WHERE scope=? AND taken!=''")
+            .map_err(|_| STORAGE)?;
+        statement
+            .query_map([&scope], |row| row.get(0))
+            .map_err(|_| STORAGE)?
+            .collect::<Result<_, _>>()
+            .map_err(|_| STORAGE)?
     };
     active_session(&scope)?;
     months.retain(|month| NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d").is_ok());

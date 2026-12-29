@@ -55,7 +55,19 @@ function installBackend(mode) {
                 ],
               });
           });
+        case 'mobile_immich_scan':
+          return mode === 'paged' ? false : undefined;
         case 'mobile_immich_page':
+          if (args.pages) {
+            window.refreshedPages = args.pages;
+            const newest = {
+              ...items[0],
+              id: 'new',
+              originalFileName: 'new.jpg',
+              fileCreatedAt: '2026-02-01T10:00:00Z',
+            };
+            return { items: [newest, ...items].slice(0, args.pages * 48), more: args.pages === 1 };
+          }
           return { items: items.slice(48), more: false };
         case 'list_images_recursive':
           return locals;
@@ -190,6 +202,8 @@ test('older local imports do not block paging and a newer upload keeps the cache
     .getByRole('status')
     .filter({ hasText: /offline/i })
     .waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => window.refreshedPages);
+  assert.equal(await page.evaluate(() => window.refreshedPages), 2);
   assert.ok(Math.abs((await anchor.boundingBox()).y - before.y) < 1);
   await grid.evaluate((el) => (el.scrollTop = 0));
   await button('new.jpg').waitFor();

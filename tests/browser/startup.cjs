@@ -129,3 +129,34 @@ test('switching accounts and signing out remove the previous account from Photos
   await button('local.jpg').waitFor();
   assert.equal(await button('cached-0.jpg').count(), 0);
 });
+
+test('online connection indexes older pages without scrolling and retries on resume', async (t) => {
+  const page = await start(t, 'delayed');
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    window.scans = [];
+    backend.invoke = async (command, args) => {
+      if (command === 'mobile_immich_scan') {
+        window.scans.push(args.scope);
+        if (window.scans.length === 2) throw 'offline';
+        return window.scans.length < 4;
+      }
+      if (command === 'mobile_immich_months' && window.scans.length === 4) return ['2026-01', '2020-01'];
+      if (command === 'mobile_immich_page' && window.scans.length === 4) {
+        return {
+          items: [{ id: 'revised', originalFileName: 'revised.jpg', fileCreatedAt: '2026-01-02T00:00:00Z' }],
+          more: false,
+        };
+      }
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  await page.waitForFunction(() => window.scans.length === 2);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(() => window.scans.length >= 4);
+  assert.deepEqual(await page.evaluate(() => window.scans), Array(4).fill('first'));
+  await page.getByRole('slider').waitFor();
+  await page.getByRole('button', { name: 'revised.jpg' }).waitFor();
+});

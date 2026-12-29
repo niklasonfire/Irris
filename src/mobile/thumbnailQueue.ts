@@ -64,6 +64,7 @@ interface Job {
   resolve: (image: Blob | null) => void;
   requestId?: string;
   missing?: boolean;
+  retriedNetwork?: boolean;
 }
 
 const pending = new Map<string, Job>();
@@ -122,7 +123,13 @@ async function download(key: string, job: Job) {
   } catch (reason) {
     // A cached timeline can reconnect while its offline disk lookup is in flight.
     if ((offline && !job.options.offline) || (idle && !idleOnly())) retry = true;
-    else {
+    else if (idle && reason === 'offline' && !job.retriedNetwork) {
+      // Android can report Wi-Fi before a pooled connection has noticed the handover.
+      // Retry once through the queue so cancellation and the native Wi-Fi gate still apply.
+      job.retriedNetwork = true;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      retry = true;
+    } else {
       job.missing = reason === 'missing' || reason === 'invalid';
       job.resolve(null);
     }

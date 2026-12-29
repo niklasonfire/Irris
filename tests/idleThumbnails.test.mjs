@@ -106,6 +106,24 @@ test('one broken photo does not block older thumbnails, while network and budget
       },
     };
     await fillThumbnails(stop, new Set(), new AbortController().signal, acquireThumbnail);
-    assert.deepEqual(requested, ['broken', 'older', 'stop']);
+    assert.deepEqual(requested, stop === 'offline' ? ['broken', 'older', 'stop', 'stop'] : ['broken', 'older', 'stop']);
   }
+});
+
+test('after Wi-Fi returns a stale connection is retried once without skipping the rest of the page', async (t) => {
+  const calls = [];
+  global.window = {
+    __TAURI_INTERNALS__: {
+      async invoke(command, { assetId }) {
+        if (command === 'mobile_immich_page')
+          return { items: ['first', 'second'].map((id) => ({ id, version: 'v1' })), more: false };
+        calls.push(assetId);
+        if (calls.length === 1) throw 'offline';
+        return new ArrayBuffer(0);
+      },
+    },
+  };
+  t.after(() => delete global.window);
+  await fillThumbnails('reconnect', new Set(), new AbortController().signal, acquireThumbnail);
+  assert.deepEqual(calls, ['first', 'first', 'second']);
 });

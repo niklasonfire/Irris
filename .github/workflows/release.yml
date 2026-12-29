@@ -190,12 +190,21 @@ jobs:
           test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' verification)" = "$CERT"
           zipalign -c 4 "$ASSET"
           sha256sum "$ASSET"
-      - name: Confirm signed manifest and updater size limit
+      - name: Confirm signed manifest
         run: |
-          # AndroidRelease rejects downloads larger than 512 MiB.
-          test "$(stat -c %s "$ASSET")" -le 536870912
           aapt2 dump badging "$ASSET" > signed-badging
           cmp badging signed-badging
+      - name: Check signed APK size
+        id: apk_size
+        run: |
+          bytes=$(stat -c %s "$ASSET")
+          echo "Signed $ASSET — $bytes bytes (limit 50000000 bytes)" >> "$GITHUB_STEP_SUMMARY"
+          if (( bytes > 50000000 )); then
+            echo "::error::$ASSET is $bytes bytes, exceeding the 50 MB limit"
+            exit 1
+          elif (( bytes >= 45000000 )); then
+            echo "::warning::$ASSET is $bytes bytes, at or above the 45 MB warning threshold"
+          fi
       - name: Restore reviewed notes
         env:
           NOTES: ${{ needs.notes.outputs.body }}
@@ -203,6 +212,18 @@ jobs:
           test -n "$NOTES"
           printf '%s' "$NOTES" | base64 --decode > notes.md
           echo "Verified $ASSET (prerelease=$PREVIEW)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Label the disposable Preview for clean-device testing
+        if: inputs.publish == false && inputs.channel == 'preview'
+        run: mv "$ASSET" "Irris-rehearsal-preview-$CODE-arm64-v8a.apk"
+      - name: Upload the test APK for one day
+        if: inputs.publish == false && inputs.channel == 'preview'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: irris-rehearsal-preview-${{ env.CODE }}-arm64-v8a
+          path: Irris-rehearsal-preview-${{ env.CODE }}-arm64-v8a.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - name: Publish the verified APK
         if: inputs.publish
         env:

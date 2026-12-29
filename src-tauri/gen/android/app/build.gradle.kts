@@ -62,6 +62,7 @@ android {
             if (!unsignedRelease) signingConfig = signingConfigs.getByName("release")
 
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -74,6 +75,13 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+}
+
+// Compress native libraries in direct-download APKs without changing debug builds.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }
 

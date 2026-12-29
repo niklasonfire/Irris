@@ -17,6 +17,12 @@ export interface GalleryItem {
   fileCreatedAt: string | null;
   local?: ImageFile;
   remote?: Photo;
+  memberOnly?: boolean;
+}
+
+// A stack member is selectable for local actions, but cannot stand in for its cover.
+export function displayLocal(item: GalleryItem) {
+  return item.memberOnly ? undefined : item.local;
 }
 
 export function mergeGallery(
@@ -25,6 +31,7 @@ export function mergeGallery(
   photos: Photo[],
   stacks = new Map<string, Saved>(),
   cached = new Set<string>(),
+  unavailable = new Set<string>(),
 ): GalleryItem[] {
   const items = new Map<string, GalleryItem>();
   const byChecksum = new Map<string, GalleryItem>();
@@ -54,13 +61,17 @@ export function mergeGallery(
   const seen = new Set<string>();
   for (const local of locals) {
     const checksum = !local.is_virtual_copy && checksums[local.path];
-    if (checksum) {
-      if (!local.is_edited && seen.has(checksum)) continue;
+    const hit = checksum && byChecksum.get(checksum);
+    if (hit && (local.is_offline || unavailable.has(local.path)) && !local.is_edited) continue;
+    if (checksum && !local.is_edited) {
+      if (seen.has(checksum)) continue;
       seen.add(checksum);
     }
-    const hit = checksum && byChecksum.get(checksum);
-    if (hit && !hit.local) {
-      hit.local = local;
+    if (hit && !local.is_edited) {
+      if (!hit.local || hit.remote?.checksum === checksum) {
+        hit.local = local;
+        hit.memberOnly = hit.remote?.checksum !== checksum;
+      }
       continue;
     }
     const fileCreatedAt = new Date(local.modified * 1000).toISOString();
@@ -75,4 +86,14 @@ export function mergeGallery(
   // Preserve Immich's relevance order in filtered views.
   if (locals.length) result.sort((a, b) => (b.fileCreatedAt ?? '').localeCompare(a.fileCreatedAt ?? ''));
   return result;
+}
+
+export function localOriginals(images: ImageFile[], checksums: Record<string, string>, unavailable: Set<string>) {
+  const paths = new Map<string, string>();
+  for (const image of images) {
+    if (image.is_edited || image.is_virtual_copy || image.is_offline || unavailable.has(image.path)) continue;
+    const hash = checksums[image.path];
+    if (hash && !paths.has(hash)) paths.set(hash, image.path);
+  }
+  return paths;
 }

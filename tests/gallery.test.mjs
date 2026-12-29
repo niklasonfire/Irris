@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGallery, offlineMatches } from '../src/mobile/gallery.ts';
+import { displayLocal, localOriginals, mergeGallery, offlineMatches } from '../src/mobile/gallery.ts';
 
 const local = { path: '/device/IMG.jpg', modified: 1704067200 };
 const remote = {
@@ -83,4 +83,68 @@ test('two unstacked Immich assets with identical bytes share a tile before and a
     [local.path, 'two'],
     [undefined, 'one'],
   ]);
+});
+
+test('gallery and viewer show the rendered stack cover until its exact local copy arrives', () => {
+  const raw = { ...local, is_raw: true };
+  const rendered = { ...local, path: '/device/cover.jpg' };
+  const stack = { cover: remote, members: ['one', 'two'], checksums: [remote.checksum, sync.checksum] };
+  const stacks = new Map(stack.members.map((id) => [id, stack]));
+  const [before] = mergeGallery([raw], checksums, [sync], stacks);
+  assert.equal(displayLocal(before), undefined);
+  assert.equal(before.remote.id, 'one');
+  const hashes = { ...checksums, [rendered.path]: remote.checksum };
+  for (const files of [
+    [raw, rendered],
+    [rendered, raw],
+  ]) {
+    const rows = mergeGallery(files, hashes, [sync, remote], stacks);
+    assert.equal(rows.length, 1);
+    assert.equal(displayLocal(rows[0]), rendered);
+  }
+});
+
+test('a local sidecar never replaces an unedited original or a virtual edit', () => {
+  const edit = { ...local, is_edited: true, path: '/device/sidecar.jpg' };
+  const copy = { ...edit, is_virtual_copy: true, path: edit.path + '?vc=1' };
+  const hashes = { ...checksums, [edit.path]: sync.checksum, [copy.path]: sync.checksum };
+  for (const files of [
+    [edit, local, copy],
+    [local, edit, copy],
+  ]) {
+    const rows = mergeGallery(files, hashes, [sync]);
+    assert.deepEqual(sources(rows), [
+      [local.path, 'two'],
+      [edit.path, undefined],
+      [copy.path, undefined],
+    ]);
+    assert.equal(rows[1].cloud, true);
+    assert.equal(rows[2].cloud, false);
+  }
+});
+
+test('late checksums switch gallery and viewer to local and a lost file restores the same cloud asset', () => {
+  const unknown = mergeGallery([local], {}, [sync]);
+  assert.equal(unknown.length, 2);
+  assert.equal(displayLocal(unknown[0]), undefined);
+  const [hit] = mergeGallery([local], checksums, [sync]);
+  assert.equal(displayLocal(hit), local);
+  for (const files of [[], [local], [{ ...local, is_offline: true }]]) {
+    const rows = mergeGallery(files, checksums, [sync], new Map(), new Set(), new Set([local.path]));
+    assert.equal(rows.length, 1);
+    assert.equal(displayLocal(rows[0]), undefined);
+    assert.equal(rows[0].remote, sync);
+    assert.equal(rows[0].key, hit.key);
+  }
+});
+
+test('viewer resolves individual stack members by original bytes, skipping edits and broken previews', () => {
+  const virtual = { ...local, is_virtual_copy: true, path: local.path + '?vc=1' };
+  const edited = { ...local, is_edited: true, path: '/edited' };
+  const hashes = { ...checksums, [virtual.path]: remote.checksum, [edited.path]: remote.checksum };
+  const files = [local, virtual, edited];
+  const previews = localOriginals(files, hashes, new Set());
+  assert.equal(previews.get(sync.checksum), local.path);
+  assert.equal(previews.has(remote.checksum), false);
+  assert.equal(localOriginals(files, hashes, new Set([local.path])).size, 0);
 });

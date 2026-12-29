@@ -1,6 +1,6 @@
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan } from './editorPreview';
@@ -40,6 +40,7 @@ interface Stack {
   snapshots: Snapshot[];
 }
 interface ViewerProps {
+  localPreview?: (photo: Photo) => { path: string; thumbnailPath?: string; previewPath?: string } | undefined;
   stacks: Map<string, Saved>;
   onSaved: (saved: Saved) => void;
   scope: string;
@@ -47,7 +48,7 @@ interface ViewerProps {
   children: (open: (photo?: Photo, stack?: boolean) => void) => ReactNode;
 }
 
-export function ImmichViewer({ stacks, scope, navigate, children, onSaved }: ViewerProps) {
+export function ImmichViewer({ stacks, scope, navigate, children, onSaved, localPreview }: ViewerProps) {
   const [autoStack, setAutoStack] = useState(false);
   const [selected, setSelected] = useState<Photo>();
   const [stack, setStack] = useState<Stack>();
@@ -68,6 +69,7 @@ export function ImmichViewer({ stacks, scope, navigate, children, onSaved }: Vie
           key={JSON.stringify([scope, photo.id, photo.version])}
           scope={scope}
           photo={photo}
+          localPreview={localPreview}
           autoStack={autoStack && !stack}
           stack={stack}
           onStack={
@@ -96,9 +98,10 @@ export function ImmichViewer({ stacks, scope, navigate, children, onSaved }: Vie
   );
 }
 
-function useImage(scope: string, { id, version }: Photo, preview: boolean) {
+function useImage(scope: string, { id, version }: Photo, preview: boolean, local: boolean) {
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
+    if (local) return;
     const request = acquireThumbnail({ scope, assetId: id, version, preview });
     let active = true;
     let url: string | undefined;
@@ -112,11 +115,12 @@ function useImage(scope: string, { id, version }: Photo, preview: boolean) {
       request.release?.();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [scope, id, version, preview]);
+  }, [scope, id, version, preview, local]);
   return src;
 }
 
 interface PhotoViewProps {
+  localPreview?: ViewerProps['localPreview'];
   autoStack: boolean;
   stack?: Stack;
   onStack?: (stack: Stack) => void;
@@ -253,6 +257,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  localPreview,
   autoStack,
   stack,
   onStack,
@@ -266,8 +271,17 @@ function PhotoView({
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [hash] = useState(() => placeholder(photo.thumbhash));
-  const thumbnail = useImage(scope, photo, false);
-  const preview = useImage(scope, photo, true);
+  const [brokenLocal, setBrokenLocal] = useState<string>();
+  const candidate = localPreview?.(photo);
+  const local = candidate?.path === brokenLocal ? undefined : candidate;
+  const pending = local && !local.previewPath ? local.path : undefined;
+  useEffect(() => {
+    if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
+  }, [pending]);
+  const cloudThumbnail = useImage(scope, photo, false, !!local);
+  const cloudPreview = useImage(scope, photo, true, !!local);
+  const thumbnail = local?.thumbnailPath ? convertFileSrc(local.thumbnailPath) : cloudThumbnail;
+  const preview = local?.previewPath ? convertFileSrc(local.previewPath) : cloudPreview;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [info, setInfo] = useState(false);
@@ -487,7 +501,12 @@ function PhotoView({
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
               setReady(true);
             }}
-            onError={() => setFailed(true)}
+            onError={() => {
+              if (local) {
+                setReady(false);
+                setBrokenLocal(local.path);
+              } else setFailed(true);
+            }}
           />
         )}
       </div>
@@ -645,7 +664,7 @@ function PhotoView({
                     className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
                     onClick={() => selectMember(item)}
                   >
-                    <Thumbnail scope={scope} photo={item} />
+                    <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
                   </button>
                 ))}
               </div>
@@ -711,4 +730,25 @@ function PhotoView({
       {info && <PhotoInfo photo={photo} close={() => setInfo(false)} />}
     </dialog>
   );
+}
+
+function MemberThumbnail({
+  scope,
+  photo,
+  local,
+}: {
+  scope: string;
+  photo: Photo;
+  local?: ReturnType<NonNullable<ViewerProps['localPreview']>>;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!local || failed) return <Thumbnail scope={scope} photo={photo} />;
+  return local.thumbnailPath ? (
+    <img
+      className="size-full object-cover"
+      alt=""
+      src={convertFileSrc(local.thumbnailPath)}
+      onError={() => setFailed(true)}
+    />
+  ) : null;
 }

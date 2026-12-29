@@ -1,3 +1,5 @@
+import { localOriginals } from './gallery';
+import type { Photo } from './ImmichThumbnail';
 import { useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
@@ -6,7 +8,7 @@ import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
 import { PhotoInfo, usePhotoGestures } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
 import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
@@ -208,8 +210,14 @@ export default function LocalLibrary({
     let root: string | undefined;
     let refresh: number | undefined;
     const update = (items: Thumbnail[]) => {
-      if (active)
-        setThumbnails((previous) => ({ ...previous, ...Object.fromEntries(items.map((item) => [item.path, item])) }));
+      if (!active) return;
+      setThumbnails((previous) => ({ ...previous, ...Object.fromEntries(items.map((item) => [item.path, item])) }));
+      setBroken((current) => {
+        if (!current.size) return current;
+        const next = new Set(current);
+        for (const item of items) next.delete(item.path);
+        return next;
+      });
     };
     const listeners = [
       // Recursive listings can return the previous index before RapidRAW verifies new imports.
@@ -221,7 +229,9 @@ export default function LocalLibrary({
       listen<Thumbnail>('thumbnail-generated', ({ payload }) => update([payload])),
       listen<Thumbnail[]>('thumbnails-cached', ({ payload }) => update(payload)),
       listen<{ path: string }>('thumbnail-generation-error', ({ payload }) => {
-        if (active) setThumbnails((previous) => ({ ...previous, [payload.path]: null }));
+        if (!active) return;
+        markBroken(payload.path);
+        setThumbnails((previous) => ({ ...previous, [payload.path]: null }));
       }),
     ];
     async function load() {
@@ -246,7 +256,20 @@ export default function LocalLibrary({
     };
   }, [revision]);
 
-  const { checksums, cached } = useGalleryChecksums(images, timeline, () => setFailed(true));
+  const { checksums, cached, scanning, missing } = useGalleryChecksums(images, timeline, () => setFailed(true));
+  const [broken, setBroken] = useState(new Set<string>());
+  function markBroken(path: string) {
+    setBroken((current) => new Set(current).add(path));
+  }
+  const unavailable = useMemo(() => new Set([...missing, ...broken]), [missing, broken]);
+  const originals = useMemo(
+    () => localOriginals(images ?? [], checksums, unavailable),
+    [images, checksums, unavailable],
+  );
+  function preview(item: Photo) {
+    const path = item.checksum && originals.get(item.checksum);
+    return path ? (thumbnails[path] ?? { path }) : undefined;
+  }
 
   function openLocal(path: string | null) {
     setLinked(undefined);
@@ -336,6 +359,9 @@ export default function LocalLibrary({
           local={{
             images,
             checksums,
+            scanning,
+            unavailable,
+            preview,
             cached,
             selected,
             selecting: !!selection,
@@ -419,7 +445,10 @@ export default function LocalLibrary({
                   {thumbnail ? (
                     <img
                       src={convertFileSrc(thumbnail.thumbnailPath)}
-                      onError={() => setThumbnails((previous) => ({ ...previous, [path]: null }))}
+                      onError={() => {
+                        markBroken(path);
+                        setThumbnails((previous) => ({ ...previous, [path]: null }));
+                      }}
                       alt=""
                       loading="lazy"
                       className="h-full w-full object-cover"
@@ -430,7 +459,7 @@ export default function LocalLibrary({
                 </button>
               );
             },
-            viewer: (navigate) =>
+            viewer: (navigate, openRemote, remote) =>
               selected &&
               !editing && (
                 <LocalViewer
@@ -438,7 +467,14 @@ export default function LocalLibrary({
                   path={selected}
                   image={images?.find((item) => item.path === selected)}
                   photo={photo}
-                  failed={() => setThumbnails((previous) => ({ ...previous, [selected]: null }))}
+                  offline={!!timeline?.offline}
+                  remote={remote}
+                  unavailable={unavailable.has(selected) || !images?.some((image) => image.path === selected)}
+                  openRemote={(item) => {
+                    onSelect(null);
+                    openRemote(item);
+                  }}
+                  failed={() => markBroken(selected)}
                   close={() => onSelect(null)}
                   navigate={(direction) => {
                     if (!importing) navigate(direction);
@@ -562,6 +598,10 @@ function LocalViewer({
   path,
   image,
   photo,
+  remote,
+  offline,
+  unavailable,
+  openRemote,
   close,
   navigate,
   failed,
@@ -570,6 +610,10 @@ function LocalViewer({
   path: string;
   image?: ImageFile;
   photo?: Thumbnail | null;
+  remote?: Photo;
+  offline: boolean;
+  unavailable: boolean;
+  openRemote: (item: Photo) => void;
   close: () => void;
   navigate: (direction: number) => void;
   failed: () => void;
@@ -577,6 +621,17 @@ function LocalViewer({
 }) {
   const { t } = useTranslation();
   const [info, setInfo] = useState(false);
+  const [loaded, setLoaded] = useState<string>();
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const retain = offline && !!loaded && loaded === photo?.previewPath && !previewFailed;
+  const [fallback, setFallback] = useState(remote);
+  if (remote && remote !== fallback) setFallback(remote);
+  useEffect(() => {
+    if (unavailable && fallback && !retain) openRemote(fallback);
+  }, [unavailable, fallback, retain, openRemote]);
+  useEffect(() => {
+    if (photo === undefined) void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
+  }, [path, photo]);
   const { date, time } = captureMoment(image?.exif);
   const facts = {
     originalFileName: nameOf(path),
@@ -612,12 +667,16 @@ function LocalViewer({
           <img
             className="viewer-image"
             style={{ transform }}
-            src={convertFileSrc(photo.previewPath)}
+            src={convertFileSrc(previewFailed ? photo.thumbnailPath : photo.previewPath)}
             alt={facts.originalFileName}
             onLoad={({ currentTarget }) => {
+              setLoaded(photo.previewPath);
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
             }}
-            onError={failed}
+            onError={() => {
+              setPreviewFailed(true);
+              failed();
+            }}
           />
         ) : photo === null ? (
           <p role="alert">{t('mobile.openFailed')}</p>
@@ -646,7 +705,7 @@ function LocalViewer({
           <Info />
         </button>
       </div>
-      {info ? <PhotoInfo photo={facts} close={() => setInfo(false)} /> : children}
+      {info ? <PhotoInfo photo={facts} close={() => setInfo(false)} /> : !unavailable && children}
     </div>
   );
 }

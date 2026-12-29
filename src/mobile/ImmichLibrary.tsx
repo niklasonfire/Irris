@@ -333,14 +333,14 @@ export function ImmichLibrary({
   }, [range, direction, local?.selecting]);
   const offline = timeline?.offline;
   useEffect(() => {
-    if (local?.selecting || local?.scanning || !rows.length) return;
+    if (local?.selecting || !rows.length) return;
     // Mounted canvases already cover one screen on each side. Fetch the next two without decoding.
     const extra = range(1, 3).filter((row) => row.top < rows[0].top || row.top > rows[rows.length - 1].top);
     if (direction < 0) extra.reverse();
     const requests: ReturnType<typeof acquireThumbnail>[] = [];
     for (const row of extra) {
       for (const item of row.photos) {
-        if (item.remote && !displayLocal(item)) {
+        if (item.remote && !displayLocal(item) && !(local?.scanning && item.remote.checksum)) {
           const { id, version } = item.remote;
           requests.push(acquireThumbnail({ scope, assetId: id, version, offline }, 'ahead'));
         }
@@ -489,14 +489,13 @@ export function ImmichLibrary({
                                     aria-label={photo.originalFileName}
                                     onClick={() => open(photo)}
                                   >
-                                    {!local?.scanning && (
-                                      <Thumbnail
-                                        offline={offline}
-                                        scope={scope}
-                                        photo={photo}
-                                        priority={viewport.priority(top, heading)}
-                                      />
-                                    )}
+                                    <Thumbnail
+                                      defer={local?.scanning && !!photo.checksum}
+                                      offline={offline}
+                                      scope={scope}
+                                      photo={photo}
+                                      priority={viewport.priority(top, heading)}
+                                    />
                                   </button>
                                 )}
                             {cloud && (

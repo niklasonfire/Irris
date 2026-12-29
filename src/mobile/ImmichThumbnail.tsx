@@ -20,6 +20,7 @@ export interface Photo {
 }
 
 interface Props {
+  defer?: boolean;
   priority?: 'visible' | 'ahead' | 'behind';
   offline?: boolean;
   person?: boolean;
@@ -102,8 +103,9 @@ export function outsideGrid({ boundingClientRect: tile, rootBounds: root }: Inte
   return !!root && (tile.bottom <= root.top + preloadDistance || tile.top >= root.bottom - preloadDistance);
 }
 
-export function Thumbnail({ scope, photo, person, priority, offline }: Props) {
+export function Thumbnail({ scope, photo, person, priority, offline, defer }: Props) {
   const tile = useRef<HTMLDivElement>(null);
+  const waiting = defer && !hasThumbnail({ scope, assetId: photo.id, version: photo.version, person });
   const [inRange, setInRange] = useState(false);
   useEffect(() => {
     if (priority) return;
@@ -116,16 +118,18 @@ export function Thumbnail({ scope, photo, person, priority, offline }: Props) {
 
   return (
     <div ref={tile} className="relative grid aspect-square place-items-center overflow-hidden bg-control">
-      {(priority || inRange) && (
-        <ThumbnailCanvas
-          key={thumbnailKey({ scope, assetId: photo.id, version: photo.version, person })}
-          offline={offline}
-          priority={priority}
-          person={person}
-          scope={scope}
-          photo={photo}
-        />
-      )}
+      {waiting
+        ? photo.thumbhash && <Placeholder key={photo.thumbhash} hash={photo.thumbhash} />
+        : (priority || inRange) && (
+            <ThumbnailCanvas
+              key={thumbnailKey({ scope, assetId: photo.id, version: photo.version, person })}
+              offline={offline}
+              priority={priority}
+              person={person}
+              scope={scope}
+              photo={photo}
+            />
+          )}
     </div>
   );
 }

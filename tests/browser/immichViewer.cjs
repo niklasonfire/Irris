@@ -347,19 +347,23 @@ test('opening a stack warms only the immediate neighbors in stack order', async 
   assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'x', 'y']);
 });
 
-test('offline thumbnail keeps a readable status above the image on a narrow stacked photo', async (t) => {
+async function openNarrowViewer(t, offline, setup) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
   page.setDefaultTimeout(5000);
-  await page.addInitScript(installBackend, true);
-  await page.addInitScript(() => {
+  await page.addInitScript(installBackend, offline);
+  if (setup) await page.addInitScript(setup);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
+  return { page, dialog: page.getByRole('dialog') };
+}
+
+test('offline thumbnail keeps a readable status above the image on a narrow stacked photo', async (t) => {
+  const { dialog } = await openNarrowViewer(t, true, () => {
     window.stacked = true;
     window.missingPreview = true;
   });
-  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
-  await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
-  const dialog = page.getByRole('dialog');
   const photo = dialog.locator('img');
   await photo.evaluate((img) => img.decode());
   assert.equal(await dialog.getByRole('alert').count(), 0);
@@ -374,17 +378,9 @@ test('offline thumbnail keeps a readable status above the image on a narrow stac
 });
 
 test('corrupt preview falls back to a named thumbnail, but a ThumbHash alone leaves a visible error', async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
-  page.setDefaultTimeout(5000);
-  await page.addInitScript(installBackend, true);
-  await page.addInitScript(() => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
     window.corrupt = true;
   });
-  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
-  await page.getByRole('button', { name: 'b.jpg' }).click();
-  const dialog = page.getByRole('dialog');
   await dialog.getByRole('status').waitFor();
   await dialog.getByAltText('b.jpg').evaluate((img) => img.decode());
   assert.equal(await dialog.getByRole('alert').count(), 0);
@@ -404,14 +400,7 @@ test('corrupt preview falls back to a named thumbnail, but a ThumbHash alone lea
 });
 
 test('open preview tracks network changes and reports a failed explicit pin', async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
-  page.setDefaultTimeout(5000);
-  await page.addInitScript(installBackend);
-  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
-  await page.getByRole('button', { name: 'b.jpg' }).click();
-  const dialog = page.getByRole('dialog');
+  const { page, dialog } = await openNarrowViewer(t, false);
   await dialog.getByAltText('b.jpg').evaluate((img) => img.decode());
   const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
   assert.equal(await status.count(), 0);

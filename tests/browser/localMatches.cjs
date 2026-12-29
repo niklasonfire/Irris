@@ -26,13 +26,18 @@ function installBackend(offline) {
       return id;
     },
     unregisterCallback() {},
-    convertFileSrc: () => canvas.toDataURL(),
+    convertFileSrc: (file) =>
+      window.brokenPreview && file === '/preview' ? 'data:image/jpeg;base64,AAAA' : canvas.toDataURL(),
     async invoke(command, args) {
       switch (command) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org' };
         case 'mobile_immich_connect':
           return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline };
+        case 'mobile_immich_stacks':
+          return window.brokenPreview ? [{ cover: items[0], members: ['one', 'two'] }] : [];
+        case 'mobile_immich_stack':
+          return { photos: items, snapshots: [] };
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'get_or_create_internal_library_root':
@@ -91,4 +96,24 @@ test('offline removal keeps the already loaded preview visible', async (t) => {
     .locator('[role="dialog"] img, dialog img')
     .first()
     .evaluate((image) => image.decode(), undefined, { timeout: 1000 });
+});
+
+test('offline stack keeps the matching local thumbnail when its preview is corrupt and Immich has no cached image', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, true);
+  await page.addInitScript(() => {
+    window.brokenPreview = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const tile = page.locator('[data-remote="one"]');
+  await tile.getByRole('button', { name: 'local.jpg' }).waitFor();
+  await tile.getByRole('button', { name: 'Stack' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'cloud.jpg' }).waitFor();
+  await dialog.getByRole('status').filter({ hasText: 'Offline' }).waitFor();
+  await dialog.getByAltText('cloud.jpg').evaluate((img) => img.decode());
+  assert.equal(await dialog.getByRole('alert').count(), 0);
 });

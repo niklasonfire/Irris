@@ -395,15 +395,19 @@ function PhotoView({
   }, [pending]);
   const devicePreview = useDevicePreview(local?.device);
   const remote = !local || (local.device && devicePreview === null) ? photo : undefined;
-  const cloudThumbnail = useImage(scope, remote, false, offline);
+  const [brokenThumbnail, setBrokenThumbnail] = useState<string>();
+  const localThumbnail = candidate?.thumbnailPath === brokenThumbnail ? undefined : candidate?.thumbnailPath;
+  const cloudThumbnail = useImage(scope, localThumbnail ? undefined : remote, false, offline);
   const cloudPreview = useImage(scope, remote, true, offline);
-  const thumbnail = local?.thumbnailPath ? convertFileSrc(local.thumbnailPath) : cloudThumbnail;
+  const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : cloudThumbnail;
   const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
   const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
-  const small = useDecodedImage(thumbnail);
-  const large = useDecodedImage(preview);
-  const ready = large.ready || small.ready;
-  const missing = large.failed && small.failed;
+  const thumbnailState = useDecodedImage(thumbnail);
+  const previewState = useDecodedImage(preview);
+  const fallbackImage = (!thumbnailState.failed && thumbnail) || hash;
+  const previewImage = previewState.failed ? undefined : preview;
+  const ready = previewState.ready || thumbnailState.ready;
+  const missing = previewState.failed && thumbnailState.failed;
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -600,35 +604,38 @@ function PhotoView({
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
       <div inert={!!original} className="viewer-area" {...handlers}>
-        {((thumbnail && !small.failed) || hash) && !missing && (
+        {fallbackImage && !missing && (
           <img
             className="viewer-image transition-opacity data-[ready=true]:opacity-0"
             style={{ transform }}
-            data-ready={large.ready}
-            src={small.failed ? hash : thumbnail || hash}
-            alt={small.ready && large.failed ? displayName : ''}
+            data-ready={previewState.ready}
+            src={fallbackImage}
+            alt={thumbnailState.ready && previewState.failed ? displayName : ''}
             onLoad={({ currentTarget }) => {
-              if (!thumbnail || small.failed) return;
-              if (!large.ready) imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
-              small.onLoad();
+              if (!thumbnail || thumbnailState.failed) return;
+              if (!previewState.ready) imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              thumbnailState.onLoad();
             }}
-            onError={small.onError}
+            onError={() => {
+              if (localThumbnail) setBrokenThumbnail(localThumbnail);
+              else thumbnailState.onError();
+            }}
           />
         )}
-        {preview && !large.failed && (
+        {previewImage && (
           <img
             className="viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100"
             style={{ transform }}
-            data-ready={large.ready}
-            src={preview}
-            alt={displayName}
+            data-ready={previewState.ready}
+            src={previewImage}
+            alt={previewState.ready ? displayName : ''}
             onLoad={({ currentTarget }) => {
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
-              large.onLoad();
+              previewState.onLoad();
             }}
             onError={() => {
               if (local && !remote) setBrokenLocal(local.path);
-              else large.onError();
+              else previewState.onError();
             }}
           />
         )}
@@ -681,7 +688,7 @@ function PhotoView({
         <MobileEditor
           key={original.path}
           path={original.path}
-          preview={(!large.failed && preview) || (!small.failed && thumbnail) || hash}
+          preview={previewImage || fallbackImage}
           onClose={() => setOriginal(undefined)}
           onPersist={persist}
           onSave={async (adjustments) => {

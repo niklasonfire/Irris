@@ -13,6 +13,7 @@ export interface OutputActions {
 }
 
 interface Props extends OutputActions {
+  saveReady: boolean;
   resources: ReturnType<typeof useResources>;
   path: string;
   adjustments: Adjustments;
@@ -20,7 +21,16 @@ interface Props extends OutputActions {
   close: () => void;
 }
 
-export default function MobileExport({ path, adjustments, resources, localTarget, onSave, setSaving, close }: Props) {
+export default function MobileExport({
+  path,
+  adjustments,
+  resources,
+  localTarget,
+  onSave,
+  saveReady,
+  setSaving,
+  close,
+}: Props) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState('');
   const [conflict, setConflict] = useState<string>();
@@ -61,7 +71,7 @@ export default function MobileExport({ path, adjustments, resources, localTarget
       {actions.map(({ label, Icon, run }) => (
         <button
           key={label}
-          disabled={resources.missing?.length !== 0}
+          disabled={resources.missing?.length !== 0 || (run === onSave && !saveReady)}
           className="flex min-h-14 w-full items-center gap-4 rounded-control px-4 text-start active:bg-white/10 disabled:opacity-40"
           onClick={async () => {
             if (resources.missing?.length !== 0) return;

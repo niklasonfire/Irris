@@ -58,7 +58,8 @@ import {
   type Stroke,
 } from './MobileTools';
 
-interface MobileEditorProps extends OutputActions {
+interface MobileEditorProps extends Omit<OutputActions, 'onSave'> {
+  onSave?: (adjustments: Adjustments, preview: Blob) => Promise<void>;
   path: string;
   onCopyCreated?: (path: string) => void;
   preview?: string;
@@ -127,7 +128,7 @@ function usePreview(
   path: string,
   analytics: boolean,
 ) {
-  const [frame, setFrame] = useState<PreviewRequest & { url: string }>();
+  const [frame, setFrame] = useState<PreviewRequest & { url: string; blob: Blob }>();
   const [before, setBefore] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const latest = useRef<PreviewRequest | null>(null);
@@ -150,7 +151,7 @@ function usePreview(
           const blob = await render(job);
           if (latest.current === job || (job.interactive && latest.current?.interactive)) {
             if (job.original) setBefore(URL.createObjectURL(blob));
-            else setFrame({ ...job, url: URL.createObjectURL(blob) });
+            else setFrame({ ...job, blob, url: URL.createObjectURL(blob) });
             setFailed(undefined);
           }
         } catch (error) {
@@ -305,6 +306,7 @@ function Studio({
   onClose,
   onPersist,
   onCopyCreated,
+  onSave,
   ...actions
 }: MobileEditorProps & { session: Session }) {
   const { t, i18n } = useTranslation();
@@ -381,9 +383,10 @@ function Studio({
       useEditorStore.getState().setEditor({ histogram: null, waveform: null });
     };
   }, [path]);
+  const showClipping = analytics && clipping && sheet !== 'export';
   const shown = useMemo(
-    () => ({ ...draft, crop: tool?.uncropped ? null : draft.crop, showClipping: analytics && clipping }),
-    [tool, draft, resources.revision, details.revision, analytics, clipping],
+    () => ({ ...draft, crop: tool?.uncropped ? null : draft.crop, showClipping }),
+    [tool, draft, resources.revision, details.revision, showClipping],
   );
   const { frame, before, failed } = usePreview(shown, dragging, original, resolution, image, path, analytics);
   const ready = !!frame && !failed && !saving && !pending;
@@ -1008,6 +1011,8 @@ function Studio({
               {sheet === 'export' && (
                 <MobileExport
                   {...actions}
+                  onSave={onSave && ((adjustments) => onSave(adjustments, frame!.blob))}
+                  saveReady={confirmable}
                   resources={resources}
                   path={path}
                   adjustments={base}

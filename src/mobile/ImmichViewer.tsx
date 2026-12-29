@@ -72,11 +72,13 @@ export function ImmichViewer({
   onSaved,
   localPreview,
 }: ViewerProps) {
+  const [savedFrame, setSavedFrame] = useState<{ photo: Photo; blob: Blob }>();
   const [autoStack, setAutoStack] = useState(false);
   const [selected, setSelected] = useState<Photo>();
   const [stack, setStack] = useState<Stack>();
   const [member, setMember] = useState<Photo>();
   const photo = member ?? selected;
+  if (savedFrame && savedFrame.photo !== photo) setSavedFrame(undefined);
   const cover = selected && stacks.get(selected.id)?.cover;
   const current = cover?.id ?? photo?.id ?? selectedPath;
   const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
@@ -99,6 +101,8 @@ export function ImmichViewer({
           scope={scope}
           offline={offline}
           photo={photo}
+          savedFrame={savedFrame?.blob}
+          releaseFrame={() => setSavedFrame(undefined)}
           candidate={previewFor(stack ? undefined : adjacent(photo.id, 0), photo)}
           localPreview={localPreview}
           autoStack={autoStack && !stack}
@@ -112,7 +116,8 @@ export function ImmichViewer({
               : undefined
           }
           selectMember={setMember}
-          onSaved={(saved) => {
+          onSaved={(saved, blob) => {
+            setSavedFrame({ photo: saved.cover, blob });
             onSaved(saved);
             select(saved.cover);
           }}
@@ -174,31 +179,58 @@ function useImage(
   photo: Pick<Photo, 'id' | 'version'> | undefined,
   preview: boolean,
   offline?: boolean,
-  device = false,
+  source: 'device' | 'saved' | 'cloud' = 'cloud',
 ) {
   const { id, version } = photo ?? {};
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
     if (!id || version === undefined) return;
-    const request = acquireThumbnail({ scope, assetId: id, version, preview, offline, device });
+    const load = () => acquireThumbnail({ scope, assetId: id, version, preview, offline, device: source === 'device' });
+    let request = load();
+    let timer: number | undefined;
+    let attempt = 0;
     let active = true;
     let url: string | undefined;
-    void request.promise.then((blob) => {
+    const deadline =
+      source === 'saved'
+        ? window.setTimeout(() => {
+            active = false;
+            clearTimeout(timer);
+            request.release?.();
+            setSrc(null);
+          }, 7500)
+        : undefined;
+    async function display() {
+      const blob = await request.promise;
       if (!active) return;
+      if (!blob && source === 'saved' && attempt < 4) {
+        timer = window.setTimeout(
+          () => {
+            request = load();
+            void display();
+          },
+          300 * 2 ** attempt++,
+        );
+        return;
+      }
+      clearTimeout(deadline);
       if (blob) url = URL.createObjectURL(blob);
       setSrc(url ?? null);
-    });
+    }
+    void display();
     return () => {
       active = false;
+      clearTimeout(deadline);
+      clearTimeout(timer);
       request.release?.();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [scope, id, version, preview, device, offline]);
+  }, [scope, id, version, preview, source, offline]);
   return id ? src : undefined;
 }
 
 export function useDevicePreview(photo?: DevicePhoto) {
-  return useImage('', photo, true, undefined, true);
+  return useImage('', photo, true, undefined, 'device');
 }
 
 // A new URL (e.g. after reconnecting) needs its own decode result.
@@ -220,7 +252,9 @@ interface PhotoViewProps {
   stack?: Stack;
   onStack?: (stack: Stack) => void;
   selectMember: (photo: Photo) => void;
-  onSaved: ViewerProps['onSaved'];
+  savedFrame?: Blob;
+  releaseFrame: () => void;
+  onSaved: (saved: Saved, frame: Blob) => void;
   scope: string;
   photo: Photo;
   navigate: (step: number) => void;
@@ -354,6 +388,8 @@ type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 function PhotoView({
   offline,
   candidate,
+  savedFrame,
+  releaseFrame,
   localPreview,
   autoStack,
   stack,
@@ -367,6 +403,8 @@ function PhotoView({
 }: PhotoViewProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [justSaved] = useState(!!savedFrame);
+  if (justSaved) candidate = undefined;
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const local = candidate?.path === brokenLocal ? undefined : candidate;
@@ -378,17 +416,24 @@ function PhotoView({
   const remote = !local || (local.device && devicePreview === null) ? photo : undefined;
   const [brokenThumbnail, setBrokenThumbnail] = useState<string>();
   const localThumbnail = candidate?.thumbnailPath === brokenThumbnail ? undefined : candidate?.thumbnailPath;
-  const cloudThumbnail = useImage(scope, localThumbnail ? undefined : remote, false, offline);
-  const cloudPreview = useImage(scope, remote, true, offline);
+  const cloudThumbnail = useImage(scope, justSaved || localThumbnail ? undefined : remote, false, offline);
+  const cloudPreview = useImage(scope, remote, true, justSaved ? undefined : offline, justSaved ? 'saved' : 'cloud');
   const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : cloudThumbnail;
   const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
   const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
   const thumbnailState = useDecodedImage(thumbnail);
   const previewState = useDecodedImage(preview);
-  const fallbackImage = (!thumbnailState.failed && thumbnail) || hash;
+  const [editUrl, setEditUrl] = useState<string>();
+  useLayoutEffect(() => {
+    if (!savedFrame) return;
+    const url = URL.createObjectURL(savedFrame);
+    setEditUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [savedFrame]);
+  const fallbackImage = justSaved ? savedFrame && editUrl : (!thumbnailState.failed && thumbnail) || hash;
   const previewImage = previewState.failed ? undefined : preview;
-  const ready = previewState.ready || thumbnailState.ready;
-  const missing = previewState.failed && thumbnailState.failed;
+  const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
+  const missing = previewState.failed && (justSaved || thumbnailState.failed);
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -585,13 +630,13 @@ function PhotoView({
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
       <div inert={!!original} className="viewer-area" {...handlers}>
-        {fallbackImage && !missing && (
+        {fallbackImage && (!missing || savedFrame) && (
           <img
             className="viewer-image transition-opacity data-[ready=true]:opacity-0"
             style={{ transform }}
             data-ready={previewState.ready}
             src={fallbackImage}
-            alt={thumbnailState.ready && previewState.failed ? displayName : ''}
+            alt={savedFrame || (thumbnailState.ready && previewState.failed) ? displayName : ''}
             onLoad={({ currentTarget }) => {
               if (!thumbnail || thumbnailState.failed) return;
               if (!previewState.ready) imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
@@ -605,7 +650,9 @@ function PhotoView({
         )}
         {previewImage && (
           <img
-            className="viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100"
+            className={
+              justSaved ? 'viewer-image' : 'viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100'
+            }
             style={{ transform }}
             data-ready={previewState.ready}
             src={previewImage}
@@ -613,6 +660,7 @@ function PhotoView({
             onLoad={({ currentTarget }) => {
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
               previewState.onLoad();
+              if (savedFrame) releaseFrame();
             }}
             onError={() => {
               if (local && !remote) setBrokenLocal(local.path);
@@ -621,7 +669,13 @@ function PhotoView({
           />
         )}
         {missing && (
-          <div className="grid h-full place-items-center overflow-auto px-6 text-center text-sm">
+          <div
+            className={
+              savedFrame
+                ? 'absolute inset-x-4 top-16 z-30 mx-auto w-fit rounded-control bg-sheet/95 px-4 py-2 text-sm'
+                : 'grid h-full place-items-center overflow-auto px-6 text-center text-sm'
+            }
+          >
             <p role="alert">{t('mobile.remoteUnavailable')}</p>
           </div>
         )}
@@ -672,7 +726,7 @@ function PhotoView({
           preview={previewImage || fallbackImage}
           onClose={() => setOriginal(undefined)}
           onPersist={persist}
-          onSave={async (adjustments) => {
+          onSave={async (adjustments, frame) => {
             setMessage('');
             try {
               const saved = await invoke<Saved>('mobile_immich_save', {
@@ -681,7 +735,7 @@ function PhotoView({
                 adjustments,
               });
               setOriginal(undefined);
-              onSaved(saved);
+              if (dialog.current) onSaved(saved, frame);
             } catch (reason) {
               if (reason === 'queued') {
                 setOriginal(undefined);

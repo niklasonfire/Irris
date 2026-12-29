@@ -63,6 +63,8 @@ function installBackend(offline = false) {
           });
         case 'calculate_auto_adjustments':
           return { exposure: 1 };
+        case 'mobile_immich_save':
+          return { cover: { ...items[1], id: 'out', originalFileName: 'render.jpg' }, members: ['out', 'b'] };
         case 'apply_adjustments':
         case 'mobile_immich_thumbnail': {
           if (window.corrupt && (args.preview || args.assetId === 'c')) return new ArrayBuffer(4);
@@ -73,11 +75,14 @@ function installBackend(offline = false) {
               await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
             }
           }
+          if (args.assetId === 'out' && !window.outputReady) throw 'missing';
           const canvas = document.createElement('canvas');
           canvas.width = 100;
           canvas.height = 75;
           const ctx = canvas.getContext('2d');
-          ctx.fillStyle = { a: 'red', b: 'green', c: 'blue' }[args.assetId ?? 'a'];
+          ctx.fillStyle = { a: 'red', b: 'green', c: 'blue', out: 'blue' }[
+            args.assetId ?? (args.jsAdjustments.exposure ? 'a' : 'b')
+          ];
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         }
@@ -445,4 +450,51 @@ test('persistent preview failures back off even while login succeeds', async (t)
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.previews.filter((id) => id === 'b').length), 2);
   assert.equal(await page.evaluate(() => window.connects), 2);
+});
+
+async function saveEdit(t) {
+  const { page } = await openNarrowViewer(t, false);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Edit Image').click();
+  await page.waitForFunction(() => !!window.finishDownload);
+  await page.evaluate(() => window.finishDownload());
+  await page.waitForFunction(() => !!window.finishLoad);
+  await page.evaluate(() => window.finishLoad());
+  for (const name of ['Tools', 'Auto Adjust', 'Confirm', 'Export', 'Save']) await button(name).click();
+  const dialog = page.getByRole('dialog', { name: 'render.jpg' });
+  await dialog.waitFor();
+  return { page, dialog };
+}
+
+function visiblePixel(dialog) {
+  const image = [...dialog.querySelectorAll('img')].find(
+    (img) => img.naturalWidth && Number(getComputedStyle(img).opacity) > 0.9,
+  );
+  if (!image) return null;
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  return [...ctx.getImageData(1, 1, 1, 1).data].slice(0, 3);
+}
+
+test('saving keeps the edit visible until Immich provides the new preview', async (t) => {
+  const { page, dialog } = await saveEdit(t);
+  await page.waitForFunction(() => window.previews.includes('out'));
+  await page.waitForTimeout(100);
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [255, 0, 0]);
+  assert.equal(await dialog.getByRole('alert').count(), 0);
+  await page.evaluate(() => {
+    window.outputReady = true;
+  });
+  await page.waitForFunction(() => window.previews.filter((id) => id === 'out').length >= 2);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 0, 255]);
+  assert.equal(await dialog.getByRole('alert').count(), 0);
+});
+
+test('a permanently missing Immich preview reports the failure and keeps the edit visible', async (t) => {
+  const { page, dialog } = await saveEdit(t);
+  await dialog.getByRole('alert').filter({ hasText: 'Photo unavailable' }).waitFor({ timeout: 8000 });
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [255, 0, 0]);
+  const attempts = await page.evaluate(() => window.previews.filter((id) => id === 'out').length);
+  assert.ok(attempts > 1 && attempts <= 5);
 });

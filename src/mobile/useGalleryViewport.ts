@@ -65,7 +65,7 @@ export function useGalleryViewport(
     setView((old) =>
       old.top === top && old.width === width && old.height === height
         ? old
-        : { width, height, top, direction: Math.sign(top - old.top) || old.direction },
+        : { width, height, top, direction: old.height ? Math.sign(top - old.top) || old.direction : 1 },
     );
   }, [grid]);
   useLayoutEffect(() => {
@@ -149,8 +149,14 @@ export function useGalleryViewport(
     rows: mounted,
     range,
     direction: view.direction,
+    priority(top: number, heading: boolean): 'visible' | 'ahead' | 'behind' {
+      if (heading) top += headingHeight;
+      if (top + edge <= view.top) return view.direction < 0 ? 'ahead' : 'behind';
+      if (top >= view.top + view.height) return view.direction > 0 ? 'ahead' : 'behind';
+      return 'visible';
+    },
     month: rows[index]?.day.slice(0, 7),
-    nearEnd: view.height > 0 && view.top + view.height + 480 >= lastRemote,
+    nearEnd: view.height > 0 && view.top + view.height * 4 >= lastRemote,
     jump,
     reveal,
     measure,

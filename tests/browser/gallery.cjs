@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 function installBackend(mode) {
-  const large = mode === true;
-  const paged = mode === 'paged';
+  const large = mode === true || mode === 'slow';
+  const paged = mode === 'paged' || mode === 'reconnect';
   const items = Array.from({ length: large ? 20000 : 90 }, (_, i) => ({
     id: String(i),
     originalFileName: i + '.jpg',
@@ -19,6 +19,8 @@ function installBackend(mode) {
   canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
   const thumbnail = new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
   window.requested = [];
+  let active = 0;
+  window.peak = 0;
   let callback = 0;
   const locals =
     large || paged
@@ -67,6 +69,16 @@ function installBackend(mode) {
           return { language: 'en' };
         case 'mobile_immich_thumbnail':
           window.requested.push(args.assetId);
+          if (mode === 'reconnect' && args.assetId === '1' && !window.failOfflineRead) {
+            return new Promise((_, reject) => {
+              window.failOfflineRead = () => reject('offline');
+            });
+          }
+          if (mode === 'slow') {
+            window.peak = Math.max(window.peak, ++active);
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            active--;
+          }
           return thumbnail;
         default:
           return [];
@@ -94,18 +106,30 @@ test('Photos paints nearby thumbnails beyond the screen and moves the buffer whe
       return painted.length >= 3;
     });
   await waitForBuffer();
-  const initial = await page.evaluate(() => window.requested.splice(0));
-  assert(!initial.includes('45'));
-  await page
-    .locator('div.touch-pan-y')
-    .first()
-    .evaluate((el) => (el.scrollTop = 1850));
-  await waitForBuffer();
-  const next = await page.evaluate(() => window.requested);
-  assert(!next.includes('89'));
-  const first = await photo(next[0]).boundingBox();
-  assert(first.y + first.height > 0 && first.y < page.viewportSize().height, 'load on-screen photos before the buffer');
-  assert.equal(await photo(0).getByRole('img', { name: '0.jpg' }).count(), 0);
+  await page.waitForFunction(() => window.requested.includes('45'));
+  assert.equal(await page.evaluate(() => window.requested.includes('89')), false);
+});
+
+test('slow downloads prioritize visible photos on jumps and reverse the three-screen buffer', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, 'slow');
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.waitForFunction(() => window.requested.length >= 4);
+  const grid = page.locator('div.touch-pan-y').first();
+  await grid.evaluate((el) => (el.scrollTop = 7200));
+  await page.waitForFunction(() => window.requested.some((id) => Number(id) > 100));
+  const first = await page.evaluate(() => window.requested.find((id) => Number(id) > 100));
+  const tile = await page.locator(`[data-remote="${first}"]`).boundingBox();
+  assert.ok(tile && tile.y + tile.height > 0 && tile.y < 720, 'on-screen before speculative');
+  await page.waitForFunction(() => window.requested.includes('209'));
+  assert.equal(await page.evaluate(() => window.requested.includes('140')), false);
+  await grid.evaluate((el) => (el.scrollTop = 6000));
+  await page.waitForFunction(() => window.requested.includes('105'));
+  assert.equal(await page.evaluate(() => window.peak), 4);
+  assert.equal(await page.evaluate(() => window.requested.filter((id) => id === '165').length), 1);
 });
 
 test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer and selection', async (t) => {
@@ -169,4 +193,21 @@ test('older local imports do not block paging and a newer upload keeps the cache
   assert.ok(Math.abs((await anchor.boundingBox()).y - before.y) < 1);
   await grid.evaluate((el) => (el.scrollTop = 0));
   await button('new.jpg').waitFor();
+});
+
+test('an offline miss arriving after reconnect retries the visible thumbnail', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, 'reconnect');
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.waitForFunction(() => window.failOfflineRead && window.refreshTimeline);
+  await page.evaluate(() => window.refreshTimeline());
+  await page.getByRole('button', { name: 'new.jpg' }).waitFor();
+  await page.evaluate(() => window.failOfflineRead());
+  await page.waitForFunction(
+    () => document.querySelector('[data-remote="1"] canvas')?.getContext('2d').getImageData(0, 0, 1, 1).data[3],
+  );
+  assert.equal(await page.evaluate(() => window.requested.filter((id) => id === '1').length), 2);
 });

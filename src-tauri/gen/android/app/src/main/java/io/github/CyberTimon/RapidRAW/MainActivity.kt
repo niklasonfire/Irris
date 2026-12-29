@@ -42,6 +42,11 @@ class MainActivity : TauriActivity() {
     ViewCompat.requestApplyInsets(rootView)
   }
 
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    webView?.evaluateJavascript("window.dispatchEvent(new Event('irris-trim-memory'))", null)
+  }
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     this.webView = webView

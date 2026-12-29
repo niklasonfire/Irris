@@ -3,7 +3,7 @@ import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved } from './ImmichViewer';
-import { outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
+import { acquireThumbnail, outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
@@ -286,6 +286,24 @@ export function ImmichLibrary({
   }, [local?.images, local?.checksums, local?.cached, local?.unavailable, local?.selecting, result.items, stacks]);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
+  const { range, direction, rows } = viewport;
+  const offline = timeline?.offline;
+  useEffect(() => {
+    if (local?.selecting || local?.scanning || !rows.length) return;
+    // Mounted canvases already cover one screen on each side. Fetch the next two without decoding.
+    const extra = range(1, 3).filter((row) => row.top < rows[0].top || row.top > rows[rows.length - 1].top);
+    if (direction < 0) extra.reverse();
+    const requests: ReturnType<typeof acquireThumbnail>[] = [];
+    for (const row of extra) {
+      for (const item of row.photos) {
+        if (item.remote && !displayLocal(item)) {
+          const { id, version } = item.remote;
+          requests.push(acquireThumbnail({ scope, assetId: id, version, offline }, 'ahead'));
+        }
+      }
+    }
+    return () => requests.forEach((request) => request.release?.());
+  }, [scope, range, direction, rows, local?.scanning, local?.selecting, offline]);
   useEffect(() => {
     if (!local?.selecting && result.more && !failed && !busy && viewport.nearEnd)
       void load(result.month, result.page + 1);
@@ -414,7 +432,14 @@ export function ImmichLibrary({
                                     aria-label={photo.originalFileName}
                                     onClick={() => open(photo)}
                                   >
-                                    {!local?.scanning && <Thumbnail scope={scope} photo={photo} grid={grid} />}
+                                    {!local?.scanning && (
+                                      <Thumbnail
+                                        offline={offline}
+                                        scope={scope}
+                                        photo={photo}
+                                        priority={viewport.priority(top, heading)}
+                                      />
+                                    )}
                                   </button>
                                 )}
                             {cloud && (

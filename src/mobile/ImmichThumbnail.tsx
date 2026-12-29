@@ -1,7 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
+import { acquireThumbnail, clearThumbnailMemory, hasThumbnail, thumbnailKey } from './thumbnailQueue';
+export { acquireThumbnail };
 import { ImageOff } from 'lucide-react';
-import { type RefObject, startTransition, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { thumbHashToDataURL } from 'thumbhash';
+
+window.addEventListener('irris-trim-memory', clearThumbnailMemory);
 
 export interface Photo {
   checksum?: string | null;
@@ -15,76 +18,11 @@ export interface Photo {
 }
 
 interface Props {
-  grid?: RefObject<HTMLDivElement | null>;
+  priority?: 'visible' | 'ahead' | 'behind';
+  offline?: boolean;
   person?: boolean;
   scope: string;
   photo: Pick<Photo, 'id' | 'version' | 'originalFileName'> & Partial<Pick<Photo, 'width' | 'height' | 'thumbhash'>>;
-}
-
-const previews = new Map<string, Blob>();
-const thumbnails = new Map<string, Blob>();
-const pending = new Map<string, { requestId: string; promise: Promise<Blob | null>; users: number }>();
-
-interface ThumbnailRequest {
-  scope: string;
-  assetId: string;
-  version: string;
-  preview?: boolean;
-  person?: boolean;
-}
-
-function thumbnailKey({ scope, assetId, version, preview = false, person = false }: ThumbnailRequest) {
-  return JSON.stringify([scope, assetId, version, preview, person]);
-}
-
-export function acquireThumbnail(options: ThumbnailRequest) {
-  const key = thumbnailKey(options);
-  const { preview = false, person = false } = options;
-  const cache = preview ? previews : thumbnails;
-  const hit = cache.get(key);
-  if (hit) {
-    cache.delete(key);
-    cache.set(key, hit);
-    return { promise: Promise.resolve(hit) };
-  }
-  let request = pending.get(key);
-  if (!request) {
-    const requestId = crypto.randomUUID();
-    const promise = invoke<ArrayBuffer>('mobile_immich_thumbnail', {
-      ...options,
-      requestId,
-      preview,
-      person,
-    })
-      .then((bytes) => {
-        const image = new Blob([bytes]);
-        if (pending.get(key)?.requestId === requestId) {
-          cache.set(key, image);
-          if (cache.size > (preview ? 3 : 96)) cache.delete(cache.keys().next().value!);
-        }
-        return image;
-      })
-      .catch(() => null)
-      .finally(() => {
-        if (pending.get(key)?.requestId === requestId) pending.delete(key);
-      });
-    request = { promise, requestId, users: 0 };
-    pending.set(key, request);
-  }
-  const current = request;
-  current.users++;
-  return {
-    promise: current.promise,
-    release() {
-      current.users--;
-      queueMicrotask(() => {
-        if (!current.users && pending.get(key) === current) {
-          pending.delete(key);
-          void invoke('mobile_immich_cancel', { requestId: current.requestId });
-        }
-      });
-    },
-  };
 }
 
 export function placeholder(hash: string | null) {
@@ -97,14 +35,14 @@ export function placeholder(hash: string | null) {
   }
 }
 
-function ThumbnailCanvas({ scope, photo, person }: Props) {
+function ThumbnailCanvas({ scope, photo, person, priority, offline }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const { id, version, width, height, thumbhash, originalFileName } = photo;
 
   useEffect(() => {
     const target = canvas.current!;
-    const request = acquireThumbnail({ scope, assetId: id, version, person });
+    const request = acquireThumbnail({ scope, assetId: id, version, person, offline }, priority);
     let active = true;
     let generation = 0;
     async function paint() {
@@ -141,10 +79,10 @@ function ThumbnailCanvas({ scope, photo, person }: Props) {
       observer.disconnect();
       request.release?.();
     };
-  }, [scope, id, version, width, height, person]);
+  }, [scope, id, version, width, height, person, priority, offline]);
 
   const [src, setSrc] = useState(() =>
-    thumbnails.has(thumbnailKey({ scope, assetId: id, version, person })) ? undefined : placeholder(thumbhash ?? null),
+    hasThumbnail({ scope, assetId: id, version, person }) ? undefined : placeholder(thumbhash ?? null),
   );
   return (
     <>
@@ -168,29 +106,25 @@ export function outsideGrid({ boundingClientRect: tile, rootBounds: root }: Inte
   return !!root && (tile.bottom <= root.top + preloadDistance || tile.top >= root.bottom - preloadDistance);
 }
 
-export function Thumbnail({ scope, photo, person, grid }: Props) {
+export function Thumbnail({ scope, photo, person, priority, offline }: Props) {
   const tile = useRef<HTMLDivElement>(null);
   const [inRange, setInRange] = useState(false);
   useEffect(() => {
-    // The gallery clips its children, so expanding the window's margin would still stop at the grid edge.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[entries.length - 1];
-        if (!entry.intersectionRatio) setInRange(false);
-        else if (grid && outsideGrid(entry)) startTransition(() => setInRange(true));
-        else setInRange(true);
-      },
-      { root: grid?.current, rootMargin: grid ? thumbnailMargin : '0px', threshold: 0.001 },
-    );
+    if (priority) return;
+    const observer = new IntersectionObserver((entries) => {
+      setInRange(entries[entries.length - 1].isIntersecting);
+    });
     observer.observe(tile.current!);
     return () => observer.disconnect();
-  }, [grid]);
+  }, [priority]);
 
   return (
     <div ref={tile} className="relative grid aspect-square place-items-center overflow-hidden bg-control">
-      {inRange && (
+      {(priority || inRange) && (
         <ThumbnailCanvas
           key={thumbnailKey({ scope, assetId: photo.id, version: photo.version, person })}
+          offline={offline}
+          priority={priority}
           person={person}
           scope={scope}
           photo={photo}

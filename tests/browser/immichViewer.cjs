@@ -415,36 +415,32 @@ test('open preview tracks network changes and reports a failed explicit pin', as
   await status.waitFor({ state: 'detached' });
 });
 
-test('the open photo recovers after offline startup without a network event', async (t) => {
-  const { page, dialog } = await openNarrowViewer(t, true, () => {
+async function openMissingPreview(t, offline) {
+  const { page, dialog } = await openNarrowViewer(t, offline, () => {
     window.missingPreview = true;
   });
   const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
   await status.waitFor();
-  await page.evaluate(() => {
-    window.missingPreview = false;
-    window.reconnected = true;
-  });
-  await dialog.locator('img[alt="b.jpg"][data-ready="true"]').waitFor();
-  await status.waitFor({ state: 'detached' });
-});
+  return { page, dialog, status };
+}
 
-test('a preview connection failure recovers in place even when the browser stays online', async (t) => {
-  const { page, dialog } = await openNarrowViewer(t, false, () => {
-    window.missingPreview = true;
+for (const [scenario, offline] of [
+  ['offline startup', true],
+  ['a preview failure while the browser stays online', false],
+]) {
+  test('the open photo recovers without a network event after ' + scenario, async (t) => {
+    const { page, dialog, status } = await openMissingPreview(t, offline);
+    await page.evaluate(() => {
+      window.missingPreview = false;
+      window.reconnected = true;
+    });
+    await dialog.locator('img[alt="b.jpg"][data-ready="true"]').waitFor();
+    await status.waitFor({ state: 'detached' });
   });
-  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
-  await status.waitFor();
-  await page.evaluate(() => (window.missingPreview = false));
-  await dialog.locator('img[alt="b.jpg"][data-ready="true"]').waitFor();
-  await status.waitFor({ state: 'detached' });
-});
+}
 
 test('persistent preview failures back off even while login succeeds', async (t) => {
-  const { page, dialog } = await openNarrowViewer(t, false, () => {
-    window.missingPreview = true;
-  });
-  await dialog.getByRole('status').filter({ hasText: 'Offline' }).waitFor();
+  const { page } = await openMissingPreview(t, false);
   await page.waitForFunction(() => window.previews.filter((id) => id === 'b').length >= 2);
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.previews.filter((id) => id === 'b').length), 2);

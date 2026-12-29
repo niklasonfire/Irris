@@ -176,9 +176,9 @@ export function ImmichLibrary({
     const next = firstPage(timeline, filtered);
     // Keep already paged-in photos addressable during background revalidation.
     if (timeline && timeline.scope === result.source?.scope) {
-      if (filtered || result.month) {
+      if ((filtered && result.items.length) || result.month) {
         Object.assign(next, result, { source: timeline });
-      } else if ((result.page > 1 || result.source.offline) && next.more) {
+      } else if (!filtered && (result.page > 1 || result.source.offline) && next.more) {
         next.page = result.page;
         if (result.page > 1) next.more = result.more;
         next.items = Array.from(new Map([...result.items, ...next.items].map((photo) => [photo.id, photo])).values());
@@ -189,6 +189,12 @@ export function ImmichLibrary({
     setFailed(undefined);
     setBusy(false);
   }
+
+  useLayoutEffect(() => {
+    return () => {
+      generation.current++;
+    };
+  }, [scope, timeline, albumId, search]);
 
   const [refresh, setRefresh] = useState<'progress' | 'complete'>();
   useEffect(() => {
@@ -210,7 +216,6 @@ export function ImmichLibrary({
     window.addEventListener('immich-indexed', indexed);
     return () => {
       active = false;
-      generation.current++;
       window.removeEventListener('immich-indexed', indexed);
     };
   }, [scope, timeline, filtered]);
@@ -275,7 +280,10 @@ export function ImmichLibrary({
           pendingMonth.current = month;
         }
       } catch (reason) {
-        if (current === generation.current) setFailed({ month, page, message: connectionError(reason) });
+        if (current !== generation.current) return;
+        setFailed({ month, page, message: connectionError(reason) });
+        if (reason === 'offline' && !timeline?.offline)
+          window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
       } finally {
         if (current === generation.current) setBusy(false);
       }

@@ -112,12 +112,12 @@ export default function MobileApp() {
     };
   }, []);
 
+  const interruptedScan = useRef<string | undefined>(undefined);
   const connectedScope = timeline?.offline ? undefined : timeline?.scope;
   useEffect(() => {
     if (!connectedScope) return;
     let active = true;
     let running = false;
-    let retry = false;
     let pending = false;
     async function scan() {
       if (running) {
@@ -129,18 +129,22 @@ export default function MobileApp() {
       let refreshed = performance.now();
       try {
         while (active) {
-          const more = await invoke<boolean>('mobile_immich_scan', { scope: connectedScope, retry });
-          retry = false;
+          const more = await invoke<boolean>('mobile_immich_scan', {
+            scope: connectedScope,
+            retry: interruptedScan.current === connectedScope,
+          });
           if (!active || typeof more !== 'boolean') return;
+          interruptedScan.current = undefined;
           if (!more || performance.now() - refreshed > 1500) {
             window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: !more } }));
             refreshed = performance.now();
           }
           if (!more) break;
         }
-      } catch {
-        retry = true;
-        // The last committed page remains available. Resume on connectivity or foreground changes.
+      } catch (reason) {
+        if (!active) return;
+        interruptedScan.current = connectedScope;
+        if (reason === 'offline') window.dispatchEvent(new CustomEvent('immich-offline', { detail: connectedScope }));
       } finally {
         running = false;
         if (active && pending) void scan();

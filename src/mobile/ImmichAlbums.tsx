@@ -21,7 +21,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
   const [saved, setSaved] = useState<Map<string, AlbumStatus>>();
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
-  const albums = [...(remote ?? [])];
+  const albums = (remote ?? []).filter((album) => !offline || album.id === albumId);
   const known = new Set(albums.map((album) => album.id));
   for (const { album } of saved?.values() ?? []) {
     if (!known.has(album.id)) albums.push(album);
@@ -50,7 +50,9 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
         if (current) setRemote(result);
       })
       .catch((reason) => {
-        if (current) setError(connectionError(reason));
+        if (!current) return;
+        if (reason === 'offline') window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+        else setError(connectionError(reason));
       });
     return () => {
       current = false;

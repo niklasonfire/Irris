@@ -78,6 +78,10 @@ function installBackend(mode) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
+function buttons(page) {
+  return (name) => page.getByRole('button', { name, exact: true });
+}
+
 async function start(t, mode) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -116,7 +120,7 @@ test('empty cache leaves imports usable until the first response', async (t) => 
 
 test('switching accounts and signing out remove the previous account from Photos', async (t) => {
   const page = await start(t, 'offline');
-  const button = (name) => page.getByRole('button', { name, exact: true });
+  const button = buttons(page);
   await page.evaluate(() => window.finishConnect());
   await button('cached-0.jpg').waitFor();
   await button('Immich').click();
@@ -187,7 +191,7 @@ test('early network events coalesce into one follow-up when the saved connection
 
 test('switching account or signing out supersedes a pending automatic connection', async (t) => {
   const page = await start(t, 'delayed');
-  const button = (name) => page.getByRole('button', { name, exact: true });
+  const button = buttons(page);
   await button('Immich').click();
   await page.getByLabel('API Key').fill('other-account');
   await button('Test Connection · Save').click();
@@ -218,7 +222,7 @@ test('the open album photo survives a network loss and Android network change', 
     };
     window.finishConnect();
   });
-  const button = (name) => page.getByRole('button', { name, exact: true });
+  const button = buttons(page);
   await button('Albums').click();
   await button('Travel').click();
   await button('mountain.jpg').click();
@@ -233,4 +237,62 @@ test('the open album photo survives a network loss and Android network change', 
   });
   await status.waitFor({ state: 'detached' });
   await dialog.getByAltText('mountain.jpg').evaluate((img) => img.decode());
+});
+
+test('a failed index scan resumes without an online event while cached photos stay available', async (t) => {
+  const page = await start(t, 'delayed');
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    backend.invoke = async (command, args) => {
+      if (command === 'mobile_immich_scan') {
+        if (window.connections === 1) throw 'offline';
+        return false;
+      }
+      if (command === 'mobile_immich_months' && window.connections === 2) return ['2026-01', '2020-01'];
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  await page.getByRole('button', { name: 'cached-1.jpg' }).waitFor();
+  await page.waitForFunction(() => window.connections === 2, null, { timeout: 3500 });
+  await page.evaluate(() => window.finishConnect());
+  await page.getByRole('slider').waitFor();
+});
+
+test('the album list and its empty offline page recover after separate outages', async (t) => {
+  const page = await start(t, 'delayed');
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    backend.invoke = async (command, args) => {
+      if (command === 'mobile_immich_albums') {
+        if (window.connections === 1) throw 'offline';
+        return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
+      }
+      if (command === 'mobile_immich_page' && args.albumId) {
+        if (args.page !== 1) return { items: [], more: false };
+        if (window.connections >= 3)
+          return { items: [{ id: 'lake', originalFileName: 'lake.jpg', version: '1' }], more: false };
+        if (window.failedPage) return { items: [], more: false };
+        window.failedPage = true;
+        throw 'offline';
+      }
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  const button = buttons(page);
+  await button('Albums').click();
+  async function recover() {
+    await page.getByText('Offline', { exact: true }).filter({ visible: true }).waitFor({ timeout: 1000 });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('irris-network'));
+      window.finishConnect();
+    });
+  }
+  await recover();
+  await button('Travel').click();
+  await recover();
+  await button('lake.jpg').waitFor();
 });

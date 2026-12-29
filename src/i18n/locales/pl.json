@@ -17,6 +17,11 @@
       "unauthorized": "Sprawdź klucz API.",
       "version": "Wymagana wersja Immich 2.5.0 lub nowsza."
     },
+    "device": {
+      "title": "Albumy na urządzeniu",
+      "access": "Zezwól na dostęp do zdjęć",
+      "limited": "Tylko wybrane zdjęcia"
+    },
     "diagnostics": {
       "empty": "Nie zarejestrowano błędów",
       "failed": "Nie udało się wykonać operacji",

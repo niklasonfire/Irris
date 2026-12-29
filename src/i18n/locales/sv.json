@@ -17,6 +17,11 @@
       "unauthorized": "Kontrollera din API-nyckel.",
       "version": "Kräver Immich 2.5.0 eller senare."
     },
+    "device": {
+      "title": "Album på enheten",
+      "access": "Tillåt åtkomst till foton",
+      "limited": "Endast valda foton"
+    },
     "diagnostics": {
       "empty": "Inga fel registrerade",
       "failed": "Åtgärden misslyckades",

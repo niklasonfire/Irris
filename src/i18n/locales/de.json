@@ -17,6 +17,11 @@
       "unauthorized": "Prüfe deinen API-Schlüssel.",
       "version": "Immich 2.5.0 oder neuer erforderlich."
     },
+    "device": {
+      "title": "Gerätealben",
+      "access": "Fotozugriff erlauben",
+      "limited": "Nur ausgewählte Fotos"
+    },
     "diagnostics": {
       "empty": "Keine Fehler aufgezeichnet",
       "failed": "Aktion fehlgeschlagen",

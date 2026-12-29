@@ -17,6 +17,11 @@
       "unauthorized": "Kiểm tra khóa API.",
       "version": "Yêu cầu Immich 2.5.0 trở lên."
     },
+    "device": {
+      "title": "Album trên thiết bị",
+      "access": "Cho phép truy cập ảnh",
+      "limited": "Chỉ ảnh đã chọn"
+    },
     "diagnostics": {
       "empty": "Chưa ghi nhận lỗi nào",
       "failed": "Không thể hoàn tất thao tác",

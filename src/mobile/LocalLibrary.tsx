@@ -1,3 +1,4 @@
+import { DeviceTile, useDeviceAlbums, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { localOriginals } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useGalleryChecksums } from './useGalleryChecksums';
@@ -67,6 +68,15 @@ export default function LocalLibrary({
   const [importError, setImportError] = useState(false);
 
   const [selection, setSelection] = useState<string[]>();
+  const device = useDeviceAlbums(visible);
+  const removed = !!selected?.startsWith('device:') && !device.photos.has(selected);
+  useEffect(() => {
+    if (removed) onSelect(null);
+  }, [removed, onSelect]);
+  const combined = useMemo(
+    () => (selection || !device.images.length ? images : [...(images ?? []), ...device.images]),
+    [images, device.images, selection],
+  );
   const [choosing, setChoosing] = useState(false);
   const [collage, setCollage] = useState<{ path: string }[]>();
   const merge = useUIStore((s) => s.mergeModalState);
@@ -176,7 +186,7 @@ export default function LocalLibrary({
   }
 
   useEffect(() => {
-    if (!selected || virtual) return;
+    if (!selected || virtual || selected.startsWith('device:')) return;
     let active = true;
     void invoke<boolean>('mobile_document_status', { path: selected, persist: false })
       .catch(() => false)
@@ -257,6 +267,7 @@ export default function LocalLibrary({
   }, [revision]);
 
   const { checksums, cached, scanning, missing } = useGalleryChecksums(images, timeline, () => setFailed(true));
+  const combinedChecksums = useMemo(() => ({ ...checksums, ...device.checksums }), [checksums, device.checksums]);
   const [broken, setBroken] = useState(new Set<string>());
   function markBroken(path: string) {
     setBroken((current) => new Set(current).add(path));
@@ -280,6 +291,7 @@ export default function LocalLibrary({
   const photo = selected ? thumbnails[selected] : undefined;
   const action = (
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
+      {device.toggle}
       {uploads && <UploadButton queue={uploads} open={() => setShowUploads(true)} />}
       {!!images?.length && (
         <button aria-label={t('library.header.selectItems')} onClick={() => setSelection([])} className="icon-button">
@@ -357,8 +369,8 @@ export default function LocalLibrary({
           key={timeline?.scope}
           timeline={timeline}
           local={{
-            images,
-            checksums,
+            images: combined,
+            checksums: combinedChecksums,
             scanning,
             unavailable,
             preview,
@@ -418,9 +430,12 @@ export default function LocalLibrary({
                     {action}
                   </div>
                 )}
+                {!selection && device.picker}
               </>
             ),
             tile: ({ path }) => {
+              const media = device.photos.get(path);
+              if (media) return <DeviceTile key={path} photo={media} open={() => openLocal(path)} />;
               const thumbnail = thumbnails[path];
               return (
                 <button
@@ -461,15 +476,17 @@ export default function LocalLibrary({
             },
             viewer: (navigate, openRemote, remote) =>
               selected &&
-              !editing && (
+              !editing &&
+              !removed && (
                 <LocalViewer
                   key={selected}
                   path={selected}
                   image={images?.find((item) => item.path === selected)}
                   photo={photo}
+                  device={device.photos.get(selected)}
                   offline={!!timeline?.offline}
                   remote={remote}
-                  unavailable={unavailable.has(selected) || !images?.some((image) => image.path === selected)}
+                  unavailable={unavailable.has(selected) || !combined?.some((image) => image.path === selected)}
                   openRemote={(item) => {
                     onSelect(null);
                     openRemote(item);
@@ -598,6 +615,7 @@ function LocalViewer({
   path,
   image,
   photo,
+  device,
   remote,
   offline,
   unavailable,
@@ -610,6 +628,7 @@ function LocalViewer({
   path: string;
   image?: ImageFile;
   photo?: Thumbnail | null;
+  device?: DevicePhoto;
   remote?: Photo;
   offline: boolean;
   unavailable: boolean;
@@ -630,14 +649,16 @@ function LocalViewer({
     if (unavailable && fallback && !retain) openRemote(fallback);
   }, [unavailable, fallback, retain, openRemote]);
   useEffect(() => {
-    if (photo === undefined) void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
+    if (!path.startsWith('device:') && photo === undefined)
+      void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
   }, [path, photo]);
+  const preview = useDeviceImage(device, true);
   const { date, time } = captureMoment(image?.exif);
   const facts = {
-    originalFileName: nameOf(path),
+    originalFileName: device?.name ?? nameOf(path),
     width: Number(image?.exif?.ExifImageWidth || image?.exif?.PixelXDimension) || null,
     height: Number(image?.exif?.ExifImageHeight || image?.exif?.PixelYDimension) || null,
-    fileCreatedAt: date && time ? date + 'T' + time : null,
+    fileCreatedAt: device ? new Date(device.modified * 1000).toISOString() : date && time ? date + 'T' + time : null,
   };
   const { handlers, imageRatio, transform, zoomed, toggleZoom } = usePhotoGestures(facts, (x, y) => {
     if (info) setInfo(false);
@@ -663,14 +684,14 @@ function LocalViewer({
       className="photo-screen z-10 flex overflow-hidden"
     >
       <div className="viewer-area grid place-items-center" {...handlers}>
-        {photo ? (
+        {photo || preview ? (
           <img
             className="viewer-image"
             style={{ transform }}
-            src={convertFileSrc(previewFailed ? photo.thumbnailPath : photo.previewPath)}
+            src={preview ?? convertFileSrc(previewFailed ? photo!.thumbnailPath : photo!.previewPath)}
             alt={facts.originalFileName}
             onLoad={({ currentTarget }) => {
-              setLoaded(photo.previewPath);
+              setLoaded(photo?.previewPath);
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
             }}
             onError={() => {
@@ -678,7 +699,7 @@ function LocalViewer({
               failed();
             }}
           />
-        ) : photo === null ? (
+        ) : photo === null || preview === null ? (
           <p role="alert">{t('mobile.openFailed')}</p>
         ) : (
           <LoaderCircle className="animate-spin" />
@@ -705,7 +726,7 @@ function LocalViewer({
           <Info />
         </button>
       </div>
-      {info ? <PhotoInfo photo={facts} close={() => setInfo(false)} /> : !unavailable && children}
+      {info ? <PhotoInfo photo={facts} close={() => setInfo(false)} /> : !device && !unavailable && children}
     </div>
   );
 }

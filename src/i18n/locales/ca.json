@@ -17,6 +17,11 @@
       "unauthorized": "Comprova la clau API.",
       "version": "Cal Immich 2.5.0 o posterior."
     },
+    "device": {
+      "title": "Àlbums del dispositiu",
+      "access": "Permet l’accés a les fotos",
+      "limited": "Només les fotos seleccionades"
+    },
     "diagnostics": {
       "empty": "No hi ha errors registrats",
       "failed": "No s’ha pogut completar l’operació",

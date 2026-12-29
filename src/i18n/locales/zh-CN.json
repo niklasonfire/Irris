@@ -17,6 +17,11 @@
       "unauthorized": "请检查 API 密钥。",
       "version": "需要 Immich 2.5.0 或更高版本。"
     },
+    "device": {
+      "title": "设备相册",
+      "access": "允许访问照片",
+      "limited": "仅限所选照片"
+    },
     "diagnostics": {
       "empty": "尚未记录任何错误",
       "failed": "操作失败",

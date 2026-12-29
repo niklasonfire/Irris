@@ -174,3 +174,44 @@ pub async fn mobile_output(
     }
     Ok(result)
 }
+
+#[tauri::command]
+pub async fn mobile_device_albums(
+    documents: State<'_, Documents>,
+    albums: Vec<String>,
+    request: bool,
+) -> Result<serde_json::Value, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async(
+            "deviceAlbums",
+            json!({"albums": albums, "request": request}),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mobile_device_image(
+    documents: State<'_, Documents>,
+    id: String,
+    preview: bool,
+) -> Result<String, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("deviceImage", json!({"id": id, "preview": preview}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mobile_device_checksums(
+    documents: State<'_, Documents>,
+    ids: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("deviceChecksums", json!({"ids": ids}))
+        .await
+        .map_err(|e| e.to_string())
+}

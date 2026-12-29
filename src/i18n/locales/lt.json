@@ -17,6 +17,11 @@
       "unauthorized": "Patikrinkite API raktą.",
       "version": "Reikia „Immich“ 2.5.0 ar naujesnės versijos."
     },
+    "device": {
+      "title": "Įrenginio albumai",
+      "access": "Leisti pasiekti nuotraukas",
+      "limited": "Tik pasirinktos nuotraukos"
+    },
     "diagnostics": {
       "empty": "Klaidų neužregistruota",
       "failed": "Veiksmo atlikti nepavyko",

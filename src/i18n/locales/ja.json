@@ -17,6 +17,11 @@
       "unauthorized": "API キーを確認してください。",
       "version": "Immich 2.5.0 以降が必要です。"
     },
+    "device": {
+      "title": "端末のアルバム",
+      "access": "写真へのアクセスを許可",
+      "limited": "選択した写真のみ"
+    },
     "diagnostics": {
       "empty": "記録されたエラーはありません",
       "failed": "操作に失敗しました",

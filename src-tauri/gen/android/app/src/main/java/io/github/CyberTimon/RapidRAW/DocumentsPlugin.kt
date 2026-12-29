@@ -1,5 +1,9 @@
 package io.github.CyberTimon.RapidRAW
 
+import android.Manifest.permission
+import android.os.Build
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -23,8 +27,13 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
 
-@TauriPlugin
+@TauriPlugin(permissions = [
+  Permission(alias = "legacy", strings = [permission.READ_EXTERNAL_STORAGE]),
+  Permission(alias = "images", strings = [permission.READ_MEDIA_IMAGES]),
+  Permission(alias = "partial", strings = [permission.READ_MEDIA_IMAGES, permission.READ_MEDIA_VISUAL_USER_SELECTED])
+])
 class DocumentsPlugin(activity: Activity) : Plugin(activity) {
+  private val media = DeviceAlbums(activity)
   private val host = activity
   private val resolver = activity.contentResolver
   private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
@@ -32,6 +41,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   private var selected: Uri? = null
 
   override fun onDestroy(activity: AppCompatActivity) {
+    media.close()
     io.shutdown()
   }
 
@@ -73,6 +83,27 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       }
     }
   }
+
+  @Command
+  fun deviceAlbums(invoke: Invoke) {
+    if (invoke.getArgs().getBoolean("request") && media.access() != "full") {
+      val alias = when {
+        Build.VERSION.SDK_INT >= 34 -> "partial"
+        Build.VERSION.SDK_INT >= 33 -> "images"
+        else -> "legacy"
+      }
+      requestPermissionForAlias(alias, invoke, "albumsGranted")
+    } else albumsGranted(invoke)
+  }
+
+  @PermissionCallback
+  fun albumsGranted(invoke: Invoke) = run(invoke) { media.list(invoke.getArgs().getJSONArray("albums")) }
+
+  @Command
+  fun deviceImage(invoke: Invoke) = media.image(invoke)
+
+  @Command
+  fun deviceChecksums(invoke: Invoke) = media.checksums(invoke)
 
   @Command
   fun pickPhotos(invoke: Invoke) {

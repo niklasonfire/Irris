@@ -1,0 +1,198 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { ImageFile } from '@rapidraw/types/library';
+import { Images, ImageOff, LoaderCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+export interface DevicePhoto {
+  id: string;
+  name: string;
+  version: string;
+  modified: number;
+}
+interface Snapshot {
+  access: 'full' | 'limited' | 'denied';
+  albums: Record<string, string>;
+  photos: DevicePhoto[];
+}
+
+const storage = 'irris-device-albums';
+function savedAlbums(): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem(storage) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useDeviceAlbums(active: boolean) {
+  const { t } = useTranslation();
+  const [albums, setAlbums] = useState(savedAlbums);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [expanded, setExpanded] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!active || requesting || (!albums.length && !expanded)) return;
+    function resume() {
+      if (!document.hidden) setRevision((value) => value + 1);
+    }
+    document.addEventListener('visibilitychange', resume);
+    let current = true;
+    void invoke<Snapshot>('mobile_device_albums', { albums, request: false })
+      .then((result) => {
+        if (current) setSnapshot(result);
+      })
+      .catch(() => {
+        if (current) setSnapshot(undefined);
+      });
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      current = false;
+    };
+  }, [albums, active, expanded, revision, requesting]);
+
+  async function requestAccess() {
+    setRequesting(true);
+    try {
+      await invoke('mobile_device_albums', { albums: [], request: true });
+    } catch {
+      setSnapshot(undefined);
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  const photos = useMemo(() => {
+    const result = new Map<string, DevicePhoto>();
+    for (const photo of snapshot?.photos ?? []) result.set('device:' + photo.id + ':' + photo.version, photo);
+    return result;
+  }, [snapshot]);
+  const images = useMemo(
+    () =>
+      Array.from(photos, ([path, { modified }]): ImageFile => ({
+        path,
+        modified,
+        is_edited: false,
+        rating: 0,
+        flag: null,
+        label: null,
+        keywords: [],
+        from_ai: [],
+        is_raw: false,
+        needs_ai: false,
+      })),
+    [photos],
+  );
+  const hashes = useRef(new Map<string, string>());
+  const [checksums, setChecksums] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let current = true;
+    const cache = hashes.current;
+    for (const key of cache.keys()) if (!photos.has(key)) cache.delete(key);
+    setChecksums(Object.fromEntries(cache));
+    const remaining = [...photos].filter(([key]) => !cache.has(key));
+    async function scan() {
+      for (let i = 0; current && i < remaining.length; i += 32) {
+        const batch = remaining.slice(i, i + 32);
+        const result = await invoke<Record<string, string>>('mobile_device_checksums', {
+          ids: batch.map(([, photo]) => photo.id),
+        });
+        if (!current) return;
+        for (const [key, photo] of batch) if (result[photo.id]) cache.set(key, result[photo.id]);
+        setChecksums(Object.fromEntries(cache));
+      }
+    }
+    void scan().catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [photos]);
+
+  const toggle = (
+    <button
+      className="icon-button"
+      aria-label={t('mobile.device.title')}
+      aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}
+    >
+      <Images />
+    </button>
+  );
+  const picker = expanded && (
+    <div className="mb-3 max-h-[35vh] overflow-auto px-gutter text-sm">
+      <h3 className="font-medium">{t('mobile.device.title')}</h3>
+      {snapshot?.access === 'limited' && <p>{t('mobile.device.limited')}</p>}
+      {snapshot?.access !== 'full' && (
+        <button className="min-h-touch text-accent" disabled={requesting} onClick={requestAccess}>
+          {t('mobile.device.access')}
+        </button>
+      )}
+      {Object.entries(snapshot?.albums ?? {})
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([id, name]) => (
+          <label key={id} className="flex min-h-touch items-center gap-3">
+            <input
+              type="checkbox"
+              checked={albums.includes(id)}
+              onChange={(event) => {
+                const next = event.target.checked ? [...albums, id] : albums.filter((entry) => entry !== id);
+                localStorage.setItem(storage, JSON.stringify(next));
+                setAlbums(next);
+                if (!next.length) setSnapshot(undefined);
+              }}
+            />
+            {name}
+          </label>
+        ))}
+    </div>
+  );
+  return { photos, images, toggle, picker, checksums };
+}
+
+// Limit outstanding native calls, skipping tiles that already scrolled away.
+let pending = Promise.resolve();
+export function useDeviceImage(photo?: DevicePhoto, preview = false) {
+  const [src, setSrc] = useState<string | null>();
+  const id = photo?.id;
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    const load = async () => {
+      if (!active) return;
+      try {
+        const data = await invoke<string>('mobile_device_image', { id, preview });
+        if (active) setSrc('data:image/jpeg;base64,' + data);
+      } catch {
+        if (active) setSrc(null);
+      }
+    };
+    if (preview) void load();
+    else pending = pending.then(load);
+    return () => {
+      active = false;
+    };
+  }, [id, preview]);
+  return src;
+}
+
+export function DeviceTile({ photo, open }: { photo: DevicePhoto; open: () => void }) {
+  const src = useDeviceImage(photo);
+  return (
+    <button
+      aria-label={photo.name}
+      className="grid aspect-square w-full place-items-center overflow-hidden bg-control"
+      onClick={open}
+    >
+      {src ? (
+        <img src={src} alt="" className="h-full w-full object-cover" />
+      ) : src === null ? (
+        <ImageOff />
+      ) : (
+        <LoaderCircle className="animate-spin" />
+      )}
+    </button>
+  );
+}

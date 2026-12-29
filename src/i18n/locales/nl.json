@@ -17,6 +17,11 @@
       "unauthorized": "Controleer je API-sleutel.",
       "version": "Immich 2.5.0 of hoger vereist."
     },
+    "device": {
+      "title": "Apparaatalbums",
+      "access": "Toegang tot foto’s toestaan",
+      "limited": "Alleen geselecteerde foto’s"
+    },
     "diagnostics": {
       "empty": "Geen fouten geregistreerd",
       "failed": "Actie mislukt",

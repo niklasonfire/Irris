@@ -1,0 +1,139 @@
+package io.github.CyberTimon.RapidRAW
+
+import android.Manifest.permission
+import android.app.Activity
+import android.content.ContentUris
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore.Images.Media
+import android.util.Base64
+import android.util.Size
+import app.tauri.plugin.Invoke
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import org.json.JSONArray
+
+internal class DeviceAlbums(private val host: Activity) {
+  private val resolver = host.contentResolver
+  private val images = Media.EXTERNAL_CONTENT_URI
+  private val previews = Executors.newSingleThreadExecutor()
+  private val hashes = Executors.newSingleThreadExecutor()
+
+  fun close() {
+    previews.shutdownNow()
+    hashes.shutdownNow()
+  }
+
+  private fun granted(name: String) = host.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+
+  fun access() = when {
+    granted(if (Build.VERSION.SDK_INT >= 33) permission.READ_MEDIA_IMAGES else permission.READ_EXTERNAL_STORAGE) -> "full"
+    Build.VERSION.SDK_INT >= 34 && granted(permission.READ_MEDIA_VISUAL_USER_SELECTED) -> "limited"
+    else -> "denied"
+  }
+
+  fun list(selection: JSONArray): Map<String, Any> {
+    val selected = (0 until selection.length()).map { selection.getString(it) }.toSet()
+    val albums = mutableMapOf<String, String>()
+    val photos = mutableListOf<Map<String, Any>>()
+    val access = access()
+    val columns = mutableListOf(Media._ID, Media.BUCKET_ID, Media.BUCKET_DISPLAY_NAME,
+      Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.SIZE, Media.DATE_TAKEN)
+    if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
+    if (access != "denied") {
+      val filter = if (Build.VERSION.SDK_INT >= 29) "${Media.IS_PENDING}=0" else null
+      requireNotNull(resolver.query(images, columns.toTypedArray(), filter, null, null)).use { cursor ->
+        while (cursor.moveToNext()) {
+          val bucket = cursor.getString(1) ?: continue
+          albums[bucket] = cursor.getString(2) ?: bucket
+          if (bucket !in selected) continue
+          val id = cursor.getString(0)
+          val modified = cursor.getLong(4)
+          val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(7) else 0
+          photos.add(mapOf(
+            "id" to id, "name" to (cursor.getString(3) ?: id),
+            "version" to "$generation:$modified:${cursor.getLong(5)}",
+            "modified" to (cursor.getLong(6).takeIf { it > 0 }?.div(1000) ?: modified)
+          ))
+        }
+      }
+    }
+    return mapOf("access" to access, "albums" to albums, "photos" to photos)
+  }
+
+  private fun uri(id: String) = ContentUris.withAppendedId(images, id.toLong())
+
+  // Match Immich's original-file checksum without materializing a local copy.
+  fun checksums(invoke: Invoke) {
+    hashes.execute {
+      val ids = invoke.getArgs().getJSONArray("ids")
+      val result = mutableMapOf<String, String>()
+      val buffer = ByteArray(65536)
+      for (index in 0 until ids.length()) {
+        val id = ids.getString(index)
+        try {
+          resolver.openInputStream(uri(id))?.use { input ->
+            val hash = MessageDigest.getInstance("SHA-1")
+            while (true) {
+              val n = input.read(buffer)
+              if (n < 0) break
+              hash.update(buffer, 0, n)
+            }
+            result[id] = hash.digest().joinToString("") { "%02x".format(it) }
+          }
+        } catch (_: Exception) {
+          // A photo may have been deleted or permission revoked during this batch.
+        }
+      }
+      invoke.resolveObject(result)
+    }
+  }
+
+  fun image(invoke: Invoke) {
+    previews.execute {
+      try {
+        val args = invoke.getArgs()
+        val source = uri(args.getString("id"))
+        val preview = args.getBoolean("preview")
+        val bitmap = if (!preview && Build.VERSION.SDK_INT >= 29) {
+          resolver.loadThumbnail(source, Size(384, 384), null)
+        } else decode(source, if (preview) 2048 else 384)
+        try {
+          val output = ByteArrayOutputStream()
+          check(bitmap.compress(Bitmap.CompressFormat.JPEG, if (preview) 90 else 78, output))
+          invoke.resolveObject(Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
+        } finally {
+          bitmap.recycle()
+        }
+      } catch (_: Exception) {
+        invoke.reject("Photo unavailable")
+      }
+    }
+  }
+
+  private fun decode(source: Uri, edge: Int): Bitmap {
+    if (Build.VERSION.SDK_INT >= 28) {
+      return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val scale = maxOf(info.size.width, info.size.height).toDouble() / edge
+        if (scale > 1) decoder.setTargetSize(maxOf(1, (info.size.width / scale).toInt()), maxOf(1, (info.size.height / scale).toInt()))
+      }
+    }
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(source).use { BitmapFactory.decodeStream(it, null, options) }
+    options.inJustDecodeBounds = false
+    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > edge) options.inSampleSize *= 2
+    val bitmap = requireNotNull(resolver.openInputStream(source).use { BitmapFactory.decodeStream(it, null, options) })
+    val degrees = resolver.query(source, arrayOf(Media.ORIENTATION), null, null, null)?.use {
+      if (it.moveToFirst()) it.getInt(0) else 0
+    } ?: 0
+    if (degrees == 0) return bitmap
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+  }
+}

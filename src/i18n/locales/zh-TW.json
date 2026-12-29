@@ -17,6 +17,11 @@
       "unauthorized": "請檢查 API 金鑰。",
       "version": "需要 Immich 2.5.0 或更新版本。"
     },
+    "device": {
+      "title": "裝置相簿",
+      "access": "允許存取照片",
+      "limited": "僅限所選照片"
+    },
     "diagnostics": {
       "empty": "尚未記錄任何錯誤",
       "failed": "操作失敗",

@@ -17,6 +17,11 @@
       "unauthorized": "Zkontrolujte klíč API.",
       "version": "Vyžaduje Immich 2.5.0 nebo novější."
     },
+    "device": {
+      "title": "Alba v zařízení",
+      "access": "Povolit přístup k fotkám",
+      "limited": "Pouze vybrané fotky"
+    },
     "diagnostics": {
       "empty": "Žádné zaznamenané chyby",
       "failed": "Operaci se nepodařilo dokončit",

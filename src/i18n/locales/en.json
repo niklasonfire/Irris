@@ -17,6 +17,11 @@
       "unauthorized": "Check your API key.",
       "version": "Requires Immich 2.5.0 or later."
     },
+    "device": {
+      "title": "Device albums",
+      "access": "Allow photo access",
+      "limited": "Selected photos only"
+    },
     "diagnostics": {
       "empty": "No errors recorded",
       "failed": "Could not complete the action",

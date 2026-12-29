@@ -17,6 +17,11 @@
       "unauthorized": "API anahtarınızı kontrol edin.",
       "version": "Immich 2.5.0 veya üstü gerekli."
     },
+    "device": {
+      "title": "Cihaz albümleri",
+      "access": "Fotoğraflara erişime izin ver",
+      "limited": "Yalnızca seçili fotoğraflar"
+    },
     "diagnostics": {
       "empty": "Kaydedilmiş hata yok",
       "failed": "İşlem tamamlanamadı",

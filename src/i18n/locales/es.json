@@ -17,6 +17,11 @@
       "unauthorized": "Comprueba tu clave API.",
       "version": "Se requiere Immich 2.5.0 o posterior."
     },
+    "device": {
+      "title": "Álbumes del dispositivo",
+      "access": "Permitir acceso a las fotos",
+      "limited": "Solo fotos seleccionadas"
+    },
     "diagnostics": {
       "empty": "No se han registrado errores",
       "failed": "No se pudo completar la acción",

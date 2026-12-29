@@ -436,7 +436,12 @@ export function ImmichLibrary({
       adjacent={adjacent}
       selectedPath={local?.selected}
       offline={offline}
-      localPreview={local?.preview}
+      localPreview={(photo) => {
+        if (typeof photo === 'string') return local?.preview(photo);
+        const item = items.find((item) => item.remote?.id === photo.id);
+        const path = item && displayLocal(item)?.path;
+        return local?.preview(path ?? photo);
+      }}
       stacks={stacks}
       scope={scope}
       navigate={navigate}
@@ -447,7 +452,7 @@ export function ImmichLibrary({
           {local?.viewer(
             (step) => navigate(local.selected!, step, open),
             open,
-            local.selected ? items.find((item) => item.local?.path === local.selected)?.remote : undefined,
+            local.selected ? items.find((item) => displayLocal(item)?.path === local.selected)?.remote : undefined,
           )}
           <div inert={local?.inert} className="relative flex h-full flex-col">
             {timeline?.offline && (

@@ -368,6 +368,7 @@ function PhotoView({
   );
   const thumbnail = local?.thumbnailPath ? convertFileSrc(local.thumbnailPath) : cloudThumbnail;
   const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
+  const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [info, setInfo] = useState(false);
@@ -563,7 +564,7 @@ function PhotoView({
         if (original) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
         else dismiss();
       }}
-      aria-label={photo.originalFileName}
+      aria-label={displayName}
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
       <div inert={!!original} className="viewer-area" {...handlers}>
@@ -582,7 +583,7 @@ function PhotoView({
             style={{ transform }}
             data-ready={ready}
             src={preview}
-            alt={photo.originalFileName}
+            alt={displayName}
             onLoad={({ currentTarget }) => {
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
               setReady(true);
@@ -600,7 +601,7 @@ function PhotoView({
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
-        <span className="truncate font-medium">{photo.originalFileName}</span>
+        <span className="truncate font-medium">{displayName}</span>
         {preview === null || failed ? (
           <span
             role="alert"

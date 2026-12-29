@@ -10,7 +10,7 @@ import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
 import { PhotoInfo, usePhotoGestures, useDevicePreview } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
 import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
@@ -668,7 +668,12 @@ function LocalViewer({
     if (!isDevicePath(path) && photo === undefined)
       void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
   }, [path, photo]);
-  const preview = useDevicePreview(device);
+  // A camera match can arrive after opening the photo, when the checksum scan completes.
+  const matched = device && remote;
+  useLayoutEffect(() => {
+    if (matched) openRemote(matched);
+  }, [matched, openRemote]);
+  const preview = useDevicePreview(matched ? undefined : device);
   useEffect(() => {
     if (preview === null && !unavailable) failed();
   }, [preview, unavailable, failed]);

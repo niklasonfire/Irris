@@ -14,7 +14,6 @@ import android.provider.DocumentsContract as Documents
 import android.provider.DocumentsContract.Document
 import android.util.Base64
 import androidx.activity.result.ActivityResult
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -34,16 +33,16 @@ import java.util.concurrent.Executors
   Permission(alias = "partial", strings = [permission.READ_MEDIA_IMAGES, permission.READ_MEDIA_VISUAL_USER_SELECTED])
 ])
 class DocumentsPlugin(activity: Activity) : Plugin(activity) {
-  private val media = DeviceAlbums(activity)
+  private val media = DeviceAlbums(activity.applicationContext)
   private val host = activity
   private val resolver = activity.contentResolver
   private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
-  private val io = Executors.newSingleThreadExecutor()
   private var selected: Uri? = null
 
-  override fun onDestroy(activity: AppCompatActivity) {
-    media.close()
-    io.shutdown()
+  // Tauri keeps plugin instances across activity recreation. A pending picker
+  // result must still have a live executor after Android replaces the activity.
+  private companion object {
+    val io = Executors.newSingleThreadExecutor()
   }
 
   @Command

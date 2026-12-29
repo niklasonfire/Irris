@@ -1,7 +1,7 @@
 package io.github.CyberTimon.RapidRAW
 
 import android.Manifest.permission
-import android.app.Activity
+import android.content.Context
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -19,15 +19,13 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import org.json.JSONArray
 
-internal class DeviceAlbums(private val host: Activity) {
+internal class DeviceAlbums(private val host: Context) {
   private val resolver = host.contentResolver
   private val images = Media.EXTERNAL_CONTENT_URI
-  private val previews = Executors.newSingleThreadExecutor()
-  private val hashes = Executors.newSingleThreadExecutor()
-
-  fun close() {
-    previews.shutdownNow()
-    hashes.shutdownNow()
+  // Like DocumentsPlugin.io, these queues belong to the process, not one activity.
+  private companion object {
+    val previews = Executors.newSingleThreadExecutor()
+    val hashes = Executors.newSingleThreadExecutor()
   }
 
   private fun granted(name: String) = host.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED

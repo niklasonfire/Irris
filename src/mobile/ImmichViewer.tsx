@@ -21,7 +21,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
+import {
+  useEffectEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type PointerEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
@@ -201,6 +210,26 @@ export function useDevicePreview(photo?: DevicePhoto) {
   return useImage('', photo, true, undefined, true);
 }
 
+function subscribeToNetwork(notify: () => void) {
+  window.addEventListener('offline', notify);
+  window.addEventListener('online', notify);
+  return () => {
+    window.removeEventListener('offline', notify);
+    window.removeEventListener('online', notify);
+  };
+}
+
+// A new URL (e.g. after reconnecting) needs its own decode result.
+function useDecodedImage(src: string | null | undefined) {
+  const [result, setResult] = useState<{ src: string; ready: boolean }>();
+  return {
+    ready: !!src && result?.src === src && result.ready,
+    failed: src === null || (!!src && result?.src === src && !result.ready),
+    onLoad: () => src && setResult({ src, ready: true }),
+    onError: () => src && setResult({ src, ready: false }),
+  };
+}
+
 interface PhotoViewProps {
   offline?: boolean;
   candidate?: LocalPreview;
@@ -356,6 +385,7 @@ function PhotoView({
 }: PhotoViewProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
+  const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine);
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const local = candidate?.path === brokenLocal ? undefined : candidate;
@@ -363,19 +393,17 @@ function PhotoView({
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
-  const cloudThumbnail = useImage(scope, local ? undefined : photo, false, offline);
   const devicePreview = useDevicePreview(local?.device);
-  const cloudPreview = useImage(
-    scope,
-    local && !(local.device && devicePreview === null) ? undefined : photo,
-    true,
-    offline,
-  );
+  const remote = !local || (local.device && devicePreview === null) ? photo : undefined;
+  const cloudThumbnail = useImage(scope, remote, false, offline);
+  const cloudPreview = useImage(scope, remote, true, offline);
   const thumbnail = local?.thumbnailPath ? convertFileSrc(local.thumbnailPath) : cloudThumbnail;
   const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
   const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const small = useDecodedImage(thumbnail);
+  const large = useDecodedImage(preview);
+  const ready = large.ready || small.ready;
+  const missing = large.failed && small.failed;
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -503,7 +531,6 @@ function PhotoView({
         setPinStatus('loading');
         setOriginal(result);
         if (restore) void persist(result.assetId);
-        if (result.offline) setMessage(t('immich.sync.offline'));
       }
     } catch (reason) {
       if (request.current === requestId) setMessage(error(reason, restore?.sourceId));
@@ -573,50 +600,57 @@ function PhotoView({
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
       <div inert={!!original} className="viewer-area" {...handlers}>
-        {(thumbnail || hash) && (
+        {((thumbnail && !small.failed) || hash) && !missing && (
           <img
             className="viewer-image transition-opacity data-[ready=true]:opacity-0"
             style={{ transform }}
-            data-ready={ready}
-            src={thumbnail || hash}
-            alt=""
+            data-ready={large.ready}
+            src={small.failed ? hash : thumbnail || hash}
+            alt={small.ready && large.failed ? displayName : ''}
+            onLoad={({ currentTarget }) => {
+              if (!thumbnail || small.failed) return;
+              if (!large.ready) imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              small.onLoad();
+            }}
+            onError={small.onError}
           />
         )}
-        {preview && (
+        {preview && !large.failed && (
           <img
             className="viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100"
             style={{ transform }}
-            data-ready={ready}
+            data-ready={large.ready}
             src={preview}
             alt={displayName}
             onLoad={({ currentTarget }) => {
               imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
-              setReady(true);
+              large.onLoad();
             }}
             onError={() => {
-              if (local) {
-                setReady(false);
-                setBrokenLocal(local.path);
-              } else setFailed(true);
+              if (local && !remote) setBrokenLocal(local.path);
+              else large.onError();
             }}
           />
+        )}
+        {missing && (
+          <div className="grid h-full place-items-center overflow-auto px-6 text-center text-sm">
+            <p role="alert">{t('mobile.remoteUnavailable')}</p>
+          </div>
         )}
       </div>
       <div inert={!!original || !!choices || !!plan || progress !== undefined} className="viewer-header">
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
-        <span className="truncate font-medium">{displayName}</span>
-        {preview === null || failed ? (
-          <span
-            role="alert"
-            className="pointer-events-none absolute inset-x-4 top-full rounded-control bg-black/80 p-3 text-center text-sm"
-          >
-            {t('mobile.remoteUnavailable')}
-          </span>
-        ) : (
-          !ready && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />
-        )}
+        <div className="min-w-0">
+          <div className="truncate">{displayName}</div>
+          {(offline || !online) && ready && (
+            <span role="status" className="block text-xs text-muted [overflow-wrap:anywhere]">
+              {t('immich.sync.offline')}
+            </span>
+          )}
+        </div>
+        {!ready && !missing && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />}
         <button
           className={button + ' ms-auto'}
           onClick={toggleZoom}
@@ -647,7 +681,7 @@ function PhotoView({
         <MobileEditor
           key={original.path}
           path={original.path}
-          preview={preview || thumbnail || hash}
+          preview={(!large.failed && preview) || (!small.failed && thumbnail) || hash}
           onClose={() => setOriginal(undefined)}
           onPersist={persist}
           onSave={async (adjustments) => {

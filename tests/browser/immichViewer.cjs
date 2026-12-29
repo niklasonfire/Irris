@@ -14,7 +14,7 @@ function installBackend(offline = false) {
     width: 100,
     height: 75,
     version: '1',
-    thumbhash: null,
+    thumbhash: id === 'c' ? 'G502RycI9wiIh4hwj3CI+AiIgIAICIgA' : null,
   }));
   window.pending = [];
   window.actions = [];
@@ -32,7 +32,14 @@ function installBackend(offline = false) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline };
+          return {
+            items,
+            scope: 'photos',
+            more: false,
+            userName: 'test',
+            version: '1',
+            offline: offline && !window.reconnected,
+          };
         case 'mobile_immich_stacks':
           return window.stacked ? [{ cover: items[1], members: ['x', 'b', 'y', 'z'] }] : [];
         case 'mobile_immich_stack':
@@ -56,8 +63,10 @@ function installBackend(offline = false) {
           return { exposure: 1 };
         case 'apply_adjustments':
         case 'mobile_immich_thumbnail': {
+          if (window.corrupt && (args.preview || args.assetId === 'c')) return new ArrayBuffer(4);
           if (args.preview) {
             window.previews.push(args.assetId);
+            if (window.missingPreview) throw 'offline';
             if (window.delayNeighbors && args.assetId !== 'b') {
               await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
             }
@@ -279,6 +288,14 @@ test('offline viewer warms both adjacent previews after the current photo and re
   }
   assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'a', 'c']);
   assert.deepEqual(await page.evaluate(() => window.actions), []);
+  const status = page.getByRole('dialog').getByRole('status').filter({ hasText: 'Offline' });
+  await status.waitFor();
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await status.waitFor({ state: 'detached' });
+  await page.getByAltText('a.jpg').evaluate((img) => img.decode());
 });
 
 test('swiping promotes an in-flight neighbor and close releases it, ignoring late responses', async (t) => {
@@ -328,4 +345,81 @@ test('opening a stack warms only the immediate neighbors in stack order', async 
   await page.getByRole('dialog').getByRole('button', { name: 'y.jpg' }).waitFor();
   await page.waitForFunction(() => window.previews.includes('y'));
   assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'x', 'y']);
+});
+
+test('offline thumbnail keeps a readable status above the image on a narrow stacked photo', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, true);
+  await page.addInitScript(() => {
+    window.stacked = true;
+    window.missingPreview = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const photo = dialog.locator('img');
+  await photo.evaluate((img) => img.decode());
+  assert.equal(await dialog.getByRole('alert').count(), 0);
+  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
+  const label = await status.boundingBox();
+  assert(label.y + label.height <= (await photo.boundingBox()).y);
+  assert(await status.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await dialog.getByRole('button', { name: 'Zoom In' }).click();
+  await dialog.getByRole('button', { name: 'Reset Zoom' }).click();
+  await dialog.getByRole('button', { name: /stack/i }).click();
+  await dialog.getByRole('button', { name: 'y.jpg' }).waitFor();
+});
+
+test('corrupt preview falls back to a named thumbnail, but a ThumbHash alone leaves a visible error', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend, true);
+  await page.addInitScript(() => {
+    window.corrupt = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('status').waitFor();
+  await dialog.getByAltText('b.jpg').evaluate((img) => img.decode());
+  assert.equal(await dialog.getByRole('alert').count(), 0);
+  await page.mouse.move(180, 300);
+  await page.mouse.down();
+  await page.mouse.move(80, 300);
+  await page.mouse.up();
+  const error = dialog.getByRole('alert').filter({ hasText: 'Photo unavailable' });
+  await error.waitFor();
+  assert(
+    await error.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }),
+  );
+  assert.equal(await dialog.getByRole('status').count(), 0);
+});
+
+test('open preview tracks network changes and reports a failed explicit pin', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByAltText('b.jpg').evaluate((img) => img.decode());
+  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
+  assert.equal(await status.count(), 0);
+  await page.context().setOffline(true);
+  await status.waitFor();
+  await page.evaluate(() => window.pending.forEach((request) => request.resolve(null)));
+  await dialog.getByRole('button', { name: 'Make available offline' }).click();
+  await dialog.getByRole('alert').filter({ hasText: 'No connection to Immich' }).waitFor();
+  await page.context().setOffline(false);
+  await status.waitFor({ state: 'detached' });
 });

@@ -850,7 +850,7 @@ function Studio({
           </div>
         )}
         {tool ? (
-          <footer className="flex min-h-touch shrink-0 items-center justify-between px-2">
+          <footer className="bottom-bar flex justify-between px-2">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
               <X />
             </button>
@@ -886,15 +886,17 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
+          <nav className="bottom-bar grid grid-cols-3">
             {nav.map(({ label, Icon, action }) => (
               <button
                 key={label}
                 disabled={!ready}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-medium active:bg-control"
+                className="flex flex-col items-center justify-center gap-1 px-1 text-xs font-medium active:bg-control"
                 onClick={action}
               >
-                <Icon size={22} />
+                <span className="border-b-2 border-transparent">
+                  <Icon size={22} />
+                </span>
                 <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
               </button>
             ))}

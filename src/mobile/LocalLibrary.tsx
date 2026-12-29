@@ -528,7 +528,7 @@ export default function LocalLibrary({
                         {t(exported ? 'export.status.success' : 'export.status.failed')}
                       </p>
                     )}
-                    <div className="flex w-full flex-wrap justify-center gap-2 text-balance [overflow-wrap:anywhere]">
+                    <div className="bottom-bar flex w-full flex-wrap justify-center gap-2 px-gutter text-balance [overflow-wrap:anywhere]">
                       {!virtual && (
                         <button
                           disabled={importing}

@@ -892,7 +892,7 @@ function PhotoView({
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
-              <div className="flex shrink-0 flex-wrap items-center justify-center">
+              <div className="bottom-bar flex w-full flex-wrap justify-center px-gutter">
                 <button
                   className={button}
                   disabled={pinLoading || unavailable}

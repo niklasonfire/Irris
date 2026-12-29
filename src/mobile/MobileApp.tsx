@@ -275,7 +275,7 @@ export default function MobileApp() {
   }, [i18n]);
 
   return (
-    <main dir={i18n.dir()} className="flex h-full flex-col bg-canvas text-ink">
+    <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
       <header className="flex min-h-14 items-center gap-2 px-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
         <h1 className="me-auto text-lg font-medium">{productName}</h1>
@@ -354,15 +354,15 @@ export default function MobileApp() {
           {profile && updates.settings}
         </section>
       )}
-      <nav inert={!!selected} className="grid shrink-0 grid-cols-3 border-t border-line bg-panel py-1">
+      <nav inert={!!selected} className="bottom-bar grid grid-cols-3">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             aria-current={!profile && tab === id ? 'page' : undefined}
             onClick={() => navigate(id)}
-            className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-ink"
+            className="group flex flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-ink"
           >
-            <span className="border-b-2 border-transparent px-3 py-1 group-aria-[current=page]:border-marker">
+            <span className="border-b-2 border-transparent px-3 group-aria-[current=page]:border-marker">
               <Icon size={22} />
             </span>
             <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>

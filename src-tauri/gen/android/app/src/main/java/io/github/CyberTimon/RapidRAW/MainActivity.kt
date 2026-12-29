@@ -9,11 +9,13 @@ import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
-  private val safeMarginBackgroundColor = Color.rgb(24, 24, 24)
+  // Match --color-panel behind the system navigation.
+  private val safeMarginBackgroundColor = Color.rgb(28, 28, 28)
   private var webView: WebView? = null
 
   private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -46,7 +48,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    val darkPanel = SystemBarStyle.dark(Color.TRANSPARENT)
+    enableEdgeToEdge(statusBarStyle = darkPanel, navigationBarStyle = darkPanel)
     super.onCreate(savedInstanceState)
 
     val rootView: View = findViewById(android.R.id.content)
@@ -68,7 +71,8 @@ class MainActivity : TauriActivity() {
         bottomPadding
       )
 
-      insets
+      // The WebView already lies inside the safe area. Avoid applying these insets again in CSS.
+      WindowInsetsCompat.CONSUMED
     }
 
     ViewCompat.requestApplyInsets(rootView)
@@ -84,7 +88,6 @@ class MainActivity : TauriActivity() {
     this.webView = webView
 
     webView.setBackgroundColor(safeMarginBackgroundColor)
-    webView.fitsSystemWindows = true
     webView.settings.useWideViewPort = true
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

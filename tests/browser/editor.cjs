@@ -61,10 +61,12 @@ function installBackend({ width, height }) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
-async function openTools(t, viewport, photo, scale) {
+async function openGallery(t, viewport, photo, scale, bottom = 0) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport, hasTouch: true, isMobile: true });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom } });
   page.setDefaultTimeout(10000);
   await page.addInitScript(installBackend, photo);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
@@ -73,6 +75,40 @@ async function openTools(t, viewport, photo, scale) {
   await page.evaluate((scale) => {
     document.documentElement.style.fontSize = scale * 100 + '%';
   }, scale);
+  return { page, button };
+}
+
+for (const [width, height, bottom] of [[360, 780, 0], [424, 820, 48]]) {
+  test(`bottom navigation stays anchored through editing at ${width}×${height} with ${bottom}px inset`, async (t) => {
+    const { page, button } = await openGallery(t, { width, height }, { width: 450, height: 300 }, 1, bottom);
+    const navigation = page.getByRole('navigation');
+    const gallery = await navigation.boundingBox();
+    assert.equal(gallery.y + gallery.height, height - bottom);
+    await button('sample.NEF').click();
+    const edit = button('Edit Image');
+    const center = async (control) => {
+      const box = await control.boundingBox();
+      return box.y + box.height / 2;
+    };
+    const middle = gallery.y + gallery.height / 2;
+    assert.equal(await center(edit), middle);
+    await edit.click();
+    await button('Tools').waitFor();
+    assert.deepEqual(await navigation.filter({ has: button('Tools') }).boundingBox(), gallery);
+    await button('Tools').click();
+    await button('Exposure').click();
+    assert.equal(await center(button('Confirm')), middle);
+    await button('Cancel').click();
+    await button('Close').click();
+    assert.equal(await center(edit), middle);
+    await button('Close').click();
+    await button('sample.NEF').waitFor();
+    assert.deepEqual(await navigation.boundingBox(), gallery);
+  });
+}
+
+async function openTools(t, viewport, photo, scale) {
+  const { page, button } = await openGallery(t, viewport, photo, scale);
   await button('sample.NEF').click();
   await button('Edit Image').click();
   await button('Tools').click();

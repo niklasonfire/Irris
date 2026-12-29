@@ -297,7 +297,7 @@ function Auto(props: ToolProps) {
   const { mode, busy, error, run } = useAutoAdjustment(props, 'global', base);
   return (
     <>
-      <div className={row}>
+      <div className="tool-row px-3 py-1">
         {Object.values(AutoAdjustMode).map((item) => (
           <button
             key={item}

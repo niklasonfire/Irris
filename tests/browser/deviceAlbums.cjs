@@ -219,3 +219,71 @@ for (const failure of ['revoked', 'tile', 'preview']) {
     assert.deepEqual(await page.evaluate(() => window.unsafe), []);
   });
 }
+
+test('camera redaction, original permission and persisted hashes keep a single local-first tile', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+  });
+  await page.addInitScript(installBackend);
+  await page.addInitScript(() => {
+    // Defer wrapping until all init scripts have registered their mocks.
+    document.addEventListener(
+      'readystatechange',
+      () => {
+        const backend = window.__TAURI_INTERNALS__;
+        const invoke = backend.invoke;
+        backend.invoke = async (command, args) => {
+          if (command === 'mobile_device_albums' && args.original) localStorage.setItem('original', 'yes');
+          const original = !!localStorage.getItem('original');
+          const result = await invoke(command, args);
+          if (command === 'mobile_device_albums') {
+            result.original = original;
+            result.access = 'full';
+            for (const photo of result.photos)
+              Object.assign(photo, {
+                original,
+                version: String(original),
+                name: 'cloud.jpg',
+                taken: Date.parse('2026-01-01T10:00:00Z'),
+                width: 4000,
+                height: 3000,
+              });
+          }
+          if (command === 'mobile_immich_connect') Object.assign(result.items[0], { width: 4000, height: 3000 });
+          if (command === 'mobile_device_checksums') {
+            localStorage.setItem('scans', String(Number(localStorage.getItem('scans')) + 1));
+            if (!original) return { 1: 'b'.repeat(40) };
+          }
+          return result;
+        };
+      },
+      { once: true },
+    );
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const local = page.locator('[data-remote="one"] button img');
+  await local.waitFor();
+  await page.waitForFunction(() => localStorage.getItem('scans') === '1');
+  assert.equal(await page.getByRole('button', { name: 'cloud.jpg' }).count(), 1);
+  await page.getByRole('button', { name: 'Device albums' }).click();
+  await page.getByRole('button', { name: /Allow originals/ }).click();
+  await page.waitForFunction(() => localStorage.getItem('scans') === '2');
+  await local.waitFor();
+  await page.evaluate(async () => {
+    const db = await new Promise(
+      (resolve) => (indexedDB.open('irris-device').onsuccess = (e) => resolve(e.target.result)),
+    );
+    await new Promise((resolve) => (db.transaction('hashes').objectStore('hashes').getAll().onsuccess = resolve));
+    db.close();
+  });
+  await page.reload();
+  await local.waitFor();
+  await page.getByRole('button', { name: 'Device albums' }).click();
+  await page.getByRole('checkbox', { name: 'Camera' }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('scans')), '2');
+  assert.equal(await page.getByRole('button', { name: 'cloud.jpg' }).count(), 1);
+});

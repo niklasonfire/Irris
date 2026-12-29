@@ -78,6 +78,11 @@
 }
 
 @layer components {
+  .gallery-action {
+    @apply flex min-h-16 min-w-0 flex-col items-center justify-start gap-1 rounded-xl bg-control px-1 pt-3 pb-2 text-center leading-4 transition-colors active:bg-line disabled:opacity-50;
+    overflow-wrap: anywhere;
+  }
+
   .icon-button {
     @apply grid size-touch shrink-0 place-items-center rounded-control;
   }

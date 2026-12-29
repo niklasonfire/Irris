@@ -18,6 +18,7 @@
       "version": "Immich 2.5.0 oder neuer erforderlich."
     },
     "device": {
+      "original": "Originale mit Standortdaten zum Abgleich freigeben",
       "title": "Gerätealben",
       "access": "Fotozugriff erlauben",
       "limited": "Nur ausgewählte Fotos"

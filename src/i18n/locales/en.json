@@ -18,6 +18,7 @@
       "version": "Requires Immich 2.5.0 or later."
     },
     "device": {
+      "original": "Allow originals with location metadata for matching",
       "title": "Device albums",
       "access": "Allow photo access",
       "limited": "Selected photos only"

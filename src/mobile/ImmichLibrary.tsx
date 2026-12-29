@@ -1,3 +1,4 @@
+import type { DevicePhoto } from './DeviceAlbums';
 import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
@@ -111,6 +112,7 @@ export function ImmichLibrary({
   timeline?: Timeline;
   local?: {
     images?: ImageFile[];
+    devices?: ReadonlyMap<string, DevicePhoto>;
     checksums: Record<string, string>;
     cached?: Set<string>;
     unavailable?: Set<string>;
@@ -332,9 +334,19 @@ export function ImmichLibrary({
       stacks,
       local?.cached,
       local?.unavailable,
+      local?.devices,
     );
     return local?.selecting ? merged.filter((item) => item.local) : merged;
-  }, [local?.images, local?.checksums, local?.cached, local?.unavailable, local?.selecting, result.items, stacks]);
+  }, [
+    local?.devices,
+    local?.images,
+    local?.checksums,
+    local?.cached,
+    local?.unavailable,
+    local?.selecting,
+    result.items,
+    stacks,
+  ]);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;

@@ -28,6 +28,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 @TauriPlugin(permissions = [
+  Permission(alias = "original", strings = [permission.ACCESS_MEDIA_LOCATION]),
   Permission(alias = "legacy", strings = [permission.READ_EXTERNAL_STORAGE]),
   Permission(alias = "images", strings = [permission.READ_MEDIA_IMAGES]),
   Permission(alias = "partial", strings = [permission.READ_MEDIA_IMAGES, permission.READ_MEDIA_VISUAL_USER_SELECTED])
@@ -92,7 +93,10 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
 
   @Command
   fun deviceAlbums(invoke: Invoke) {
-    if (invoke.getArgs().getBoolean("request") && media.access() != "full") {
+    val args = invoke.getArgs()
+    if (args.optBoolean("original") && !media.originals() && media.access() != "denied") {
+      requestPermissionForAlias("original", invoke, "albumsGranted")
+    } else if (args.getBoolean("request") && media.access() != "full") {
       val alias = when {
         Build.VERSION.SDK_INT >= 34 -> "partial"
         Build.VERSION.SDK_INT >= 33 -> "images"

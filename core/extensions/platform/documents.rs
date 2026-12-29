@@ -189,12 +189,13 @@ pub async fn mobile_device_albums(
     documents: State<'_, Documents>,
     albums: Vec<String>,
     request: bool,
+    original: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     documents
         .handle
         .run_mobile_plugin_async(
             "deviceAlbums",
-            json!({"albums": albums, "request": request}),
+            json!({"albums": albums, "request": request, "original": original.unwrap_or(false)}),
         )
         .await
         .map_err(|e| e.to_string())

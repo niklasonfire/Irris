@@ -148,3 +148,46 @@ test('viewer resolves individual stack members by original bytes, skipping edits
   assert.equal(previews.has(remote.checksum), false);
   assert.equal(localOriginals(files, hashes, new Set([local.path])).size, 0);
 });
+
+test('camera capture merges before hashing and after Android redacts EXIF, with local priority', () => {
+  const shot = { ...local, path: 'device:12:1' };
+  const camera = {
+    name: 'IMG_20240103_000000.jpg',
+    taken: Date.parse(remote.fileCreatedAt),
+    width: 4000,
+    height: 3000,
+  };
+  const cloud = { ...remote, originalFileName: camera.name, width: 3000, height: 4000 };
+  const merge = (photos, hashes = {}, blocked = new Set(), devices = new Map([[shot.path, camera]])) =>
+    mergeGallery([shot], hashes, photos, new Map(), new Set(), blocked, devices);
+  for (const hashes of [{}, { [shot.path]: sync.checksum }]) {
+    const rows = merge([cloud], hashes);
+    assert.deepEqual(sources(rows), [[shot.path, cloud.id]]);
+    assert.equal(displayLocal(rows[0]), shot);
+  }
+  assert.deepEqual(sources(merge([cloud], {}, new Set([shot.path]))), [[undefined, cloud.id]]);
+  assert.equal(
+    merge([cloud], { [shot.path]: sync.checksum }, new Set(), new Map([[shot.path, { ...camera, original: true }]]))
+      .length,
+    2,
+  );
+  assert.equal(merge([cloud, { ...cloud, id: 'other', checksum: sync.checksum }]).length, 3);
+  assert.equal(merge([{ ...cloud, width: 100 }]).length, 2);
+  assert.equal(merge([{ ...cloud, fileCreatedAt: '2024-01-03T00:00:01Z' }]).length, 2);
+  assert.equal(
+    merge(
+      [cloud],
+      {},
+      new Set(),
+      new Map([
+        [shot.path, camera],
+        ['device:13', camera],
+      ]),
+    ).length,
+    2,
+  );
+  assert.deepEqual(sources(merge([cloud, sync], { [shot.path]: sync.checksum })), [
+    [undefined, cloud.id],
+    [shot.path, sync.id],
+  ]);
+});

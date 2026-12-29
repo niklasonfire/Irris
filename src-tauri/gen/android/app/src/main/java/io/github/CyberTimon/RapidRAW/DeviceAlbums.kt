@@ -10,6 +10,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.MediaStore.Images.Media
 import android.util.Base64
 import android.util.Size
@@ -36,13 +37,16 @@ internal class DeviceAlbums(private val host: Context) {
     else -> "denied"
   }
 
+  fun originals() = Build.VERSION.SDK_INT < 29 || granted(permission.ACCESS_MEDIA_LOCATION)
+
   fun list(selection: JSONArray): Map<String, Any> {
     val selected = (0 until selection.length()).map { selection.getString(it) }.toSet()
     val albums = mutableMapOf<String, String>()
     val photos = mutableListOf<Map<String, Any>>()
     val access = access()
+    val original = originals()
     val columns = mutableListOf(Media._ID, Media.BUCKET_ID, Media.BUCKET_DISPLAY_NAME,
-      Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.SIZE, Media.DATE_TAKEN)
+      Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.SIZE, Media.DATE_TAKEN, Media.WIDTH, Media.HEIGHT)
     if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
     if (access != "denied") {
       val filter = if (Build.VERSION.SDK_INT >= 29) "${Media.IS_PENDING}=0" else null
@@ -53,16 +57,17 @@ internal class DeviceAlbums(private val host: Context) {
           if (bucket !in selected) continue
           val id = cursor.getString(0)
           val modified = cursor.getLong(4)
-          val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(7) else 0
+          val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(9) else 0
           photos.add(mapOf(
             "id" to id, "name" to (cursor.getString(3) ?: id),
-            "version" to "$generation:$modified:${cursor.getLong(5)}",
+            "original" to original, "version" to "$original:$generation:$modified:${cursor.getLong(5)}",
+            "taken" to cursor.getLong(6), "width" to cursor.getInt(7), "height" to cursor.getInt(8),
             "modified" to (cursor.getLong(6).takeIf { it > 0 }?.div(1000) ?: modified)
           ))
         }
       }
     }
-    return mapOf("access" to access, "albums" to albums, "photos" to photos)
+    return mapOf("original" to original, "access" to access, "albums" to albums, "photos" to photos)
   }
 
   private fun uri(id: String) = ContentUris.withAppendedId(images, id.toLong())
@@ -76,7 +81,10 @@ internal class DeviceAlbums(private val host: Context) {
       for (index in 0 until ids.length()) {
         val id = ids.getString(index)
         try {
-          resolver.openInputStream(uri(id))?.use { input ->
+          val source = if (Build.VERSION.SDK_INT >= 29 && originals()) {
+            MediaStore.setRequireOriginal(uri(id))
+          } else uri(id)
+          resolver.openInputStream(source)?.use { input ->
             val hash = MessageDigest.getInstance("SHA-1")
             while (true) {
               val n = input.read(buffer)

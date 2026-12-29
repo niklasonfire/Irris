@@ -1,3 +1,4 @@
+import { savedHashes, rememberHashes } from './deviceHashes';
 import { invoke } from '@tauri-apps/api/core';
 import type { ImageFile } from '@rapidraw/types/library';
 import { Images, ImageOff, LoaderCircle } from 'lucide-react';
@@ -9,6 +10,10 @@ export interface DevicePhoto {
   name: string;
   version: string;
   modified: number;
+  original: boolean;
+  taken: number;
+  width: number;
+  height: number;
 }
 const prefix = 'device:';
 export function isDevicePath(path: string) {
@@ -19,6 +24,7 @@ function devicePath(photo: DevicePhoto) {
 }
 
 interface Snapshot {
+  original: boolean;
   access: 'full' | 'limited' | 'denied';
   albums: Record<string, string>;
   photos: DevicePhoto[];
@@ -70,10 +76,10 @@ export function useDeviceAlbums(active: boolean) {
     };
   }, [albums, active, expanded, revision, requesting]);
 
-  async function requestAccess() {
+  async function requestAccess(original = false) {
     setRequesting(true);
     try {
-      await invoke('mobile_device_albums', { albums: [], request: true });
+      await invoke('mobile_device_albums', { albums: [], request: true, original });
     } catch {
       setSnapshot(undefined);
     } finally {
@@ -109,15 +115,29 @@ export function useDeviceAlbums(active: boolean) {
     const cache = hashes.current;
     for (const key of cache.keys()) if (!photos.has(key)) cache.delete(key);
     setChecksums(Object.fromEntries(cache));
-    const remaining = [...photos].filter(([key]) => !cache.has(key));
     async function scan() {
+      if (!photos.size) return;
+      if (!cache.size) {
+        const saved = await savedHashes().catch(() => undefined);
+        if (!current) return;
+        for (const [path, hash] of saved ?? []) if (photos.has(path)) cache.set(path, hash);
+        setChecksums(Object.fromEntries(cache));
+      }
+      const remaining = [...photos].filter(([key]) => !cache.has(key)).sort((a, b) => b[1].modified - a[1].modified);
       for (let i = 0; current && i < remaining.length; i += 32) {
         const batch = remaining.slice(i, i + 32);
         const result = await invoke<Record<string, string>>('mobile_device_checksums', {
           ids: batch.map(([, photo]) => photo.id),
         });
         if (!current) return;
-        for (const [key, photo] of batch) if (result[photo.id]) cache.set(key, result[photo.id]);
+        const entries: [string, string, string][] = [];
+        for (const [key, photo] of batch) {
+          const hash = result[photo.id];
+          if (!hash) continue;
+          cache.set(key, hash);
+          entries.push([photo.id, key, hash]);
+        }
+        if (entries.length) void rememberHashes(entries).catch(() => {});
         setChecksums(Object.fromEntries(cache));
       }
     }
@@ -133,21 +153,31 @@ export function useDeviceAlbums(active: boolean) {
 
   const toggle = (
     <button
-      className="icon-button"
+      className="gallery-action aria-expanded:ring-1 aria-expanded:ring-inset aria-expanded:ring-marker"
       aria-label={t('mobile.device.title')}
       aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}
     >
-      <Images />
+      <Images size={20} className={albums.length ? 'text-marker' : undefined} />
+      {t('mobile.device.title')}
     </button>
   );
   const picker = expanded && (
-    <div className="mb-3 max-h-[35vh] overflow-auto px-gutter text-sm">
+    <div className="mx-gutter mb-2 max-h-[35vh] overflow-auto rounded-xl bg-panel p-4 text-sm">
       <h3 className="font-medium">{t('mobile.device.title')}</h3>
       {snapshot?.access === 'limited' && <p>{t('mobile.device.limited')}</p>}
       {snapshot?.access !== 'full' && (
-        <button className="min-h-touch text-accent" disabled={requesting} onClick={requestAccess}>
+        <button className="min-h-touch text-accent" disabled={requesting} onClick={() => requestAccess()}>
           {t('mobile.device.access')}
+        </button>
+      )}
+      {snapshot && snapshot.access !== 'denied' && snapshot.original === false && (
+        <button
+          className="min-h-touch text-start text-marker"
+          disabled={requesting}
+          onClick={() => requestAccess(true)}
+        >
+          {t('mobile.device.original')}
         </button>
       )}
       {Object.entries(snapshot?.albums ?? {})
@@ -155,6 +185,7 @@ export function useDeviceAlbums(active: boolean) {
         .map(([id, name]) => (
           <label key={id} className="flex min-h-touch items-center gap-3">
             <input
+              className="size-5 accent-marker"
               type="checkbox"
               checked={albums.includes(id)}
               onChange={(event) => {

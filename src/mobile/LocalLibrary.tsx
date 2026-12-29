@@ -291,23 +291,17 @@ export default function LocalLibrary({
 
   const photo = selected ? thumbnails[selected] : undefined;
   const action = (
-    <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
+    <div className="grid grid-cols-3 gap-2 text-sm font-medium">
       {device.toggle}
-      {uploads && <UploadButton queue={uploads} open={() => setShowUploads(true)} />}
-      {!!images?.length && (
-        <button aria-label={t('library.header.selectItems')} onClick={() => setSelection([])} className="icon-button">
-          <ListChecks />
-        </button>
-      )}
-      <button
-        disabled={importing}
-        onClick={() => void pick(pickFolder)}
-        className="flex min-h-touch items-center gap-2 px-2"
-      >
+      <button disabled={importing} onClick={() => void pick(pickFolder)} className="gallery-action">
         <FolderOpen size={20} />
         {t('library.splash.openFolder')}
       </button>
-      <button disabled={importing} onClick={() => void pick(pickPhotos)} className="primary-button">
+      <button
+        disabled={importing}
+        onClick={() => void pick(pickPhotos)}
+        className="gallery-action bg-marker text-canvas active:bg-marker/80"
+      >
         <ImagePlus size={20} />
         {t('library.jobs.kinds.import')}
       </button>
@@ -371,6 +365,7 @@ export default function LocalLibrary({
           timeline={timeline}
           local={{
             images: combined,
+            devices: device.photos,
             checksums: combinedChecksums,
             scanning: deferDownloads,
             unavailable,
@@ -426,9 +421,25 @@ export default function LocalLibrary({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-gutter pb-4">
-                    <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
+                  <div className="px-gutter pb-2">
+                    <div className="mb-2 flex min-h-touch items-center justify-between gap-2">
+                      <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
+                      {!!images?.length && (
+                        <button
+                          aria-label={t('library.header.selectItems')}
+                          onClick={() => setSelection([])}
+                          className="icon-button"
+                        >
+                          <ListChecks />
+                        </button>
+                      )}
+                    </div>
                     {action}
+                    {uploads && (
+                      <div className="mt-2">
+                        <UploadButton queue={uploads} open={() => setShowUploads(true)} />
+                      </div>
+                    )}
                   </div>
                 )}
                 {!selection && device.picker}

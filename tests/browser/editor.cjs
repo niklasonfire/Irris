@@ -18,6 +18,8 @@ function installBackend({ width, height }) {
           return null;
         case 'get_or_create_internal_library_root':
           return '/photos';
+        case 'mobile_gallery_checksums':
+          return Object.fromEntries(args.paths.map((path) => [path, path]));
         case 'list_images_recursive':
           return [{ path: '/photos/sample.NEF', modified: 1760000000 }];
         case 'load_settings':

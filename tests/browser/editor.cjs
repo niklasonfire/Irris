@@ -78,32 +78,29 @@ async function openGallery(t, viewport, photo, scale, bottom = 0) {
   return { page, button };
 }
 
-for (const [width, height, bottom] of [[360, 780, 0], [424, 820, 48]]) {
+for (const [width, height, bottom, scale] of [[320, 640, 24, 1.25], [360, 780, 0, 1], [424, 820, 48, 1]]) {
   test(`bottom navigation stays anchored through editing at ${width}×${height} with ${bottom}px inset`, async (t) => {
-    const { page, button } = await openGallery(t, { width, height }, { width: 450, height: 300 }, 1, bottom);
+    const { page, button } = await openGallery(t, { width, height }, { width: 450, height: 300 }, scale, bottom);
     const navigation = page.getByRole('navigation');
-    const gallery = await navigation.boundingBox();
-    assert.equal(gallery.y + gallery.height, height - bottom);
+    const galleryNavBox = await navigation.boundingBox();
+    assert.equal(galleryNavBox.y + galleryNavBox.height, height - bottom);
     await button('sample.NEF').click();
     const edit = button('Edit Image');
-    const center = async (control) => {
-      const box = await control.boundingBox();
-      return box.y + box.height / 2;
-    };
-    const middle = gallery.y + gallery.height / 2;
-    assert.equal(await center(edit), middle);
+    const centerY = (box) => box.y + box.height / 2;
+    const middle = centerY(galleryNavBox);
+    assert.equal(centerY(await edit.boundingBox()), middle);
     await edit.click();
     await button('Tools').waitFor();
-    assert.deepEqual(await navigation.filter({ has: button('Tools') }).boundingBox(), gallery);
+    assert.deepEqual(await navigation.filter({ has: button('Tools') }).boundingBox(), galleryNavBox);
     await button('Tools').click();
     await button('Exposure').click();
-    assert.equal(await center(button('Confirm')), middle);
+    assert.equal(centerY(await button('Confirm').boundingBox()), middle);
     await button('Cancel').click();
     await button('Close').click();
-    assert.equal(await center(edit), middle);
+    assert.equal(centerY(await edit.boundingBox()), middle);
     await button('Close').click();
     await button('sample.NEF').waitFor();
-    assert.deepEqual(await navigation.boundingBox(), gallery);
+    assert.deepEqual(await navigation.boundingBox(), galleryNavBox);
   });
 }
 

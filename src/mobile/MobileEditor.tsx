@@ -886,15 +886,15 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="bottom-bar grid grid-cols-3">
+          <nav className="bottom-bar">
             {nav.map(({ label, Icon, action }) => (
               <button
                 key={label}
                 disabled={!ready}
-                className="flex flex-col items-center justify-center gap-1 px-1 text-xs font-medium active:bg-control"
+                className="px-1 active:bg-control"
                 onClick={action}
               >
-                <span className="border-b-2 border-transparent">
+                <span className="bottom-bar-icon">
                   <Icon size={22} />
                 </span>
                 <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>

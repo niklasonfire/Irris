@@ -528,11 +528,11 @@ export default function LocalLibrary({
                         {t(exported ? 'export.status.success' : 'export.status.failed')}
                       </p>
                     )}
-                    <div className="bottom-bar flex w-full flex-wrap justify-center gap-2 px-gutter text-balance [overflow-wrap:anywhere]">
+                    <div className="bottom-bar flex w-full gap-2 px-2 text-balance leading-tight [overflow-wrap:anywhere]">
                       {!virtual && (
                         <button
                           disabled={importing}
-                          className="min-h-touch grow basis-[9em] rounded-control px-2"
+                          className="min-h-touch min-w-0 flex-1 rounded-control px-1"
                           onClick={exportPair}
                         >
                           {t('mobile.storage.exportPair')}
@@ -540,7 +540,7 @@ export default function LocalLibrary({
                       )}
                       <button
                         disabled={importing}
-                        className="flex min-h-touch grow basis-[8em] items-center justify-center gap-2 px-2 font-medium"
+                        className="flex min-h-touch min-w-0 flex-1 items-center justify-center gap-2 px-1 font-medium"
                         onClick={() => setEditing(true)}
                       >
                         <SlidersHorizontal size={20} className="shrink-0" />

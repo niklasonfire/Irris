@@ -354,15 +354,15 @@ export default function MobileApp() {
           {profile && updates.settings}
         </section>
       )}
-      <nav inert={!!selected} className="bottom-bar grid grid-cols-3">
+      <nav inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}
             aria-current={!profile && tab === id ? 'page' : undefined}
             onClick={() => navigate(id)}
-            className="group flex flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-[current=page]:text-ink"
+            className="group text-muted aria-[current=page]:text-ink"
           >
-            <span className="border-b-2 border-transparent px-3 group-aria-[current=page]:border-marker">
+            <span className="bottom-bar-icon px-3 group-aria-[current=page]:border-marker">
               <Icon size={22} />
             </span>
             <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>

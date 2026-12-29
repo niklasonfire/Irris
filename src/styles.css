@@ -134,8 +134,16 @@
     box-shadow: inset 0 1px var(--color-line);
   }
 
+  nav.bottom-bar {
+    @apply grid grid-cols-3;
+  }
+
   nav.bottom-bar > button {
-    @apply min-h-14;
+    @apply flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium;
+  }
+
+  .bottom-bar-icon {
+    @apply border-b-2 border-transparent;
   }
 
   .photo-screen {

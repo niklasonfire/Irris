@@ -98,7 +98,9 @@ test('idle Wi-Fi fill stops on cellular, resumes to quota and paints a previousl
     const grid = document.querySelector('div.touch-pan-y');
     const tile = document.querySelector('[data-remote="180"] canvas');
     if (!tile) {
-      grid.scrollTop = grid.scrollHeight;
+      // Several pages can arrive in one frame. Jumping to the end can skip
+      // the target's entire mounted window in the virtualized gallery.
+      grid.scrollTop += grid.clientHeight;
       return false;
     }
     tile.scrollIntoView();

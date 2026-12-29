@@ -138,7 +138,7 @@ test('online connection indexes older pages without scrolling and retries on res
     window.scans = [];
     backend.invoke = async (command, args) => {
       if (command === 'mobile_immich_scan') {
-        window.scans.push(args.scope);
+        window.scans.push([args.scope, args.retry]);
         if (window.scans.length === 2) throw 'offline';
         return window.scans.length < 4;
       }
@@ -156,7 +156,10 @@ test('online connection indexes older pages without scrolling and retries on res
   await page.waitForFunction(() => window.scans.length === 2);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(() => window.scans.length >= 4);
-  assert.deepEqual(await page.evaluate(() => window.scans), Array(4).fill('first'));
+  assert.deepEqual(
+    await page.evaluate(() => window.scans),
+    [false, false, true, false].map((retry) => ['first', retry]),
+  );
   await page.getByRole('slider').waitFor();
   await page.getByRole('button', { name: 'revised.jpg' }).waitFor();
 });

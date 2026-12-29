@@ -81,7 +81,38 @@ index 2545f4e8..005587ab 100644
          let http = builder()
              .read_timeout(READ_TIMEOUT)
              .build()
-@@ -267,11 +307,11 @@ impl ImmichClient {
+@@ -246,6 +286,30 @@
+             "asset",
+         )
+         .await
++    }
++
++    #[cfg(target_os = "android")]
++    pub async fn removed_from_timeline(&self, id: &str) -> Result<bool, String> {
++        let response = self
++            .request(Method::GET, &format!("/assets/{id}"))
++            .send()
++            .await
++            .map_err(|e| format!("Immich is not reachable (asset): {}", with_cause(&e)))?;
++        let status = response.status();
++        if status == StatusCode::NOT_FOUND {
++            return Ok(true);
++        }
++        // Search-only keys cannot verify individual assets. Keep those entries.
++        if status.is_client_error() {
++            return Ok(false);
++        }
++        let asset = Self::accepted(response, "asset")
++            .await?
++            .json::<Asset>()
++            .await
++            .map_err(|e| format!("Unexpected answer from Immich (asset): {e}"))?;
++        Ok(asset.id == id
++            && (asset.is_trashed || asset.visibility.as_deref().is_some_and(|v| v != "timeline")))
+     }
+ 
+     pub async fn owns(&self, asset_id: &str) -> Result<bool, String> {
+@@ -267,11 +331,11 @@ impl ImmichClient {
      }
  
      pub async fn search(&self, query: Value) -> Result<Vec<Asset>, String> {
@@ -95,7 +126,7 @@ index 2545f4e8..005587ab 100644
              )
              .await?;
              for (items, has_next) in pages {
-@@ -286,15 +326,40 @@ impl ImmichClient {
+@@ -286,15 +350,40 @@ impl ImmichClient {
          Ok(found)
      }
  
@@ -142,7 +173,7 @@ index 2545f4e8..005587ab 100644
              .await?;
          Ok((result.assets.items, result.assets.next_page.is_some()))
      }
-@@ -402,6 +467,20 @@ impl ImmichClient {
+@@ -402,6 +491,20 @@ impl ImmichClient {
              _ => 0,
          };
          let total = response.content_length().map(|length| start + length);
@@ -163,7 +194,7 @@ index 2545f4e8..005587ab 100644
          let mut file = if start > 0 {
              tokio::fs::OpenOptions::new()
                  .append(true)
-@@ -437,6 +516,30 @@ impl ImmichClient {
+@@ -437,6 +540,30 @@ impl ImmichClient {
          }
      }
  
@@ -194,7 +225,7 @@ index 2545f4e8..005587ab 100644
      pub async fn upload(
          &self,
          path: &Path,
-@@ -542,14 +645,13 @@ impl ImmichClient {
+@@ -542,14 +669,13 @@ impl ImmichClient {
      }
  
      pub async fn thumbnail(&self, asset_id: &str, size: &str) -> Result<Vec<u8>, String> {

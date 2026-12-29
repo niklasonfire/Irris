@@ -99,6 +99,14 @@ pub(super) fn next(db: &Connection, scope: &str) -> Result<u32, &'static str> {
     .map_err(|_| STORAGE)
 }
 
+// Offset pages may have shifted during an interruption. A negative cutoff
+// suppresses pruning until the saved tail and a fresh pass have both run.
+pub(super) fn resume(db: &Connection, scope: &str) -> Result<(), &'static str> {
+    db.execute("UPDATE timeline_scan SET cutoff=-1 WHERE scope=?", [scope])
+        .map_err(|_| STORAGE)?;
+    Ok(())
+}
+
 pub(super) fn record(
     db: &mut Connection,
     scope: &str,
@@ -205,7 +213,7 @@ pub(super) fn finish(
     db: &mut Connection,
     scope: &str,
     removed: &[&str],
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     let tx = db.transaction().map_err(|_| STORAGE)?;
     for id in removed {
         tx.execute(
@@ -217,10 +225,13 @@ pub(super) fn finish(
         )
         .map_err(|_| STORAGE)?;
     }
-    tx.execute(
-        "DELETE FROM timeline_scan WHERE scope=? AND next_page=0",
-        [scope],
-    )
-    .map_err(|_| STORAGE)?;
-    tx.commit().map_err(|_| STORAGE)
+    let repeat = tx
+        .query_row(
+            "DELETE FROM timeline_scan WHERE scope=? AND next_page=0 RETURNING cutoff < 0",
+            [scope],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|_| STORAGE)?;
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(repeat)
 }

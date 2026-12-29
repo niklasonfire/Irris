@@ -228,9 +228,24 @@ export function ImmichLibrary({
         page: 1,
         pages: result.page,
       });
+      // New arrivals can displace the visible row beyond the old page count.
+      // Reach the previous lower bound before replacing the viewport, even
+      // when the photo at that boundary was removed during synchronization.
+      let page = result.page;
+      const boundary = result.items.at(-1);
+      const month = result.month || null;
+      while (active && next.more && boundary) {
+        const last = next.items.at(-1);
+        if (!last || (last.fileCreatedAt ?? '') < (boundary.fileCreatedAt ?? '')) break;
+        if (last.fileCreatedAt === boundary.fileCreatedAt && last.id <= boundary.id) break;
+        const older = await invoke<Page>('mobile_immich_page', { scope, month, page: ++page });
+        if (!older.items.length) break;
+        next.items.push(...older.items);
+        next.more = older.more;
+      }
       if (active) {
         setRefresh(undefined);
-        setResult({ ...result, ...next });
+        setResult({ ...result, ...next, page });
       }
     }
     void update().catch(() => {

@@ -84,7 +84,20 @@ function installBackend(mode) {
               originalFileName: 'new.jpg',
               fileCreatedAt: '2026-02-01T10:00:00Z',
             };
-            return { items: [newest, ...items].slice(0, args.pages * 48), more: args.pages === 1 };
+            const batch = Array.from({ length: 100 }, (_, i) => ({
+              ...newest,
+              id: 'batch-' + i,
+              originalFileName: 'batch-' + i + '.jpg',
+            }));
+            window.indexed = [newest, ...batch, ...items];
+            return { items: window.indexed.slice(0, args.pages * 48), more: true };
+          }
+          if (window.indexed) {
+            window.lastPage = args.page;
+            return {
+              items: window.indexed.slice((args.page - 1) * 48, args.page * 48),
+              more: args.page * 48 < window.indexed.length,
+            };
           }
           return { items: items.slice(48), more: false };
         case 'list_images_recursive':
@@ -221,7 +234,7 @@ test('older local imports do not block paging and a newer upload keeps the cache
     .getByRole('status')
     .filter({ hasText: /offline/i })
     .waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => window.refreshedPages);
+  await page.waitForFunction(() => window.lastPage === 4, undefined, { timeout: 3000 });
   assert.equal(await page.evaluate(() => window.refreshedPages), 2);
   assert.ok(Math.abs((await anchor.boundingBox()).y - before.y) < 1);
   await grid.evaluate((el) => (el.scrollTop = 0));

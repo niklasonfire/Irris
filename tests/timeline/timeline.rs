@@ -77,3 +77,24 @@ fn refresh_keeps_omitted_photos_until_individually_confirmed_removed() {
     assert_eq!(refreshed.items[1].version, "2025");
     assert_eq!(next(&db, "a").unwrap(), 1);
 }
+
+#[test]
+fn reconnect_finishes_the_saved_cursor_then_revalidates_earlier_pages() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    record(&mut db, "a", 1, &[photo("removed", 2026)], true).unwrap();
+    record(&mut db, "a", 2, &[photo("edited", 2025)], true).unwrap();
+    resume(&db, "a").unwrap();
+    assert_eq!(next(&db, "a").unwrap(), 3);
+    record(&mut db, "a", 3, &[photo("old", 2020)], false).unwrap();
+    assert!(finish(&mut db, "a", &[]).unwrap());
+    assert_eq!(next(&db, "a").unwrap(), 1);
+    record(&mut db, "a", 1, &[photo("new", 2027)], true).unwrap();
+    record(&mut db, "a", 2, &[photo("edited", 2026)], true).unwrap();
+    record(&mut db, "a", 3, &[photo("old", 2020)], false).unwrap();
+    assert_eq!(missing(&db, "a").unwrap(), ["removed"]);
+    assert!(!finish(&mut db, "a", &["removed"]).unwrap());
+    let saved = read(&db, "a", None, 1, 1).unwrap();
+    assert_eq!(saved.items.len(), 3);
+    assert_eq!(saved.items[1].version, "2026");
+}

@@ -119,13 +119,15 @@ export default function MobileApp() {
     if (!connectedScope) return;
     let active = true;
     let running = false;
+    let retry = false;
     async function scan() {
       if (running) return;
       running = true;
       let refreshed = performance.now();
       try {
         while (active) {
-          const more = await invoke<boolean>('mobile_immich_scan', { scope: connectedScope });
+          const more = await invoke<boolean>('mobile_immich_scan', { scope: connectedScope, retry });
+          retry = false;
           if (!active || typeof more !== 'boolean') return;
           if (!more || performance.now() - refreshed > 1500) {
             window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: !more } }));
@@ -134,6 +136,7 @@ export default function MobileApp() {
           if (!more) break;
         }
       } catch {
+        retry = true;
         // The last committed page remains available. Resume on connectivity or foreground changes.
       } finally {
         running = false;

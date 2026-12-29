@@ -131,6 +131,7 @@ pub(super) async fn first_page(
         scan::record(&mut db, scope, 1, &result.items, result.more)?;
     } else {
         // Reconnecting refreshes the newest photos without losing the saved cursor.
+        scan::resume(&db, scope)?;
         remember(app, scope, &result.items, None)?;
     }
     scan::read(&db, scope, None, 1, 1)
@@ -140,6 +141,7 @@ pub(super) async fn first_page(
 pub async fn mobile_immich_scan(
     app_handle: AppHandle,
     scope: String,
+    retry: Option<bool>,
 ) -> Result<bool, &'static str> {
     let _guard = SCAN.lock().await;
     let client = active_session(&scope)?.ok_or("offline")?;
@@ -151,6 +153,9 @@ pub async fn mobile_immich_scan(
         }
     };
     let mut db = index(&app_handle)?;
+    if retry == Some(true) {
+        scan::resume(&db, &scope)?;
+    }
     let page = scan::next(&db, &scope)?;
     if page != 0 {
         let result = timeline_page(&client, page).await?;
@@ -166,25 +171,16 @@ pub async fn mobile_immich_scan(
         if !super::is_asset_id(id) {
             continue;
         }
-        let gone = match client.asset(id).await {
-            Ok(asset) => {
-                asset.id == *id
-                    && (asset.is_trashed
-                        || asset.visibility.as_deref().is_some_and(|v| v != "timeline"))
-            }
-            Err(error) if error.starts_with("Immich rejected asset (HTTP 404)") => true,
-            // Some keys allow search but not individual asset lookups. Keep
-            // inaccessible entries without blocking subsequent library scans.
-            Err(error) if error.starts_with("Immich rejected asset (HTTP 4") => false,
-            Err(error) => return Err(request_error(error)),
-        };
-        if gone {
+        if client
+            .removed_from_timeline(id)
+            .await
+            .map_err(request_error)?
+        {
             removed.push(id.as_str());
         }
     }
     current()?;
-    scan::finish(&mut db, &scope, &removed)?;
-    Ok(false)
+    scan::finish(&mut db, &scope, &removed)
 }
 
 async fn search_photos(

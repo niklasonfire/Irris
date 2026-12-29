@@ -21,7 +21,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
   const [saved, setSaved] = useState<Map<string, AlbumStatus>>();
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
-  const albums = offline ? [] : [...(remote ?? [])];
+  const albums = [...(remote ?? [])];
   const known = new Set(albums.map((album) => album.id));
   for (const { album } of saved?.values() ?? []) {
     if (!known.has(album.id)) albums.push(album);
@@ -93,10 +93,11 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
               >
                 <div className="overflow-hidden rounded-control">
                   {cover ? (
-                    <Thumbnail scope={scope} photo={cover} />
+                    <Thumbnail scope={scope} photo={cover} offline={offline} />
                   ) : album.albumThumbnailAssetId ? (
                     <Thumbnail
                       scope={scope}
+                      offline={offline}
                       photo={{ id: album.albumThumbnailAssetId, version: '', originalFileName: album.albumName }}
                     />
                   ) : (

@@ -175,8 +175,8 @@ export function ImmichLibrary({
   if (result.source !== timeline) {
     const next = firstPage(timeline, filtered);
     // Keep already paged-in photos addressable during background revalidation.
-    if (timeline && timeline.scope === result.source?.scope && !filtered) {
-      if (result.month) {
+    if (timeline && timeline.scope === result.source?.scope) {
+      if (filtered || result.month) {
         Object.assign(next, result, { source: timeline });
       } else if ((result.page > 1 || result.source.offline) && next.more) {
         next.page = result.page;

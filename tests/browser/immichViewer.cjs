@@ -5,6 +5,7 @@ const { chromium } = require('playwright');
 
 function installBackend(offline = false) {
   window.previews = [];
+  window.connects = 0;
   window.delayed = new Map();
   window.canceled = [];
   const items = ['a', 'b', 'c'].map((id) => ({
@@ -32,6 +33,7 @@ function installBackend(offline = false) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
+          window.connects++;
           return {
             items,
             scope: 'photos',
@@ -411,4 +413,40 @@ test('open preview tracks network changes and reports a failed explicit pin', as
   await dialog.getByRole('alert').filter({ hasText: 'No connection to Immich' }).waitFor();
   await page.context().setOffline(false);
   await status.waitFor({ state: 'detached' });
+});
+
+test('the open photo recovers after offline startup without a network event', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.missingPreview = true;
+  });
+  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
+  await status.waitFor();
+  await page.evaluate(() => {
+    window.missingPreview = false;
+    window.reconnected = true;
+  });
+  await dialog.locator('img[alt="b.jpg"][data-ready="true"]').waitFor();
+  await status.waitFor({ state: 'detached' });
+});
+
+test('a preview connection failure recovers in place even when the browser stays online', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.missingPreview = true;
+  });
+  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
+  await status.waitFor();
+  await page.evaluate(() => (window.missingPreview = false));
+  await dialog.locator('img[alt="b.jpg"][data-ready="true"]').waitFor();
+  await status.waitFor({ state: 'detached' });
+});
+
+test('persistent preview failures back off even while login succeeds', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.missingPreview = true;
+  });
+  await dialog.getByRole('status').filter({ hasText: 'Offline' }).waitFor();
+  await page.waitForFunction(() => window.previews.filter((id) => id === 'b').length >= 2);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.previews.filter((id) => id === 'b').length), 2);
+  assert.equal(await page.evaluate(() => window.connects), 2);
 });

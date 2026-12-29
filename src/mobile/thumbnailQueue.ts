@@ -3,11 +3,14 @@ import { invoke } from '@tauri-apps/api/core';
 
 const previews = new Map<string, Blob>();
 const thumbnails = new Map<string, Blob>();
+// Do not repeat the very same request when its failure switches the UI to offline.
+const failedOnline = new Set<string>();
 
 const maxBytes = 16 * 1024 ** 2;
 let thumbnailBytes = 0;
 
 export function clearThumbnailMemory() {
+  failedOnline.clear();
   previews.clear();
   thumbnails.clear();
   thumbnailBytes = 0;
@@ -130,6 +133,11 @@ async function download(key: string, job: Job) {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       retry = true;
     } else {
+      if (!device && !idle && offline === false && reason === 'offline' && pending.get(key) === job) {
+        failedOnline.add(key);
+        if (failedOnline.size > 400) failedOnline.delete(failedOnline.values().next().value!);
+        window.dispatchEvent(new CustomEvent('immich-offline', { detail: options.scope }));
+      }
       job.missing = reason === 'missing' || reason === 'invalid';
       job.resolve(null);
     }
@@ -150,6 +158,7 @@ export function acquireThumbnail(options: ThumbnailRequest, priority: Priority =
     cache.set(key, hit);
     return { promise: Promise.resolve(hit) };
   }
+  if (failedOnline.delete(key) && options.offline) return { promise: Promise.resolve(null) };
   let job = pending.get(key);
   if (!job) {
     let resolve!: Job['resolve'];

@@ -20,7 +20,7 @@ interface Props {
 export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
   const { t } = useTranslation();
   const [category, setCategory] = useState<'person' | 'city'>();
-  if (timeline.offline)
+  if (timeline.offline && !selection)
     return (
       <p role="status" className="p-5 text-accent">
         {t('immich.sync.offline')}

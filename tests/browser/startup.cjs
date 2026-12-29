@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 function installBackend(mode) {
+  window.connections = 0;
   const serverUrl = 'https://immich.example.org';
   const items = Array.from({ length: 48 }, (_, index) => ({
     id: String(index),
@@ -40,6 +41,7 @@ function installBackend(mode) {
         case 'list_images_recursive':
           return [{ path: '/photos/local.jpg', modified: 1794067200 }];
         case 'mobile_immich_connect':
+          window.connections++;
           if (args.apiKey)
             return {
               ...cached,
@@ -47,10 +49,11 @@ function installBackend(mode) {
               scope: 'second',
               items: [{ ...items[0], originalFileName: 'second.jpg' }],
             };
+          const reachable = window.reachable ?? mode !== 'offline';
           return new Promise((resolve) => {
             window.finishConnect = () =>
               resolve(
-                mode === 'offline'
+                !reachable
                   ? cached
                   : {
                       ...cached,
@@ -154,7 +157,10 @@ test('online connection indexes older pages without scrolling and retries on res
     window.finishConnect();
   });
   await page.waitForFunction(() => window.scans.length === 2);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('online'));
+    window.finishConnect();
+  });
   await page.waitForFunction(() => window.scans.length >= 4);
   assert.deepEqual(
     await page.evaluate(() => window.scans),
@@ -162,4 +168,69 @@ test('online connection indexes older pages without scrolling and retries on res
   );
   await page.getByRole('slider').waitFor();
   await page.getByRole('button', { name: 'revised.jpg' }).waitFor();
+});
+
+test('early network events coalesce into one follow-up when the saved connection is still pending', async (t) => {
+  const page = await start(t, 'offline');
+  await page.evaluate(() => {
+    window.reachable = true;
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('irris-network'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.evaluate(() => window.connections), 1);
+  await page.evaluate(() => window.finishConnect());
+  await page.waitForFunction(() => window.connections === 2, null, { timeout: 1000 });
+  await page.evaluate(() => window.finishConnect());
+  await page.getByRole('button', { name: 'new.jpg' }).waitFor();
+});
+
+test('switching account or signing out supersedes a pending automatic connection', async (t) => {
+  const page = await start(t, 'delayed');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Immich').click();
+  await page.getByLabel('API Key').fill('other-account');
+  await button('Test Connection · Save').click();
+  await button('second.jpg').waitFor();
+  await page.evaluate(() => window.finishConnect());
+  await button('Immich').click();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => window.connections === 3);
+  await button('Log Out').click();
+  await button('local.jpg').waitFor();
+  await page.evaluate(() => window.finishConnect());
+  await button('Immich').click();
+  assert.equal(await button('Log Out').count(), 0);
+  assert.equal(await button('new.jpg').count(), 0);
+});
+
+test('the open album photo survives a network loss and Android network change', async (t) => {
+  const page = await start(t, 'delayed');
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    backend.invoke = async (command, args) => {
+      if (command === 'mobile_immich_albums') return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
+      if (command === 'mobile_immich_page' && args.albumId)
+        return { items: [{ id: 'mountain', originalFileName: 'mountain.jpg', version: '1' }], more: false };
+      if (command === 'mobile_immich_pin_status') return null;
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Albums').click();
+  await button('Travel').click();
+  await button('mountain.jpg').click();
+  const dialog = page.getByRole('dialog', { name: 'mountain.jpg' });
+  await dialog.getByAltText('mountain.jpg').evaluate((img) => img.decode());
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  const status = dialog.getByRole('status').filter({ hasText: 'Offline' });
+  await status.waitFor({ timeout: 1000 });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('irris-network'));
+    window.finishConnect();
+  });
+  await status.waitFor({ state: 'detached' });
+  await dialog.getByAltText('mountain.jpg').evaluate((img) => img.decode());
 });

@@ -6,7 +6,7 @@ import ImmichAlbums from './ImmichAlbums';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
 import { ImmichStacks, ImmichProfile, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import irrisIcon from '../assets/irris.svg';
@@ -72,20 +72,18 @@ export default function MobileApp() {
     }
   }
 
-  async function connect(serverUrl: string, apiKey: string, restoring = false, previousScope = timeline?.scope) {
+  async function connect(serverUrl: string, apiKey: string) {
     const current = navigation.current;
     setBusy(true);
     setError(undefined);
     try {
-      const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, apiKey, restoring });
-      if (!restoring || previousScope !== result.scope) {
-        setAlbumId(undefined);
-        setSearch(undefined);
-      }
+      const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, apiKey, restoring: false });
+      setAlbumId(undefined);
+      setSearch(undefined);
       setTimeline(result);
       if (result.connectionError) setError(connectionError(result.connectionError));
-      setServer(result.serverUrl);
-      if (navigation.current === current && (!restoring || !current)) navigate('photos');
+      setServer(result.serverUrl ?? serverUrl);
+      if (navigation.current === current) navigate('photos');
     } catch (reason) {
       setError(connectionError(reason));
     } finally {
@@ -101,8 +99,8 @@ export default function MobileApp() {
         if (saved) {
           setServer(saved.serverUrl);
           if (saved.cached) setTimeline(saved.cached);
-          void connect(saved.serverUrl, '', true, saved.cached?.scope);
-        } else setBusy(false);
+        }
+        setBusy(false);
       })
       .catch(() => {
         if (!active) return;
@@ -120,8 +118,13 @@ export default function MobileApp() {
     let active = true;
     let running = false;
     let retry = false;
+    let pending = false;
     async function scan() {
-      if (running) return;
+      if (running) {
+        pending = true;
+        return;
+      }
+      pending = false;
       running = true;
       let refreshed = performance.now();
       try {
@@ -140,6 +143,7 @@ export default function MobileApp() {
         // The last committed page remains available. Resume on connectivity or foreground changes.
       } finally {
         running = false;
+        if (active && pending) void scan();
       }
     }
     void scan();
@@ -150,25 +154,95 @@ export default function MobileApp() {
     };
   }, [connectedScope]);
 
-  useEffect(() => {
-    if (!timeline || busy) return;
-    const { offline, serverUrl } = timeline;
-    function resume() {
-      if (offline) void connect(serverUrl, '', true);
-      else window.dispatchEvent(new Event('immich-resume'));
+  const currentTimeline = useEffectEvent(() => timeline);
+  useLayoutEffect(() => {
+    if (!server || busy) return;
+    let active = true;
+    let running = false;
+    let pending = false;
+    let timer: number | undefined;
+    let delay = 1500;
+    let lastRetry = 0;
+
+    function lost(event: Event) {
+      const timeline = currentTimeline();
+      if (!timeline || timeline.offline || (event instanceof CustomEvent && event.detail !== timeline.scope)) return;
+      setTimeline((current) => current && { ...current, offline: true });
+      if (!running && timer === undefined) retry();
     }
-    function visible() {
-      if (!document.hidden) resume();
+
+    function retry() {
+      if (document.hidden) return;
+      // A server can accept the connection but keep failing individual image requests.
+      const now = performance.now();
+      if (now - lastRetry > 90000) delay = 1500;
+      lastRetry = now;
+      timer = window.setTimeout(restore, pending ? 0 : delay);
+      if (!pending) delay = Math.min(60000, delay * 2);
     }
+
+    async function restore() {
+      if (document.hidden || !active) return;
+      if (running) {
+        pending = true;
+        return;
+      }
+      window.clearTimeout(timer);
+      timer = undefined;
+      pending = false;
+      running = true;
+      try {
+        const result = await invoke<Timeline>('mobile_immich_connect', {
+          serverUrl: server,
+          apiKey: '',
+          restoring: true,
+        });
+        if (!active) return;
+        const previous = currentTimeline();
+        if (previous && result.scope !== previous.scope) return;
+        setServer(result.serverUrl ?? server);
+        setError(result.connectionError ? connectionError(result.connectionError) : undefined);
+        if (!previous || previous.offline !== result.offline || result.connectionError !== previous.connectionError)
+          setTimeline(result);
+        else if (!result.offline) window.dispatchEvent(new Event('immich-resume'));
+        if (result.offline && !result.connectionError) retry();
+      } catch (reason) {
+        if (!active) return;
+        setError(connectionError(reason));
+        if (reason === 'offline') retry();
+      } finally {
+        running = false;
+      }
+    }
+
+    function resume(event: Event) {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+        return;
+      }
+      const current = currentTimeline();
+      // Android also emits this when Wi-Fi becomes metered. An active session needs no reset.
+      if (event.type === 'irris-network' && current && !current.offline) return;
+      void restore();
+    }
+    if (!currentTimeline() || currentTimeline()?.offline) void restore();
+    window.addEventListener('offline', lost);
+    window.addEventListener('immich-offline', lost);
     window.addEventListener('online', resume);
+    window.addEventListener('irris-network', resume);
     window.addEventListener('immich-retry', resume);
-    document.addEventListener('visibilitychange', visible);
+    document.addEventListener('visibilitychange', resume);
     return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener('offline', lost);
+      window.removeEventListener('immich-offline', lost);
       window.removeEventListener('online', resume);
+      window.removeEventListener('irris-network', resume);
       window.removeEventListener('immich-retry', resume);
-      document.removeEventListener('visibilitychange', visible);
+      document.removeEventListener('visibilitychange', resume);
     };
-  }, [timeline, busy]);
+  }, [server, busy]);
 
   useEffect(() => {
     const host = window as Window & { __handleAndroidBack?: () => boolean };

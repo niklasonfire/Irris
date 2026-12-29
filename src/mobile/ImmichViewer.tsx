@@ -21,16 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {
-  useEffectEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type PointerEvent,
-} from 'react';
+import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
@@ -210,15 +201,6 @@ export function useDevicePreview(photo?: DevicePhoto) {
   return useImage('', photo, true, undefined, true);
 }
 
-function subscribeToNetwork(notify: () => void) {
-  window.addEventListener('offline', notify);
-  window.addEventListener('online', notify);
-  return () => {
-    window.removeEventListener('offline', notify);
-    window.removeEventListener('online', notify);
-  };
-}
-
 // A new URL (e.g. after reconnecting) needs its own decode result.
 function useDecodedImage(src: string | null | undefined) {
   const [result, setResult] = useState<{ src: string; ready: boolean }>();
@@ -385,7 +367,6 @@ function PhotoView({
 }: PhotoViewProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
-  const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine);
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const local = candidate?.path === brokenLocal ? undefined : candidate;
@@ -651,7 +632,7 @@ function PhotoView({
         </button>
         <div className="min-w-0">
           <div className="truncate">{displayName}</div>
-          {(offline || !online) && ready && (
+          {offline && ready && (
             <span role="status" className="block text-xs text-muted [overflow-wrap:anywhere]">
               {t('immich.sync.offline')}
             </span>

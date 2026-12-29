@@ -3,6 +3,8 @@ interface Size {
   height: number;
 }
 
+export const fitView = { x: 0, y: 0, scale: 1 };
+
 export function fitPreview(size: Size, aspect: number) {
   const margin = Math.min(16, size.height / 8);
   const width = Math.min(size.width, (size.height - 2 * margin) * aspect);
@@ -11,7 +13,7 @@ export function fitPreview(size: Size, aspect: number) {
 }
 
 // Keep a zoomed photo within reach and return it to its top inset at fit.
-export function limitPreviewPan(size: Size, photo: Size & { top: number }, scale: number, x: number, y: number) {
+export function limitPreviewPan(size: Size, photo: Size & { top: number }, { x, y, scale }: typeof fitView) {
   const limitX = Math.max(0, (photo.width * scale - size.width) / 2);
   const limitY = Math.max(0, (photo.height * scale - size.height) / 2);
   const offsetY = Math.min(((scale - 1) * photo.height) / 2, (size.height - photo.height) / 2 - photo.top);

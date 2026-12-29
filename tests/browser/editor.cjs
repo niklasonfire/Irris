@@ -83,6 +83,8 @@ async function openLight(t, viewport, photo, scale) {
   const editor = page.getByRole('dialog', { name: 'Edit Image' });
   const slider = editor.getByRole('slider');
   await slider.waitFor();
+  // Opening Light replaces the image source. Decode the tool preview once it is ready.
+  await editor.getByRole('button', { name: 'Confirm', exact: true, disabled: false }).waitFor();
   const image = editor.locator('img').first();
   await image.evaluate((img) => img.decode());
   return { page, button, editor, slider, image };

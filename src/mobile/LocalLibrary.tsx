@@ -458,11 +458,11 @@ export default function LocalLibrary({
                         {t(exported ? 'export.status.success' : 'export.status.failed')}
                       </p>
                     )}
-                    <div className="flex flex-wrap justify-center gap-2">
+                    <div className="flex w-full flex-wrap justify-center gap-2 text-balance [overflow-wrap:anywhere]">
                       {!virtual && (
                         <button
                           disabled={importing}
-                          className="min-h-touch rounded-control px-gutter"
+                          className="min-h-touch grow basis-[9em] rounded-control px-2"
                           onClick={exportPair}
                         >
                           {t('mobile.storage.exportPair')}
@@ -470,10 +470,10 @@ export default function LocalLibrary({
                       )}
                       <button
                         disabled={importing}
-                        className="flex min-h-touch items-center gap-2 px-gutter font-medium"
+                        className="flex min-h-touch grow basis-[8em] items-center justify-center gap-2 px-2 font-medium"
                         onClick={() => setEditing(true)}
                       >
-                        <SlidersHorizontal size={20} />
+                        <SlidersHorizontal size={20} className="shrink-0" />
                         {t('contextMenus.editor.editImage')}
                       </button>
                     </div>

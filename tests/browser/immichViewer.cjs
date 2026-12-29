@@ -69,12 +69,12 @@ function installBackend() {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
-test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
+async function checkPhotoPosition(t, viewport, insets, expected) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  const page = await browser.newPage({ viewport, hasTouch: true, isMobile: true });
   const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 34, bottom: 14 } });
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
   page.setDefaultTimeout(10000);
   await page.addInitScript(installBackend);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
@@ -90,7 +90,7 @@ test('a photo stays at the tool position during download, editor startup and edi
   const opened = await bounds(preview);
   await button('Zoom In').tap();
   const zoomed = await bounds(preview);
-  assert.equal(zoomed.y, opened.y);
+  if (viewport.height > viewport.width) assert.equal(zoomed.y, opened.y);
   assert.equal(zoomed.width, opened.width * 2);
   await button('Reset Zoom').tap();
   assert.deepEqual(await bounds(preview), opened);
@@ -119,11 +119,24 @@ test('a photo stays at the tool position during download, editor startup and edi
   await button('Confirm').tap();
   await button('Tools').waitFor();
   const confirmed = await bounds(image);
-  assert.deepEqual(editing, { x: 0, y: 106, width: 360, height: 270 });
   const startup = await page.evaluate(() => window.startupFrames);
-  for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, confirmed })) {
-    assert.deepEqual(rect, editing, phase);
+  for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, editing, confirmed })) {
+    // The viewer's object-contain box can be wider than the photo on short screens.
+    assert.ok(Math.abs(rect.x + rect.width / 2 - viewport.width / 2) < 1, phase);
+    assert.deepEqual({ y: rect.y, height: rect.height }, expected, phase);
   }
+}
+
+test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
+  await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 106, height: 270 });
+});
+
+test('a height-limited photo keeps its size when opening Auto Adjust and confirming', async (t) => {
+  await checkPhotoPosition(t, { width: 720, height: 360 }, {}, { y: 72, height: 160 });
+});
+
+test('the viewer and editor reduce the top inset equally on a short screen', async (t) => {
+  await checkPhotoPosition(t, { width: 640, height: 280 }, {}, { y: 70, height: 84 });
 });
 
 test('Immich preview keeps Edit and cloud targets stable through slow, reversed and failed pin lookups', async (t) => {

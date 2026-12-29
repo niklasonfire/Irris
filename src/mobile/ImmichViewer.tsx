@@ -3,7 +3,7 @@ import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichTh
 import { Channel, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
-import { fitPreview, limitPreviewPan } from './editorPreview';
+import { fitPreview, fitView, limitPreviewPan } from './editorPreview';
 import {
   Layers,
   Cloud,
@@ -168,19 +168,17 @@ export function PhotoInfo({
   );
 }
 
-const fit = { x: 0, y: 0, scale: 1 };
-
 export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: (x: number, y: number) => void) {
   const area = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, PointerEvent>());
   const start = useRef<PointerEvent | null>(null);
-  const [view, setView] = useState(fit);
+  const [view, setView] = useState(fitView);
   const imageRatio = useRef(photo.width && photo.height ? photo.width / photo.height : 0);
   useEffect(() => {
     function reset() {
       pointers.current.clear();
       start.current = null;
-      setView(fit);
+      setView(fitView);
     }
     window.addEventListener('resize', reset);
     return () => window.removeEventListener('resize', reset);
@@ -219,7 +217,7 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
         x += deltaX;
         y += deltaY;
       }
-      return limitPreviewPan(rect, image, scale, x, y);
+      return limitPreviewPan(rect, image, { x, y, scale });
     });
   }
 
@@ -239,7 +237,7 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
     zoomed: view.scale > 1,
     toggleZoom: () => {
       const { rect, image } = geometry();
-      setView(view.scale === 1 ? limitPreviewPan(rect, image, 2, 0, 0) : fit);
+      setView(view.scale === 1 ? limitPreviewPan(rect, image, { ...fitView, scale: 2 }) : fitView);
     },
     transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
   };

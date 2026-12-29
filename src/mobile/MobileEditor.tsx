@@ -1,4 +1,4 @@
-import { digits, fitPreview, limitPreviewPan, parseValue, steppedValue } from './editorPreview';
+import { digits, fitPreview, fitView, limitPreviewPan, parseValue, steppedValue } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
 import MobileHistory from './MobileHistory';
@@ -277,7 +277,6 @@ export default function MobileEditor(props: MobileEditorProps) {
   );
 }
 
-const fit = { x: 0, y: 0, scale: 1 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const parameterHeight = 44;
 const display = (p: Parameter, a: Adjustments) =>
@@ -294,7 +293,7 @@ type Gesture = Point & {
   start: Adjustments;
   parameter?: Parameter;
   index: number;
-  view: typeof fit;
+  view: typeof fitView;
   distance: number;
   axis?: 'x' | 'y' | 'hold';
 };
@@ -325,7 +324,7 @@ function Studio({
   const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<number>();
   const [original, setOriginal] = useState(false);
-  const [view, setView] = useState(fit);
+  const [view, setView] = useState(fitView);
   const [scale, setScale] = useState(1);
   const area = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -403,7 +402,7 @@ function Studio({
     setSize({ width, height });
     const observer = new ResizeObserver(([entry]) => {
       setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
-      setView(fit);
+      setView(fitView);
       setScale(1);
     });
     observer.observe(target);
@@ -563,7 +562,11 @@ function Studio({
       const x = touch.x - rect.left - rect.width / 2,
         y = touch.y - rect.top - centerY;
       setView(
-        limitPreviewPan(size, photo, zoom, x + dx - (x - touch.view.x) * ratio, y + dy - (y - touch.view.y) * ratio),
+        limitPreviewPan(size, photo, {
+          scale: zoom,
+          x: x + dx - (x - touch.view.x) * ratio,
+          y: y + dy - (y - touch.view.y) * ratio,
+        }),
       );
     } else if (touch.axis === 'y') {
       const next = clamp(touch.index - dy / parameterHeight, 0, parameters.length - 1);
@@ -715,7 +718,7 @@ function Studio({
         {!tool && <ResourceAlert resources={resources} adjustments={base} />}
         <div
           ref={area}
-          className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden"
+          className="viewer-area grid place-items-center"
           onPointerDown={start}
           onPointerMove={move}
           onPointerUp={end}
@@ -881,7 +884,7 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="grid min-h-(--photo-nav) shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
+          <nav className="grid shrink-0 grid-cols-3 border-t border-white/5 bg-panel py-2">
             {nav.map(({ label, Icon, action }) => (
               <button
                 key={label}

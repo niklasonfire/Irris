@@ -1,3 +1,4 @@
+import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, useDeviceAlbums, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { localOriginals } from './gallery';
 import type { Photo } from './ImmichThumbnail';
@@ -277,6 +278,7 @@ export default function LocalLibrary({
     () => localOriginals(images ?? [], checksums, unavailable),
     [images, checksums, unavailable],
   );
+  useIdleThumbnails(timeline, combined, combinedChecksums, unavailable, scanning);
   function preview(item: Photo) {
     const path = item.checksum && originals.get(item.checksum);
     return path ? (thumbnails[path] ?? { path }) : undefined;

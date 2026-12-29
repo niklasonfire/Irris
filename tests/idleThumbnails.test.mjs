@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fillThumbnails } from '../src/mobile/idleThumbnails.ts';
+
+test('idle fills newest first beyond 1000, skips local hits, stops on cancellation and resumes until full', async (t) => {
+  const photos = Array.from({ length: 1200 }, (_, i) => ({ id: String(i), version: 'v1', checksum: String(i) }));
+  const local = new Set(['51']);
+  const disk = new Set(['3']);
+  const downloads = [];
+
+  global.window = {
+    __TAURI_INTERNALS__: {
+      async invoke(command, { page, scope }) {
+        assert.equal(command, 'mobile_immich_page');
+        assert.equal(scope, 'a');
+        return { items: photos.slice((page - 1) * 48, page * 48), more: page * 48 < photos.length };
+      },
+    },
+  };
+  t.after(() => delete global.window);
+  const acquire = (options, priority) => {
+    const { assetId } = options;
+    assert.deepEqual(options, { scope: 'a', assetId, version: 'v1' });
+    assert.equal(priority, 'idle');
+    assert.notEqual(assetId, '51');
+    if (disk.size === 1040) return { promise: Promise.resolve(null) };
+    if (!disk.has(assetId)) {
+      disk.add(assetId);
+      downloads.push(assetId);
+    }
+    return { promise: Promise.resolve(new Blob()) };
+  };
+  const wifi = new AbortController();
+  const signal = wifi.signal;
+  await fillThumbnails('a', local, signal, (options, priority) => {
+    const result = acquire(options, priority);
+    if (options.assetId === '320') queueMicrotask(() => wifi.abort());
+    return result;
+  });
+  assert.equal(downloads.at(-1), '320');
+  await fillThumbnails('a', local, new AbortController().signal, acquire);
+  assert.deepEqual(
+    downloads,
+    photos
+      .slice(0, 1041)
+      .map((p) => p.id)
+      .filter((id) => !['3', '51'].includes(id)),
+  );
+});

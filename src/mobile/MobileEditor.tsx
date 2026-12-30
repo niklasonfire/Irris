@@ -18,6 +18,7 @@ import { ResourceAlert, useResources } from './MobileResources';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
+  LockKeyhole,
   ChartNoAxesCombined,
   ArrowLeft,
   ArrowDownUp,
@@ -206,6 +207,7 @@ const alertStyle = 'absolute bottom-3 mx-4 rounded-control bg-sheet/95 p-3 text-
 
 export default function MobileEditor(props: MobileEditorProps) {
   const { path, preview, onClose, filename, progress } = props;
+  const toolbox = useToolbox();
   const [rendered, setRendered] = useState(false);
   const opening = filename !== undefined && !rendered;
   const { t } = useTranslation();
@@ -255,11 +257,12 @@ export default function MobileEditor(props: MobileEditorProps) {
     if (session && !opening) return;
     function back(event: Event) {
       event.preventDefault();
-      onClose();
+      if (toolbox.dialog) toolbox.cancel();
+      else onClose();
     }
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [session, opening, onClose]);
+  }, [session, opening, onClose, toolbox]);
   return (
     <div
       role="dialog"
@@ -269,6 +272,7 @@ export default function MobileEditor(props: MobileEditorProps) {
     >
       {opening && (
         <OpeningEditor
+          toolbox={toolbox}
           preparing={!!path || progress === 100}
           filename={filename}
           preview={preview}
@@ -282,11 +286,13 @@ export default function MobileEditor(props: MobileEditorProps) {
           {...props}
           path={path}
           session={session}
+          toolbox={toolbox}
           opening={opening}
           onRendered={() => setRendered(true)}
           onFailure={setFailed}
         />
       )}
+      {toolbox.dialog}
       {!session && !opening && (
         <>
           <div className="viewer-header">
@@ -318,25 +324,154 @@ export default function MobileEditor(props: MobileEditorProps) {
   );
 }
 
+function EditorSheet({
+  title,
+  tools,
+  saving,
+  cancel,
+  actions,
+  children,
+}: {
+  title: string;
+  tools?: boolean;
+  saving: boolean;
+  cancel: () => void;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="sheet-backdrop absolute"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) cancel();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-label={title}
+        aria-modal="true"
+        className={'sheet-panel' + (tools ? ' editor-toolbox' : '')}
+      >
+        <header className="flex items-center justify-between gap-2 font-medium">
+          <h2 className="me-auto [overflow-wrap:anywhere]">{title}</h2>
+          {actions}
+          {saving ? (
+            <LoaderCircle className="m-3 animate-spin" />
+          ) : (
+            <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
+              <X />
+            </button>
+          )}
+        </header>
+        <div inert={saving} className={tools ? 'flex min-h-0 flex-col' : 'overflow-y-auto overscroll-contain'}>
+          {children}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// Keep the picker mounted while the renderer takes over from the opening preview.
+function useToolbox() {
+  const { t } = useTranslation();
+  const [order, setOrder] = useToolOrder();
+  const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  const [sheet, setSheet] = useState<'order' | 'tools'>();
+  const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<MobileTool>();
+  function openTool(next: MobileTool) {
+    setSelected(next);
+    setSheet(undefined);
+  }
+  function cancel() {
+    if (!saving) setSheet(sheet === 'order' ? 'tools' : undefined);
+  }
+  return {
+    selected,
+    openTool,
+    clear: () => setSelected(undefined),
+    show: () => setSheet('tools'),
+    cancel,
+    shortcuts: order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={openTool} />,
+    dialog: sheet && (
+      <EditorSheet
+        key={sheet}
+        title={t(sheet === 'tools' ? 'mobile.studio.tools' : 'mobile.toolOrder.title')}
+        tools={sheet === 'tools'}
+        saving={saving}
+        cancel={cancel}
+        actions={
+          <>
+            {sheet === 'tools' && order && (
+              <button className={iconButton} aria-label={t('mobile.toolOrder.title')} onClick={() => setSheet('order')}>
+                <ArrowDownUp />
+              </button>
+            )}
+            {sheet === 'order' && !saving && (
+              <button className={iconButton} form="tool-order" aria-label={t('modals.confirm.confirm')}>
+                <Check />
+              </button>
+            )}
+          </>
+        }
+      >
+        {sheet === 'tools' &&
+          (order !== undefined ? (
+            <ToolGrid order={order} aiDisabled={aiDisabled} openTool={openTool} />
+          ) : (
+            <LoaderCircle className="mx-auto animate-spin" />
+          ))}
+        {sheet === 'order' && order && (
+          <ToolOrder
+            order={order}
+            aiDisabled={aiDisabled}
+            setSaving={setSaving}
+            onSave={(next) => {
+              setOrder(next);
+              setSheet('tools');
+            }}
+          />
+        )}
+      </EditorSheet>
+    ),
+  };
+}
+
+type Toolbox = ReturnType<typeof useToolbox>;
+
 function OpeningEditor({
+  toolbox,
   preparing,
   filename,
   preview,
   progress,
   onClose,
   failed,
-}: Pick<MobileEditorProps, 'filename' | 'preview' | 'progress' | 'onClose'> & { preparing: boolean; failed?: string }) {
+}: Pick<MobileEditorProps, 'filename' | 'preview' | 'progress' | 'onClose'> & {
+  toolbox: Toolbox;
+  preparing: boolean;
+  failed?: string;
+}) {
   const [mode] = useState(loadingAnimation);
   const { t } = useTranslation();
-  const [order] = useToolOrder();
-  const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  const tool = toolbox.selected;
+  const status = t(preparing ? 'mobile.preparingImage' : 'mobile.loadingOriginal');
   return (
-    <div className="safe-area absolute inset-0 flex flex-col">
+    <div inert={!!toolbox.dialog} aria-hidden={!!toolbox.dialog} className="safe-area absolute inset-0 flex flex-col">
       <header className="screen-header gap-0">
-        <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={onClose}>
+        <button
+          className={iconButton}
+          aria-label={t(tool ? 'modals.culling.close' : 'modals.confirm.cancel')}
+          onClick={onClose}
+        >
           <ArrowLeft className="rtl:rotate-180" />
         </button>
-        <span className="mx-2 flex-1 truncate">{filename}</span>
+        {tool ? (
+          <h2 className="mx-2 flex-1 truncate">{t(tool === exposureTool ? 'mobile.editor.light' : tool.label)}</h2>
+        ) : (
+          <span className="mx-2 flex-1 truncate">{filename}</span>
+        )}
         {[ChartNoAxesCombined, Undo2, Redo2, History].map((Icon, i) => (
           <span key={i} className="icon-button opacity-40" aria-hidden="true">
             <Icon />
@@ -362,11 +497,60 @@ function OpeningEditor({
             <LoadingStatus mode={mode} preparing={preparing} progress={progress} />
           )}
         </div>
-        <div className="editor-controls" inert>
-          {order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={() => {}} />}
+        <div className="editor-controls" inert={!!failed}>
+          {tool ? (
+            <div className="editor-parameter">
+              <div className="editor-readout">
+                <span className="truncate px-2">{t(tool.label)}</span>
+                {!failed && (
+                  <span className="flex items-center gap-1 px-2 text-sm text-muted">
+                    <LockKeyhole size={16} />
+                    {status}
+                  </span>
+                )}
+              </div>
+              {tool.parameters && (
+                <div
+                  role="slider"
+                  aria-disabled="true"
+                  aria-label={t(tool.label)}
+                  aria-valuetext={status}
+                  className="flex h-touch items-center px-gutter opacity-50"
+                >
+                  <div className="relative h-3 w-full">
+                    <RulerTicks />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            toolbox.shortcuts
+          )}
         </div>
       </div>
-      <EditorNav />
+      {tool ? (
+        <footer className="bottom-bar flex justify-between px-2">
+          <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={toolbox.clear}>
+            <X />
+          </button>
+          <button
+            className="flex min-h-touch flex-col items-center justify-center gap-1 px-3 text-xs"
+            disabled={!!failed}
+            onClick={toolbox.show}
+          >
+            <LayoutGrid size={22} />
+            {t('mobile.studio.tools')}
+          </button>
+          <button className={iconButton} aria-label={t('modals.confirm.confirm')} disabled>
+            <Check />
+          </button>
+        </footer>
+      ) : (
+        <EditorNav
+          openLooks={failed ? undefined : () => toolbox.openTool(looks)}
+          openTools={failed ? undefined : toolbox.show}
+        />
+      )}
     </div>
   );
 }
@@ -409,7 +593,7 @@ const position = (p: Parameter, value: number) => {
   return (100 * (scale(value) - scale(p.min))) / (scale(p.max) - scale(p.min));
 };
 type Point = { x: number; y: number };
-type Sheet = 'order' | 'tools' | 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
+type Sheet = 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
 type Gesture = Point & {
   ruler?: boolean;
   stroke?: Stroke;
@@ -422,6 +606,7 @@ type Gesture = Point & {
 };
 
 function Studio({
+  toolbox,
   opening,
   onRendered,
   onFailure,
@@ -437,6 +622,7 @@ function Studio({
   path: string;
   session: Session;
   opening: boolean;
+  toolbox: Toolbox;
   onRendered: () => void;
   onFailure: (detail: string) => void;
 }) {
@@ -447,8 +633,6 @@ function Studio({
   const base = steps[cursor].state!;
   const [draft, setDraft] = useState(base);
   const resources = useResources(path, base);
-  const [order, setOrder] = useToolOrder();
-  const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [tool, setTool] = useState<MobileTool>();
   const [selectedIndex, setIndex] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -579,7 +763,8 @@ function Studio({
     if (saving) return;
     stop();
     setSaveFailed(false);
-    if (sheet) setSheet(sheet === 'snapshots' ? 'history' : sheet === 'order' ? 'tools' : undefined);
+    if (toolbox.dialog) toolbox.cancel();
+    else if (sheet) setSheet(sheet === 'snapshots' ? 'history' : undefined);
     else if (tool) {
       setParameters([]);
       setPending(false);
@@ -606,6 +791,13 @@ function Studio({
     setParameters(typeof next.parameters === 'function' ? next.parameters(image, base) : (next.parameters ?? []));
     setTool(next);
   }
+  useLayoutEffect(() => {
+    // Wait for an open search to settle before mounting tools that edit on entry (Auto Adjust).
+    if (!opening && !toolbox.dialog && toolbox.selected) {
+      openTool(toolbox.selected);
+      toolbox.clear();
+    }
+  }, [opening, toolbox]);
   async function commit(target?: number) {
     if (saving || gesture.current) return;
     if (target === undefined) {
@@ -761,8 +953,6 @@ function Studio({
     }
   }
   const titles = {
-    tools: 'mobile.studio.tools',
-    order: 'mobile.toolOrder.title',
     history: 'editor.toolbar.history',
     snapshots: 'editor.snapshots.title',
     export: 'export.title',
@@ -776,8 +966,8 @@ function Studio({
   return (
     <>
       <div
-        inert={opening || !!sheet || saving}
-        aria-hidden={opening || !!sheet}
+        inert={opening || !!toolbox.dialog || !!sheet || saving}
+        aria-hidden={opening || !!toolbox.dialog || !!sheet}
         className={'editor-studio relative isolate flex min-h-0 flex-1 flex-col' + (opening ? ' invisible' : '')}
       >
         <header
@@ -989,8 +1179,7 @@ function Studio({
               (resources.missing?.length ? (
                 <ResourceAlert resources={resources} adjustments={base} />
               ) : (
-                ready &&
-                order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={openTool} />
+                ready && toolbox.shortcuts
               ))}
             {Panel && (
               <div hidden={!expanded} className="editor-panel">
@@ -1080,151 +1269,92 @@ function Studio({
         ) : (
           <EditorNav
             openLooks={ready ? () => openTool(looks) : undefined}
-            openTools={ready ? () => setSheet('tools') : undefined}
+            openTools={ready ? toolbox.show : undefined}
             openExport={ready ? () => setSheet('export') : undefined}
           />
         )}
       </div>
       {sheet && (
-        <div
-          className="sheet-backdrop absolute"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) cancel();
-          }}
-        >
-          <section
-            role="dialog"
-            aria-label={t(titles[sheet])}
-            aria-modal="true"
-            className={'sheet-panel' + (sheet === 'tools' ? ' editor-toolbox' : '')}
-          >
-            <header className="flex items-center justify-between gap-2 font-medium">
-              <h2 className="me-auto [overflow-wrap:anywhere]">{t(titles[sheet])}</h2>
-              {sheet === 'tools' && order && (
-                <button
-                  className={iconButton}
-                  aria-label={t('mobile.toolOrder.title')}
-                  onClick={() => setSheet('order')}
-                >
-                  <ArrowDownUp />
-                </button>
+        <EditorSheet key={sheet} title={t(titles[sheet])} saving={saving} cancel={cancel}>
+          {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
+          {sheet === 'value' && param && (
+            <PrecisionEntry
+              parameter={param}
+              value={param.read(draft)}
+              apply={(value) => {
+                setDraft(param.write(draft, value));
+                setSheet(undefined);
+              }}
+            />
+          )}
+          {(sheet === 'history' || sheet === 'snapshots') && (
+            <MobileHistory
+              path={path}
+              raw={image.is_raw}
+              base={base}
+              snapshots={sheet === 'snapshots'}
+              showSnapshots={() => setSheet('snapshots')}
+              onPersist={onPersist}
+              onCopyCreated={onCopyCreated}
+              setSaving={setSaving}
+              preview={(next, state) => {
+                forgetSentPatches();
+                openTool(next);
+                setDraft(state);
+              }}
+            />
+          )}
+          {sheet === 'history' && (
+            <>
+              {saveFailed && (
+                <p role="alert" className="p-3 text-error">
+                  {t('mobile.editor.saveFailed')}
+                </p>
               )}
-              {sheet === 'order' && !saving && (
-                <button className={iconButton} form="tool-order" aria-label={t('modals.confirm.confirm')}>
-                  <Check />
-                </button>
-              )}
-              {saving ? (
-                <LoaderCircle className="m-3 animate-spin" />
-              ) : (
-                <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
-                  <X />
-                </button>
-              )}
-            </header>
-            <div
-              key={sheet}
-              inert={saving}
-              className={sheet === 'tools' ? 'flex min-h-0 flex-col' : 'overflow-y-auto overscroll-contain'}
-            >
-              {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
-              {sheet === 'value' && param && (
-                <PrecisionEntry
-                  parameter={param}
-                  value={param.read(draft)}
-                  apply={(value) => {
-                    setDraft(param.write(draft, value));
-                    setSheet(undefined);
-                  }}
-                />
-              )}
-              {sheet === 'tools' &&
-                (order !== undefined ? (
-                  <ToolGrid order={order} aiDisabled={aiDisabled} openTool={openTool} />
-                ) : (
-                  <LoaderCircle className="mx-auto animate-spin" />
-                ))}
-              {sheet === 'order' && order && (
-                <ToolOrder
-                  order={order}
-                  aiDisabled={aiDisabled}
-                  setSaving={setSaving}
-                  onSave={(next) => {
-                    setOrder(next);
-                    setSheet('tools');
-                  }}
-                />
-              )}
-              {(sheet === 'history' || sheet === 'snapshots') && (
-                <MobileHistory
-                  path={path}
-                  raw={image.is_raw}
-                  base={base}
-                  snapshots={sheet === 'snapshots'}
-                  showSnapshots={() => setSheet('snapshots')}
-                  onPersist={onPersist}
-                  onCopyCreated={onCopyCreated}
-                  setSaving={setSaving}
-                  preview={(next, state) => {
-                    forgetSentPatches();
-                    openTool(next);
-                    setDraft(state);
-                  }}
-                />
-              )}
-              {sheet === 'history' && (
-                <>
-                  {saveFailed && (
-                    <p role="alert" className="p-3 text-error">
-                      {t('mobile.editor.saveFailed')}
-                    </p>
-                  )}
-                  {steps
-                    .map(({ label }, i) => (
-                      <button
-                        key={i}
-                        disabled={i === cursor}
-                        className="flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-control disabled:text-ink disabled:opacity-100"
-                        onClick={() => commit(i)}
-                      >
-                        <span className="w-6 shrink-0 text-muted">{i}</span>
-                        {label}
-                        {i === cursor && <Check size={18} className="ms-auto shrink-0" />}
-                      </button>
-                    ))
-                    .reverse()}
-                </>
-              )}
-              {sheet === 'parameters' &&
-                parameters.map((p, i) => (
+              {steps
+                .map(({ label }, i) => (
                   <button
-                    key={p.label}
-                    aria-pressed={i === index}
-                    className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-4 aria-pressed:bg-control aria-pressed:font-medium"
-                    onClick={() => {
-                      setIndex(i);
-                      setSheet(undefined);
-                    }}
+                    key={i}
+                    disabled={i === cursor}
+                    className="flex min-h-touch w-full items-center gap-3 rounded-control px-4 py-2 text-start text-sm active:bg-white/10 disabled:bg-control disabled:text-ink disabled:opacity-100"
+                    onClick={() => commit(i)}
                   >
-                    {t(p.label)}
-                    <span dir="ltr">{display(p, draft)}</span>
+                    <span className="w-6 shrink-0 text-muted">{i}</span>
+                    {label}
+                    {i === cursor && <Check size={18} className="ms-auto shrink-0" />}
                   </button>
-                ))}
-              {sheet === 'export' && (
-                <MobileExport
-                  {...actions}
-                  onSave={onSave}
-                  preview={confirmable ? frame.blob : undefined}
-                  resources={resources}
-                  path={path}
-                  adjustments={base}
-                  setSaving={setSaving}
-                  close={() => setSheet(undefined)}
-                />
-              )}
-            </div>
-          </section>
-        </div>
+                ))
+                .reverse()}
+            </>
+          )}
+          {sheet === 'parameters' &&
+            parameters.map((p, i) => (
+              <button
+                key={p.label}
+                aria-pressed={i === index}
+                className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-4 aria-pressed:bg-control aria-pressed:font-medium"
+                onClick={() => {
+                  setIndex(i);
+                  setSheet(undefined);
+                }}
+              >
+                {t(p.label)}
+                <span dir="ltr">{display(p, draft)}</span>
+              </button>
+            ))}
+          {sheet === 'export' && (
+            <MobileExport
+              {...actions}
+              onSave={onSave}
+              preview={confirmable ? frame.blob : undefined}
+              resources={resources}
+              path={path}
+              adjustments={base}
+              setSaving={setSaving}
+              close={() => setSheet(undefined)}
+            />
+          )}
+        </EditorSheet>
       )}
     </>
   );
@@ -1281,9 +1411,7 @@ function Ruler({
       }}
     >
       <div className="relative h-3 w-full">
-        <div className="absolute inset-x-0 top-0.5 h-2 bg-[repeating-linear-gradient(90deg,var(--color-disabled)_0_1px,transparent_1px_2.5%)]" />
-        <div className="absolute inset-x-0 -top-0.5 h-4 border-r border-muted bg-[repeating-linear-gradient(90deg,var(--color-muted)_0_1px,transparent_1px_12.5%)]" />
-        <div className="absolute -top-1 h-5 w-0.5 bg-ink" style={{ left: zero + '%' }} />
+        <RulerTicks /> <div className="absolute -top-1 h-5 w-0.5 bg-ink" style={{ left: zero + '%' }} />
         <div
           className="absolute top-1 h-1 bg-marker"
           style={{ left: Math.min(pin, zero) + '%', width: Math.abs(pin - zero) + '%' }}
@@ -1353,5 +1481,14 @@ function PrecisionEntry({
         </button>
       </div>
     </form>
+  );
+}
+
+function RulerTicks() {
+  return (
+    <>
+      <div className="absolute inset-x-0 top-0.5 h-2 bg-[repeating-linear-gradient(90deg,var(--color-disabled)_0_1px,transparent_1px_2.5%)]" />
+      <div className="absolute inset-x-0 -top-0.5 h-4 border-r border-muted bg-[repeating-linear-gradient(90deg,var(--color-muted)_0_1px,transparent_1px_12.5%)]" />
+    </>
   );
 }

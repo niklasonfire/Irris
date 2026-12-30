@@ -3,8 +3,7 @@ import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Photo } from './ImmichThumbnail';
 
-interface Feedback {
-  selection?: boolean;
+export interface ActionNotice {
   message: string;
   error?: boolean;
   failed?: Photo[];
@@ -12,17 +11,27 @@ interface Feedback {
   retry?: () => void;
 }
 
-export function ActionFeedback({ selection, message, error, failed, undo, retry }: Feedback) {
+export function ActionNotices({ selection, children }: { selection?: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      className={
+        'action-notices flex flex-col gap-1 overflow-y-auto empty:hidden' +
+        (selection
+          ? ' max-h-[28dvh] shrink-0'
+          : ' absolute inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-20 max-h-[35dvh]')
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
+export function ActionFeedback({ message, error, failed, undo, retry }: ActionNotice) {
   const { t } = useTranslation();
   return (
     <div
       role={error ? 'alert' : 'status'}
-      className={
-        'action-feedback mx-auto flex w-fit max-w-full items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere] before:shrink-0' +
-        (selection
-          ? ' max-h-[28dvh] shrink-0 overflow-y-auto'
-          : ' absolute inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-20')
-      }
+      className="action-feedback mx-auto flex w-fit max-w-full shrink-0 items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere] before:shrink-0"
     >
       <span className="min-w-0">
         {message}

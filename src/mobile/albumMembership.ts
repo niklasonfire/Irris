@@ -1,3 +1,4 @@
+import type { ActionNotice } from './ImmichActionUI';
 import { invoke } from '@tauri-apps/api/core';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
 import { useEffect, useState } from 'react';
@@ -49,13 +50,8 @@ interface Membership {
   rejected?: Notice;
 }
 
-interface Notice {
-  message: string;
+interface Notice extends ActionNotice {
   pending?: boolean;
-  error?: boolean;
-  failed?: Photo[];
-  undo?: () => void;
-  retry?: () => void;
 }
 
 export function useAlbumMembership(scope: string, photos: Photo[], offline: boolean, picker: boolean, active: boolean) {

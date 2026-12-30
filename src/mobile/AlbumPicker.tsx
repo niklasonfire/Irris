@@ -32,7 +32,7 @@ export function useAlbumActions(
       run: current.remove,
     },
     context: !selection && membership.context,
-    feedback: membership.notice && <ActionFeedback selection={selection} {...membership.notice} />,
+    feedback: membership.notice && <ActionFeedback {...membership.notice} />,
     dialog: open && (
       <ActionMenu
         title={t('mobile.album.select')}

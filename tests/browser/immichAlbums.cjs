@@ -81,7 +81,7 @@ function installBackend() {
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'mobile_immich_favorite':
-          return false;
+          return args.favorite ?? false;
         case 'mobile_immich_thumbnail':
           return image;
         case 'mobile_immich_pin_status':
@@ -344,4 +344,30 @@ test('the first offline picker can remove a known album without assuming unknown
   await button('Album').tap();
   await page.getByRole('button', { name: /No connection to Immich/ }).waitFor();
   assert.equal(await button('Travel').count(), 0);
+});
+
+test('favorite and album changes keep both undo targets usable without moving the photo', async (t) => {
+  const { page, button } = await start(t, 48);
+  await button('lake.jpg').tap();
+  const viewer = page.getByRole('dialog', { name: 'lake.jpg' });
+  await viewer.getByText('Travel · Archive', { exact: true }).waitFor();
+  const photo = viewer.locator('.viewer-area img').last();
+  await photo.evaluate((img) => img.decode());
+  const frame = await photo.boundingBox();
+  await button('Favorite').tap();
+  const favorite = viewer.getByRole('status').filter({ hasText: 'Added to favorites' });
+  await favorite.waitFor();
+  await button('Album').tap();
+  await button('Prints').tap();
+  const album = viewer.getByRole('status').filter({ hasText: 'Added to “Prints”' });
+  await album.waitFor();
+  const first = await favorite.boundingBox();
+  const second = await album.boundingBox();
+  assert.ok(first.y + first.height <= second.y || second.y + second.height <= first.y);
+  assert.deepEqual(await photo.boundingBox(), frame);
+  await favorite.getByRole('button', { name: 'Undo' }).tap();
+  await viewer.getByText('Removed from favorites').waitFor();
+  assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'false');
+  await album.getByRole('button', { name: 'Undo' }).tap();
+  await viewer.getByText('Removed from “Prints”').waitFor();
 });

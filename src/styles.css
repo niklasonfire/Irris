@@ -563,8 +563,17 @@
     @apply flex max-h-[50%] shrink-0 flex-col overflow-y-auto text-center;
   }
 
-  .viewer-actions > :not(.bottom-bar, dialog, .action-feedback) {
+  .viewer-actions > :not(.bottom-bar, dialog, .action-notices) {
     @apply px-gutter pb-1;
+  }
+
+  /* A single notice lets swipes through. A queue can be scrolled independently. */
+  .viewer-actions .action-notices:has(> :only-child) {
+    pointer-events: none;
+  }
+
+  .viewer-actions .action-notices button {
+    pointer-events: auto;
   }
 
   .viewer-actions button {

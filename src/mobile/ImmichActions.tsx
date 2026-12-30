@@ -1,5 +1,5 @@
 import { useAlbumActions } from './AlbumPicker';
-import { ActionFeedback, ActionMenu } from './ImmichActionUI';
+import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import { useFavorites } from './useFavorites';
 import {
   Cloud,
@@ -116,23 +116,24 @@ export function ImmichActions(props: Props) {
       {selection && favorite.pressed === 'mixed' && (
         <p className="text-center text-sm text-muted">{t('mobile.selection.mixed')}</p>
       )}
-      {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
-        <ActionFeedback
-          selection={!!selection}
-          message={
-            favorite.error
-              ? t(favorite.error)
-              : favorite.pending
-                ? t('mobile.sync.pending', { defaultValue: t('immich.sync.offline') })
-                : t(favorite.changed ? 'mobile.actions.added' : 'mobile.actions.removed')
-          }
-          error={!!favorite.error}
-          failed={selection && favorite.failed}
-          retry={favorite.error ? favorite.retry : undefined}
-          undo={favorite.changed !== undefined ? favorite.undo : undefined}
-        />
-      )}
-      {albums.feedback}
+      <ActionNotices selection={!!selection}>
+        {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
+          <ActionFeedback
+            message={
+              favorite.error
+                ? t(favorite.error)
+                : favorite.pending
+                  ? t('mobile.sync.pending', { defaultValue: t('immich.sync.offline') })
+                  : t(favorite.changed ? 'mobile.actions.added' : 'mobile.actions.removed')
+            }
+            error={!!favorite.error}
+            failed={selection && favorite.failed}
+            retry={favorite.error ? favorite.retry : undefined}
+            undo={favorite.changed !== undefined ? favorite.undo : undefined}
+          />
+        )}
+        {albums.feedback}
+      </ActionNotices>
       {albums.dialog}
       {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
       <div className="bottom-bar immich-shortcuts">

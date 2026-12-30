@@ -78,9 +78,13 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
 pub(crate) fn store(tx: &Connection, scope: &str, items: &[Photo]) -> Result<(), &'static str> {
     {
         let mut insert = tx
-            .prepare("INSERT OR REPLACE INTO timeline (scope,id,taken,photo) VALUES (?,?,?,?)")
+            .prepare("INSERT OR REPLACE INTO timeline (scope,id,taken,photo)
+            SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (SELECT 1 FROM mobile_hidden WHERE scope=?1 AND id=?2)")
             .map_err(|_| STORAGE)?;
         for photo in items {
+            if photo.archived == Some(true) {
+                continue;
+            }
             let data = serde_json::to_string(photo).map_err(|_| STORAGE)?;
             insert
                 .execute(params![
@@ -133,6 +137,17 @@ pub(super) fn record(
             [scope],
         )
         .map_err(|_| STORAGE)?;
+    }
+    // A server-side restore supersedes an old cached archive/trash entry.
+    {
+        let mut remove = tx
+            .prepare("DELETE FROM mobile_hidden WHERE scope=? AND id=?")
+            .map_err(|_| STORAGE)?;
+        for photo in items {
+            remove
+                .execute(params![scope, photo.id])
+                .map_err(|_| STORAGE)?;
+        }
     }
     store(&tx, scope, items)?;
     let next_page = if more {

@@ -278,10 +278,16 @@ pub async fn mobile_immich_page(
                     Some(&album),
                     page,
                     1,
-                    "SELECT photo FROM offline_album_members WHERE scope=? AND album=?
-                    AND NOT EXISTS (SELECT 1 FROM mobile_hidden h WHERE h.scope=offline_album_members.scope AND h.collection='trash'
-                    AND h.id=json_extract(offline_album_members.photo,'$.id'))
-                    ORDER BY position LIMIT ? OFFSET ?",
+                    "SELECT CASE
+                      WHEN h.collection='archive' THEN json_set(m.photo, '$.archived', json('true'))
+                      WHEN t.id IS NOT NULL AND json_type(t.photo, '$.archived')='false'
+                        THEN json_set(m.photo, '$.archived', json('false'))
+                      ELSE m.photo END
+                    FROM offline_album_members m
+                    LEFT JOIN mobile_hidden h ON h.scope=m.scope AND h.id=json_extract(m.photo,'$.id')
+                    LEFT JOIN timeline t ON t.scope=m.scope AND t.id=json_extract(m.photo,'$.id')
+                    WHERE m.scope=? AND m.album=? AND h.collection IS NOT 'trash'
+                    ORDER BY m.position LIMIT ? OFFSET ?",
                 )
             };
             if let Some(online) = online {

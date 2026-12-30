@@ -71,6 +71,7 @@
       "pin": "Zpřístupnit offline",
       "unpin": "Zrušit připnutí offline"
     },
+    "loadingTool": "Načítání",
     "loadingOriginal": "Načítání originálu",
     "preparingImage": "Příprava obrázku…",
     "openFailed": "Fotku nelze otevřít",

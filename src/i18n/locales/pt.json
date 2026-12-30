@@ -71,6 +71,7 @@
       "pin": "Disponibilizar offline",
       "unpin": "Desafixar foto offline"
     },
+    "loadingTool": "Carregando",
     "loadingOriginal": "Carregando o original",
     "preparingImage": "Preparando a imagem…",
     "openFailed": "Não foi possível abrir a foto",

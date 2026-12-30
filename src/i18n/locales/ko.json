@@ -71,6 +71,7 @@
       "pin": "오프라인에서 사용 가능하도록 설정",
       "unpin": "오프라인 고정 해제"
     },
+    "loadingTool": "불러오는 중",
     "loadingOriginal": "원본 불러오는 중",
     "preparingImage": "이미지 준비 중…",
     "openFailed": "사진을 열 수 없습니다",

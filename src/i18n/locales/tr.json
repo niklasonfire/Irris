@@ -71,6 +71,7 @@
       "pin": "Çevrimdışı kullanılabilir yap",
       "unpin": "Çevrimdışı sabitlemeyi kaldır"
     },
+    "loadingTool": "Yükleniyor",
     "loadingOriginal": "Orijinal yükleniyor",
     "preparingImage": "Görüntü hazırlanıyor…",
     "openFailed": "Fotoğraf açılamadı",

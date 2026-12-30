@@ -71,6 +71,7 @@
       "pin": "Guardar sin conexión",
       "unpin": "Quitar la marca sin conexión"
     },
+    "loadingTool": "Cargando",
     "loadingOriginal": "Cargando el original",
     "preparingImage": "Preparando la imagen…",
     "openFailed": "No se pudo abrir la foto",

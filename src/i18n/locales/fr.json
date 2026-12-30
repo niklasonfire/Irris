@@ -71,6 +71,7 @@
       "pin": "Rendre disponible hors connexion",
       "unpin": "Retirer l’épingle hors connexion"
     },
+    "loadingTool": "Chargement",
     "loadingOriginal": "Chargement de l’original",
     "preparingImage": "Préparation de l’image…",
     "openFailed": "Impossible d’ouvrir la photo",

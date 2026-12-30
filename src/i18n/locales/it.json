@@ -71,6 +71,7 @@
       "pin": "Rendi disponibile offline",
       "unpin": "Rimuovi il contrassegno offline"
     },
+    "loadingTool": "Caricamento",
     "loadingOriginal": "Caricamento dell’originale",
     "preparingImage": "Preparazione dell’immagine…",
     "openFailed": "Impossibile aprire la foto",

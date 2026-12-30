@@ -72,6 +72,7 @@
       "pin": "Make available offline",
       "unpin": "Unpin offline photo"
     },
+    "loadingTool": "Loading",
     "loadingOriginal": "Loading original",
     "preparingImage": "Preparing image…",
     "openFailed": "Could not open photo",

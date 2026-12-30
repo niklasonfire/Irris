@@ -71,6 +71,7 @@
       "pin": "Cho phép dùng ngoại tuyến",
       "unpin": "Bỏ ghim ảnh ngoại tuyến"
     },
+    "loadingTool": "Đang tải",
     "loadingOriginal": "Đang tải ảnh gốc",
     "preparingImage": "Đang chuẩn bị ảnh…",
     "openFailed": "Không thể mở ảnh",

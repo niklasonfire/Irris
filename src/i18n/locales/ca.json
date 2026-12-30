@@ -71,6 +71,7 @@
       "pin": "Desa per a ús sense connexió",
       "unpin": "Treu la marca sense connexió"
     },
+    "loadingTool": "Carregant",
     "loadingOriginal": "S’està carregant l’original",
     "preparingImage": "S’està preparant la imatge…",
     "openFailed": "No s’ha pogut obrir la foto",

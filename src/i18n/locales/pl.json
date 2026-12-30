@@ -71,6 +71,7 @@
       "pin": "Udostępnij offline",
       "unpin": "Odepnij zdjęcie offline"
     },
+    "loadingTool": "Wczytywanie",
     "loadingOriginal": "Wczytywanie oryginału",
     "preparingImage": "Przygotowywanie obrazu…",
     "openFailed": "Nie można otworzyć zdjęcia",

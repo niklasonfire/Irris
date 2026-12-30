@@ -171,3 +171,19 @@ test('cancel keeps only the saved shortcut order for the next photo', async (t) 
   assert.equal(await page.getByRole('slider').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.saves), []);
 });
+
+test('Back dismisses gesture help, clears a preselected tool, then returns to the same photo', async (t) => {
+  const { page, button } = await open(t);
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('mobile-back', { cancelable: true })));
+  await button('Exposure').tap();
+  await button('Gestures').tap();
+  await page.getByRole('dialog', { name: 'Gestures' }).waitFor();
+  await back();
+  await page.getByRole('slider', { name: 'Exposure', disabled: true }).waitFor();
+  await back();
+  await button('Exposure').waitFor();
+  await back();
+  await button('Edit Image').waitFor();
+  await page.getByAltText('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});

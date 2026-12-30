@@ -258,6 +258,7 @@ export default function MobileEditor(props: MobileEditorProps) {
     function back(event: Event) {
       event.preventDefault();
       if (toolbox.dialog) toolbox.cancel();
+      else if (toolbox.selected) toolbox.clear();
       else onClose();
     }
     window.addEventListener('mobile-back', back);
@@ -377,7 +378,12 @@ function useToolbox() {
   const { t } = useTranslation();
   const [order, setOrder] = useToolOrder();
   const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
-  const [sheet, setSheet] = useState<'order' | 'tools'>();
+  const titles = {
+    tools: 'mobile.studio.tools',
+    order: 'mobile.toolOrder.title',
+    gestures: 'mobile.editor.gestures',
+  } as const;
+  const [sheet, setSheet] = useState<keyof typeof titles>();
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<MobileTool>();
   function openTool(next: MobileTool) {
@@ -392,12 +398,13 @@ function useToolbox() {
     openTool,
     clear: () => setSelected(undefined),
     show: () => setSheet('tools'),
+    help: () => setSheet('gestures'),
     cancel,
     shortcuts: order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={openTool} />,
     dialog: sheet && (
       <EditorSheet
         key={sheet}
-        title={t(sheet === 'tools' ? 'mobile.studio.tools' : 'mobile.toolOrder.title')}
+        title={t(titles[sheet])}
         tools={sheet === 'tools'}
         saving={saving}
         cancel={cancel}
@@ -416,6 +423,7 @@ function useToolbox() {
           </>
         }
       >
+        {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
         {sheet === 'tools' &&
           (order !== undefined ? (
             <ToolGrid order={order} aiDisabled={aiDisabled} openTool={openTool} />
@@ -456,7 +464,7 @@ function OpeningEditor({
   const [mode] = useState(loadingAnimation);
   const { t } = useTranslation();
   const tool = toolbox.selected;
-  const status = t(preparing ? 'mobile.preparingImage' : 'mobile.loadingOriginal');
+  const status = t('mobile.loadingTool');
   return (
     <div inert={!!toolbox.dialog} aria-hidden={!!toolbox.dialog} className="safe-area absolute inset-0 flex flex-col">
       <header className="screen-header gap-0">
@@ -472,11 +480,16 @@ function OpeningEditor({
         ) : (
           <span className="mx-2 flex-1 truncate">{filename}</span>
         )}
-        {[ChartNoAxesCombined, Undo2, Redo2, History].map((Icon, i) => (
+        {(tool ? [Undo2, Redo2] : [ChartNoAxesCombined, Undo2, Redo2, History]).map((Icon, i) => (
           <span key={i} className="icon-button opacity-40" aria-hidden="true">
             <Icon />
           </span>
         ))}
+        {tool && (
+          <button className={iconButton} aria-label={t('mobile.editor.gestures')} onClick={toolbox.help}>
+            <CircleHelp />
+          </button>
+        )}
       </header>
       <div className="editor-workspace">
         <div
@@ -593,7 +606,7 @@ const position = (p: Parameter, value: number) => {
   return (100 * (scale(value) - scale(p.min))) / (scale(p.max) - scale(p.min));
 };
 type Point = { x: number; y: number };
-type Sheet = 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
+type Sheet = 'history' | 'snapshots' | 'export' | 'parameters' | 'value';
 type Gesture = Point & {
   ruler?: boolean;
   stroke?: Stroke;
@@ -956,7 +969,6 @@ function Studio({
     history: 'editor.toolbar.history',
     snapshots: 'editor.snapshots.title',
     export: 'export.title',
-    gestures: 'mobile.editor.gestures',
     value: param?.label ?? 'editor.adjustments.title',
     parameters: tool?.label ?? 'mobile.studio.tools',
   } as const;
@@ -999,11 +1011,7 @@ function Studio({
                 <Columns2 />
               </button>
               {light && (
-                <button
-                  className={iconButton}
-                  aria-label={t('mobile.editor.gestures')}
-                  onClick={() => setSheet('gestures')}
-                >
+                <button className={iconButton} aria-label={t('mobile.editor.gestures')} onClick={toolbox.help}>
                   <CircleHelp />
                 </button>
               )}
@@ -1276,7 +1284,6 @@ function Studio({
       </div>
       {sheet && (
         <EditorSheet key={sheet} title={t(titles[sheet])} saving={saving} cancel={cancel}>
-          {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
           {sheet === 'value' && param && (
             <PrecisionEntry
               parameter={param}

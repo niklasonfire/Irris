@@ -71,6 +71,7 @@
       "pin": "设为离线可用",
       "unpin": "取消离线固定"
     },
+    "loadingTool": "正在加载",
     "loadingOriginal": "正在加载原图",
     "preparingImage": "正在准备图像…",
     "openFailed": "无法打开照片",

@@ -71,6 +71,7 @@
       "pin": "設為離線可用",
       "unpin": "取消離線釘選"
     },
+    "loadingTool": "載入中",
     "loadingOriginal": "正在載入原圖",
     "preparingImage": "正在準備影像…",
     "openFailed": "無法開啟相片",

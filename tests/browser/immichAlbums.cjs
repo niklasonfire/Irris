@@ -16,6 +16,7 @@ function installBackend() {
     { id: 'prints', albumName: 'Prints', editable: true, ids: ['peak'] },
     { id: 'archive', albumName: 'Archive', editable: false, ids: ['lake'] },
   ];
+  const offline = () => localStorage.getItem('testOffline') === 'true';
   const image = new Promise((resolve) => {
     document.createElement('canvas').toBlob((blob) => resolve(blob.arrayBuffer()));
   });
@@ -31,11 +32,21 @@ function installBackend() {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: false };
-        case 'mobile_immich_albums':
-          return albums
+          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: offline() };
+        case 'mobile_immich_albums': {
+          const key = 'fixtureCache.' + (args.assetId ?? '');
+          if (args.offline) {
+            const saved = localStorage.getItem(key);
+            if (!saved) throw 'offline';
+            return JSON.parse(saved);
+          }
+          if (offline()) throw 'offline';
+          const result = albums
             .filter(({ ids }) => !args.assetId || ids.includes(args.assetId))
             .map(({ ids, ...album }) => ({ ...album, assetCount: ids.length }));
+          localStorage.setItem(key, JSON.stringify(result));
+          return result;
+        }
         case 'mobile_immich_create_album': {
           const created = { id: 'new', albumName: args.name, editable: true, assetCount: 0 };
           albums.push({ ...created, ids: [] });
@@ -43,12 +54,25 @@ function installBackend() {
           return created;
         }
         case 'mobile_immich_membership': {
+          if (offline()) throw 'offline';
           const album = albums.find(({ id }) => id === args.albumId);
           if (!album?.editable || args.scope !== 'photos' || window.denied === args.assetId) throw 'forbidden';
           if (args.member) album.ids.push(args.assetId);
           else album.ids = album.ids.filter((id) => id !== args.assetId);
           localStorage.setItem('testServer', JSON.stringify(albums));
           return args.member;
+        }
+        case 'mobile_immich_offline_albums': {
+          const saved = albums.find(({ id }) => id === localStorage.getItem('fixturePinned'));
+          if (!saved) return [];
+          return [
+            {
+              album: { id: saved.id, albumName: saved.albumName, assetCount: saved.ids.length },
+              pending: [],
+              missing: [],
+              cover: null,
+            },
+          ];
         }
         case 'mobile_immich_page': {
           const album = albums.find(({ id }) => id === args.albumId);
@@ -140,4 +164,159 @@ test('creation survives a denied assignment and the photo remains in the gallery
   await button('peak.jpg').waitFor();
   await button('Albums').tap();
   await button('Portfolio').getByText('0', { exact: true }).waitFor();
+});
+
+test('mixed membership adds only missing photos, then undo restores the initial set', async (t) => {
+  const { page, button } = await start(t, 48);
+  await button('Select Immich photos').tap();
+  await button('Select All').tap();
+  await button('Album').tap();
+  assert.equal(await button('Travel').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Prints').getAttribute('aria-pressed'), 'mixed');
+  await button('Prints').tap();
+  await button('Undo').tap();
+  await page.getByText('Removed from “Prints”').waitFor();
+  await button('Album').tap();
+  assert.equal(await button('Prints').getAttribute('aria-pressed'), 'mixed');
+  await button('Prints').tap();
+  await page.getByText('Added to “Prints”').waitFor();
+  await page.reload();
+  await button('Albums').tap();
+  await button('Prints').getByText('2', { exact: true }).waitFor();
+});
+
+test('More removes only the open album membership and refreshes the open grid and album count', async (t) => {
+  const { page, button } = await start(t);
+  await button('Albums').tap();
+  await button('Travel').tap();
+  await button('lake.jpg').tap();
+  await button('More').tap();
+  await button('Remove from “Travel”').tap();
+  await page.getByText('Removed from “Travel”').waitFor();
+  await button('Close').tap();
+  await button('peak.jpg').waitFor();
+  await button('lake.jpg').waitFor({ state: 'hidden' });
+  await button('Back').tap();
+  await button('Travel').getByText('1', { exact: true }).waitFor();
+  await page.reload();
+  await button('lake.jpg').tap();
+  await button('Album').tap();
+  assert.equal(await button('Travel').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button('Archive').getAttribute('aria-pressed'), 'true');
+});
+
+test('two album changes made offline survive restart and refresh the pinned album on reconnect', async (t) => {
+  const { page, button } = await start(t);
+  await page.evaluate(() => localStorage.setItem('fixturePinned', 'travel'));
+  await button('lake.jpg').tap();
+  await button('Album').tap();
+  await button('Prints').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'true');
+    window.dispatchEvent(new Event('offline'));
+  });
+  await page.getByRole('dialog').getByText('Offline').waitFor();
+  await button('Album').tap();
+  await button('Prints').tap();
+  await page.getByText('Prints · Pending sync').waitFor();
+  await button('Album').tap();
+  await button('Travel').tap();
+  await page.getByText('Travel · Pending sync').waitFor();
+  await page.reload();
+  await button('lake.jpg').tap();
+  await button('Album').tap();
+  assert.equal(await button('Prints').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Travel').getAttribute('aria-pressed'), 'false');
+  assert(await button('Create and add').isDisabled());
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Close').tap();
+  await button('Albums').tap();
+  await button('Travel').getByText('2 / 2', { exact: true }).waitFor();
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'false');
+    window.dispatchEvent(new Event('online'));
+  });
+  await button('Travel').getByText('1 / 1', { exact: true }).waitFor();
+  await button('Prints').getByText('2', { exact: true }).waitFor();
+  await page.reload();
+  await button('lake.jpg').tap();
+  await button('Album').tap();
+  assert.equal(await button('Prints').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Travel').getAttribute('aria-pressed'), 'false');
+});
+
+test('revoked rights during replay report the rejected change and restore actual membership', async (t) => {
+  const { page, button } = await start(t);
+  await button('Albums').tap();
+  await button('Travel').tap();
+  await button('lake.jpg').tap();
+  await page.getByText('Travel · Archive').waitFor();
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'true');
+    window.dispatchEvent(new Event('offline'));
+  });
+  await page.getByRole('dialog').getByText('Offline').waitFor();
+  await button('More').tap();
+  await button('Remove from “Travel”').tap();
+  await page.getByText('Travel · Pending sync').waitFor();
+  await page.evaluate(() => {
+    window.denied = 'lake';
+    localStorage.setItem('testOffline', 'false');
+    window.dispatchEvent(new Event('online'));
+  });
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /required permissions/ })
+    .waitFor();
+  await page.getByText('Travel · Archive').waitFor();
+  await page.reload();
+  await button('Albums').tap();
+  await button('Travel').getByText('2', { exact: true }).waitFor();
+});
+
+for (const bottom of [24, 48]) {
+  test('the album picker fits 320 px at 125% with a ' + bottom + ' px navigation inset', async (t) => {
+    const { page, button } = await start(t, bottom);
+    await button('lake.jpg').tap();
+    await page.getByText('Travel · Archive', { exact: true }).waitFor();
+    await button('Album').tap();
+    await button('Prints').waitFor();
+    const picker = page.getByRole('dialog', { name: 'Select albums' });
+    const targets = await picker
+      .locator('button,input')
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    assert.equal(targets.length, 6);
+    for (const { x, y, width, height } of targets) {
+      assert.ok(width >= 48 && height >= 48, JSON.stringify({ width, height }));
+      assert.ok(x >= 0 && x + width <= 320);
+      assert.ok(y >= 24 && y + height <= 640 - bottom);
+    }
+    if (process.env.ALBUM_SCREENSHOTS)
+      await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/picker-' + bottom + '.png' });
+  });
+}
+
+test('creating a shared selection reports partial assignment and retries only the missing photo', async (t) => {
+  const { page, button } = await start(t);
+  await page.evaluate(() => {
+    window.denied = 'peak';
+  });
+  await button('Select Immich photos').tap();
+  await button('Select All').tap();
+  await button('Album').tap();
+  await page.getByRole('textbox', { name: 'Album name' }).fill('Autumn');
+  await button('Create and add').tap();
+  const failure = page.getByRole('alert').filter({ hasText: 'Autumn' });
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /peak.jpg/);
+  assert.doesNotMatch(await failure.innerText(), /lake.jpg/);
+  await page.evaluate(() => {
+    window.denied = undefined;
+  });
+  await button('Retry').tap();
+  await page.getByText('Added to “Autumn”').waitFor();
+  await page.reload();
+  await button('Albums').tap();
+  await button('Autumn').getByText('2', { exact: true }).waitFor();
 });

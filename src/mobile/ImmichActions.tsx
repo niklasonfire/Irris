@@ -1,7 +1,7 @@
+import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu } from './ImmichActionUI';
 import { useFavorites } from './useFavorites';
 import {
-  Album,
   Cloud,
   CloudCheck,
   CloudDownload,
@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlbumPicker, usePhotoAlbums } from './AlbumPicker';
 import type { Photo } from './ImmichThumbnail';
 
 export type PinStatus = string[] | null | 'loading' | 'unavailable';
@@ -60,21 +59,9 @@ export function ImmichActions(props: Props) {
   const more = viewer?.more ?? selectionMore;
   const setMore = viewer?.setMore ?? setSelectionMore;
   const favorite = useFavorites(props.scope, photos, !!props.offline);
-  const membership = usePhotoAlbums(props.scope, photos[0].id, !!props.offline);
-  const [picker, setPicker] = useState(false);
+  const albums = useAlbumActions(props.scope, photos, !!props.offline, !!selection, props.albumId);
   const actions: Action[] = [
-    {
-      slot: 4,
-      icon: Album,
-      label: t('immich.export.album'),
-      disabled: viewer?.loadingStack || !!selection,
-      busy: membership.busy,
-      expanded: more && picker,
-      run: () => {
-        setPicker(true);
-        setMore(true);
-      },
-    },
+    { slot: 4, disabled: viewer?.loadingStack, ...albums.picker },
     {
       slot: 1,
       label: t('mobile.actions.favorite'),
@@ -112,6 +99,7 @@ export function ImmichActions(props: Props) {
         run: edit,
       });
   }
+  if (albums.remove) actions.push(albums.remove);
   const menu = actions.filter((action) => !action.slot);
   if (menu.length)
     actions.push({
@@ -119,11 +107,8 @@ export function ImmichActions(props: Props) {
       icon: Ellipsis,
       label: t('mobile.actions.more'),
       disabled: viewer?.loadingStack,
-      expanded: more && !picker,
-      run: () => {
-        setPicker(false);
-        setMore(true);
-      },
+      expanded: more,
+      run: () => setMore(true),
     });
   const shortcuts = actions.filter((action) => action.slot).sort((a, b) => a.slot! - b.slot!);
   return (
@@ -147,8 +132,9 @@ export function ImmichActions(props: Props) {
           undo={favorite.changed !== undefined ? favorite.undo : undefined}
         />
       )}
-      {membership.notice && <ActionFeedback selection={!!selection} {...membership.notice} />}
-      {viewer && membership.context && <span className="truncate text-sm text-muted">{membership.context}</span>}
+      {albums.feedback}
+      {albums.dialog}
+      {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
       <div className="bottom-bar grid w-full auto-cols-fr grid-flow-col px-2">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />
@@ -156,20 +142,12 @@ export function ImmichActions(props: Props) {
       </div>
       {more && (
         <ActionMenu
-          title={picker ? t('mobile.album.select') : undefined}
           name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
           close={() => setMore(false)}
         >
-          {picker ? (
-            <AlbumPicker
-              close={() => setMore(false)}
-              scope={props.scope}
-              offline={!!props.offline}
-              membership={membership}
-            />
-          ) : (
-            menu.map((action) => <ActionButton key={action.label} action={action} close={() => setMore(false)} />)
-          )}
+          {menu.map((action) => (
+            <ActionButton key={action.label} action={action} close={() => setMore(false)} />
+          ))}
         </ActionMenu>
       )}
     </>

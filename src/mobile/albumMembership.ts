@@ -1,0 +1,195 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createImmichMutation, forEachPhoto } from './immichMutations';
+import type { Photo } from './ImmichThumbnail';
+
+export type Album = ImmichAlbum & { editable: boolean };
+
+const changes = createImmichMutation({
+  action: 'album',
+  valid: (value): value is boolean => typeof value === 'boolean',
+  request: (scope, assetId, member, albumId) =>
+    invoke<boolean>('mobile_immich_membership', { scope, assetId, albumId, member }),
+});
+
+export function useAlbumRevision(scope?: string) {
+  const synced = changes.useRevision(scope ?? '');
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    if (!scope) return;
+    function changed(event: Event) {
+      if ((event as CustomEvent).detail.scope === scope) refresh((n) => n + 1);
+    }
+    window.addEventListener('immich-albums-changed', changed);
+    return () => window.removeEventListener('immich-albums-changed', changed);
+  }, [scope]);
+  return revision + synced;
+}
+
+function albumError(reason: unknown) {
+  switch (reason) {
+    case 'forbidden':
+    case 'unauthorized':
+      return `mobile.connection.${reason}` as const;
+    case 'offline':
+      return 'mobile.disconnected' as const;
+    case 'storage':
+      return 'mobile.album.storage' as const;
+    default:
+      return 'mobile.album.failed' as const;
+  }
+}
+
+interface Membership {
+  byPhoto: Map<string, Map<string, Album>>;
+  albums?: Album[];
+  pending: boolean;
+  rejected?: Notice;
+}
+
+interface Notice {
+  message: string;
+  pending?: boolean;
+  error?: boolean;
+  failed?: Photo[];
+  undo?: () => void;
+  retry?: () => void;
+}
+
+export function useAlbumMembership(scope: string, photos: Photo[], offline: boolean, picker: boolean, active: boolean) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<Membership>();
+  const [error, setError] = useState<ReturnType<typeof albumError>>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  const [attempt, retry] = useState(0);
+  const revision = useAlbumRevision(scope);
+
+  useEffect(() => {
+    let current = true;
+    setError(undefined);
+    setData(undefined);
+    if (!active && !picker) return;
+    async function read() {
+      const byPhoto = new Map<string, Map<string, Album>>();
+      const albums = picker ? await invoke<Album[]>('mobile_immich_albums', { scope, offline }) : undefined;
+      let pending = false;
+      let rejected: Notice | undefined;
+      let catalog: Promise<Album[]> | undefined;
+      await forEachPhoto(photos, async (photo) => {
+        const assetId = photo.id;
+        if (!current) return;
+        const items = await invoke<Album[]>('mobile_immich_albums', { scope, assetId, offline });
+        const members = new Map(items.map((item) => [item.id, item]));
+        const queued = await changes.pending(scope, assetId);
+        if (queued.pending.size || queued.errors.size) {
+          if (queued.pending.size) pending = true;
+          const known =
+            albums ?? (await (catalog ??= invoke<Album[]>('mobile_immich_albums', { scope, offline: true })));
+          for (const [albumId, desired] of queued.pending) {
+            const album = known.find(({ id }) => id === albumId);
+            if (desired && album) members.set(albumId, album);
+            else members.delete(albumId);
+          }
+          for (const [albumId, reason] of queued.errors) {
+            const name = known.find(({ id }) => id === albumId)?.albumName ?? t('immich.export.album');
+            rejected ??= { message: name + ' · ' + t(albumError(reason)), error: true, failed: [] };
+            rejected.failed!.push(photo);
+          }
+        }
+        byPhoto.set(assetId, members);
+      });
+      if (current) setData({ byPhoto, albums, pending, rejected });
+    }
+    void read().catch((reason) => {
+      if (current) setError(albumError(reason));
+    });
+    return () => {
+      current = false;
+    };
+  }, [scope, photos, offline, active, picker, revision, attempt, t]);
+
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = window.setTimeout(() => setNotice(undefined), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function members(album: Album) {
+    return photos.filter(({ id }) => data?.byPhoto.get(id)?.has(album.id));
+  }
+
+  async function assign(target: Album | string, member: boolean, targets: Photo[], prior: Photo[] = []) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const album =
+        typeof target === 'string'
+          ? await invoke<Album>('mobile_immich_create_album', { scope, name: target })
+          : target;
+      const changed = [...prior];
+      const failed: Photo[] = [];
+      let failure: unknown;
+      let pending = false;
+      await forEachPhoto(targets, async (photo) => {
+        try {
+          const result = await changes.write(scope, photo.id, member, offline, album.id, !member);
+          if (result.pending) pending = true;
+          changed.push(photo);
+        } catch (reason) {
+          failure = reason;
+          failed.push(photo);
+        }
+      });
+      window.dispatchEvent(new CustomEvent('immich-albums-changed', { detail: { scope } }));
+      const name = album.albumName;
+      const message = failed.length
+        ? name + ' · ' + t(albumError(failure))
+        : pending
+          ? name + ' · ' + t('mobile.sync.pending')
+          : t(member ? 'mobile.album.added' : 'mobile.album.removed', { name });
+      setNotice({
+        message,
+        pending,
+        error: !!failed.length,
+        failed,
+        retry: failed.length ? () => assign(album, member, failed, changed) : undefined,
+        undo: changed.length ? () => assign(album, !member, changed) : undefined,
+      });
+    } catch (reason) {
+      setNotice({ message: t('immich.export.newAlbumFailed', { error: t(albumError(reason)) }), error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const first = data?.byPhoto.get(photos[0].id);
+  const recent = notice?.pending && data && !data.pending ? undefined : notice;
+  return {
+    notice: recent ?? data?.rejected ?? (data?.pending ? { message: t('mobile.sync.pending') } : undefined),
+    busy,
+    context:
+      first && (Array.from(first.values(), ({ albumName }) => albumName).join(' · ') || t('immich.export.noAlbum')),
+    albums: data?.albums,
+    error,
+    retry: () => retry((n) => n + 1),
+    create: (name: string) => assign(name, true, photos),
+    current(albumId?: string) {
+      const album = albumId && first?.get(albumId);
+      if (!album || !album.editable || members(album).length !== photos.length) return;
+      return { album, remove: () => assign(album, false, photos) };
+    },
+    row(album: Album) {
+      const included = members(album);
+      const all = included.length === photos.length;
+      return {
+        pressed: !all && included.length > 0 ? ('mixed' as const) : all,
+        toggle: () =>
+          assign(album, !all, all ? photos : photos.filter(({ id }) => !data?.byPhoto.get(id)?.has(album.id))),
+      };
+    },
+  };
+}

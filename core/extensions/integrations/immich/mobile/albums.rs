@@ -1,6 +1,10 @@
-use super::{super::client::Album, active_session, connection, is_asset_id, request_error};
+use super::{
+    super::client::Album, STORAGE, active_session, connection, is_asset_id, request_error, timeline,
+};
 use reqwest::Method;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
 
 #[derive(Deserialize)]
 struct UserId {
@@ -23,26 +27,71 @@ struct ServerAlbum {
     album_users: Vec<AlbumUser>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct MobileAlbum {
     #[serde(flatten)]
     album: Album,
     editable: bool,
 }
 
+// An empty asset key holds the catalog. For a photo, distinguish a known
+// empty list from a photo whose membership has never been checked.
+fn cached(
+    db: &Connection,
+    scope: &str,
+    asset: &str,
+) -> Result<Option<Vec<MobileAlbum>>, &'static str> {
+    let row: Option<String> = db
+        .query_row(
+            "SELECT albums FROM mobile_album_lists WHERE scope=? AND asset=?",
+            params![scope, asset],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| STORAGE)?;
+    row.map(|data| serde_json::from_str(&data).map_err(|_| STORAGE))
+        .transpose()
+}
+
+fn remember(
+    db: &Connection,
+    scope: &str,
+    asset: &str,
+    albums: &[MobileAlbum],
+) -> Result<(), &'static str> {
+    db.execute(
+        "INSERT OR REPLACE INTO mobile_album_lists(scope,asset,albums) VALUES (?,?,?)",
+        params![
+            scope,
+            asset,
+            serde_json::to_string(albums).map_err(|_| STORAGE)?
+        ],
+    )
+    .map_err(|_| STORAGE)?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn mobile_immich_albums(
+    app_handle: AppHandle,
     scope: String,
     asset_id: Option<String>,
+    offline: Option<bool>,
 ) -> Result<Vec<MobileAlbum>, &'static str> {
     if asset_id.as_deref().is_some_and(|id| !is_asset_id(id)) {
         return Err("invalid");
     }
-    let online = connection(&scope)?.ok_or("offline")?;
-    let request = online.client.request(Method::GET, "/albums");
-    let request = match asset_id {
-        Some(id) => request.query(&[("assetId", id)]),
-        None => request,
+    let online = connection(&scope)?;
+    let asset = asset_id.as_deref().unwrap_or_default();
+    if offline == Some(true) {
+        return cached(&timeline::index(&app_handle)?, &scope, asset)?.ok_or("offline");
+    }
+    let online = online.ok_or("offline")?;
+    let request = match &asset_id {
+        Some(id) => online
+            .client
+            .request(Method::GET, &format!("/albums?assetId={id}")),
+        None => online.client.request(Method::GET, "/albums"),
     };
     let albums: Vec<ServerAlbum> = online
         .client
@@ -53,7 +102,7 @@ pub async fn mobile_immich_albums(
     let mut albums = albums
         .into_iter()
         .map(|item| {
-            let editable = item.owner_id.as_deref() == Some(&online.user_id)
+            let editable = item.owner_id.as_deref() == Some(online.user_id.as_ref())
                 || item.album_users.iter().any(|entry| {
                     entry.user.id == online.user_id.as_ref()
                         && matches!(entry.role.as_str(), "owner" | "editor")
@@ -65,6 +114,7 @@ pub async fn mobile_immich_albums(
         })
         .collect::<Vec<_>>();
     albums.sort_by_cached_key(|item| item.album.album_name.to_lowercase());
+    remember(&timeline::index(&app_handle)?, &scope, asset, &albums)?;
     Ok(albums)
 }
 
@@ -85,6 +135,7 @@ fn action_error(error: String) -> &'static str {
 
 #[tauri::command]
 pub async fn mobile_immich_membership(
+    app_handle: AppHandle,
     scope: String,
     album_id: String,
     asset_id: String,
@@ -93,7 +144,32 @@ pub async fn mobile_immich_membership(
     if !is_asset_id(&album_id) || !is_asset_id(&asset_id) {
         return Err("invalid");
     }
-    let client = active_session(&scope)?.ok_or("offline")?;
+    let online = connection(&scope)?.ok_or("offline")?;
+    let client = &online.client;
+    let mut db = timeline::index(&app_handle)?;
+    let pinned = member
+        && db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM offline_albums WHERE scope=? AND id=?)",
+                params![scope, album_id],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|_| STORAGE)?;
+    // Prepare the offline entry before changing Immich. A failed asset read
+    // must not leave the server updated and the pinned album out of sync.
+    let photo = if pinned {
+        let asset = client.asset(&asset_id).await.map_err(action_error)?;
+        if asset.id != asset_id || asset.kind != "IMAGE" || asset.is_trashed {
+            return Err("changed");
+        }
+        if !active_session(&scope)?.is_some_and(|session| std::sync::Arc::ptr_eq(&session, client))
+        {
+            return Err("offline");
+        }
+        Some(serde_json::to_string(&online.photo(asset)).map_err(|_| STORAGE)?)
+    } else {
+        None
+    };
     let method = if member { Method::PUT } else { Method::DELETE };
     let request = client
         .request(method, &format!("/albums/{album_id}/assets"))
@@ -110,14 +186,59 @@ pub async fn mobile_immich_membership(
         .find(|item| item.id == asset_id)
         .ok_or("changed")?;
     match (member, change.success, change.error.as_deref()) {
-        (_, true, _) | (true, _, Some("duplicate")) | (false, _, Some("not_found")) => Ok(member),
-        (_, _, Some("no_permission")) => Err("forbidden"),
-        _ => Err("changed"),
+        (_, true, _) | (true, _, Some("duplicate")) | (false, _, Some("not_found")) => {}
+        (_, _, Some("no_permission")) => return Err("forbidden"),
+        _ => return Err("changed"),
     }
+
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| STORAGE)?;
+    if let Some(mut albums) = cached(&tx, &scope, &asset_id)? {
+        albums.retain(|entry| entry.album.id != album_id);
+        if member
+            && let Some(album) = cached(&tx, &scope, "")?
+                .unwrap_or_default()
+                .into_iter()
+                .find(|entry| entry.album.id == album_id)
+        {
+            albums.push(album);
+        }
+        remember(&tx, &scope, &asset_id, &albums)?;
+    }
+
+    if let Some(photo) = photo {
+        // A newly assigned photo needs downloading. Existing downloads and
+        // their chosen stack sources are left untouched on an idempotent retry.
+        tx.execute(
+            "INSERT INTO offline_album_members(scope,album,position,photo,source)
+             SELECT ?1,?2,COALESCE((SELECT max(position)+1 FROM offline_album_members
+                 WHERE scope=?1 AND album=?2),0),?3,NULL
+             WHERE EXISTS(SELECT 1 FROM offline_albums WHERE scope=?1 AND id=?2)
+             AND NOT EXISTS(SELECT 1 FROM offline_album_members
+                 WHERE scope=?1 AND album=?2 AND json_extract(photo,'$.id')=?4)",
+            params![scope, album_id, photo, asset_id],
+        )
+        .map_err(|_| STORAGE)?;
+    } else if !member {
+        tx.execute(
+            "DELETE FROM offline_album_members WHERE scope=? AND album=? AND json_extract(photo,'$.id')=?",
+            params![scope, album_id, asset_id],
+        ).map_err(|_| STORAGE)?;
+        // Drop only this album's pin, preserving individual pins and other albums.
+        tx.execute(
+            "DELETE FROM offline_photos WHERE scope=? AND owner=? AND cover=?",
+            params![scope, album_id, asset_id],
+        )
+        .map_err(|_| STORAGE)?;
+    }
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(member)
 }
 
 #[tauri::command]
 pub async fn mobile_immich_create_album(
+    app_handle: AppHandle,
     scope: String,
     name: String,
 ) -> Result<MobileAlbum, &'static str> {
@@ -133,8 +254,13 @@ pub async fn mobile_immich_create_album(
     if !is_asset_id(&album.id) {
         return Err("changed");
     }
-    Ok(MobileAlbum {
+    let created = MobileAlbum {
         album,
         editable: true,
-    })
+    };
+    let db = timeline::index(&app_handle)?;
+    let mut albums = cached(&db, &scope, "")?.unwrap_or_default();
+    albums.push(created.clone());
+    remember(&db, &scope, "", &albums)?;
+    Ok(created)
 }

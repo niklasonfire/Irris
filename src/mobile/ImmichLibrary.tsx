@@ -1,3 +1,4 @@
+import { useAlbumRevision } from './albumMembership';
 import { useImmichSelection } from './ImmichSelection';
 import type { DevicePhoto } from './DeviceAlbums';
 import MobileDiagnostics from './MobileDiagnostics';
@@ -315,6 +316,14 @@ export function ImmichLibrary({
     },
     [scope, timeline, albumId, search, result.items],
   );
+
+  const albumRevision = useAlbumRevision(albumId ? scope : undefined);
+  const reloadAlbum = useEffectEvent(() => {
+    if (albumId && result.page) void load('', 1);
+  });
+  useEffect(() => {
+    reloadAlbum();
+  }, [albumRevision]);
 
   const [replay, setReplay] = useState<Replay>();
   useEffect(() => {

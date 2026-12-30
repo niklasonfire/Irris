@@ -109,6 +109,9 @@ function installBackend(offline = false) {
         case 'mobile_immich_save':
           return { cover: { ...items[1], id: 'out', originalFileName: 'render.jpg' }, members: ['out', 'b'] };
         case 'apply_adjustments':
+          if (window.delayRender) await new Promise((resolve) => (window.finishRender = resolve));
+          if (window.corruptFrame) return new ArrayBuffer(4);
+        // Fall through and generate a valid preview.
         case 'mobile_immich_thumbnail': {
           if (window.corrupt && (args.preview || args.assetId === 'c')) return new ArrayBuffer(4);
           if (args.preview) {
@@ -134,7 +137,11 @@ function installBackend(offline = false) {
           return new Promise((resolve, reject) => window.pending.push({ id: args.photo.id, resolve, reject }));
         case 'mobile_immich_open':
           window.actions.push([command, args.photo?.id]);
-          return new Promise((resolve) => {
+          if (window.cachedOriginal) return { path: '/photos/b.jpg', assetId: 'b', offline: true };
+          window.progress = args.progress;
+          window.delayed.set(args.requestId, { id: args.selection.assetId });
+          return new Promise((resolve, reject) => {
+            window.failDownload = reject;
             window.finishDownload = () => resolve({ path: '/photos/a.jpg', assetId: 'a', offline: false });
           });
         case 'mobile_immich_unpin':
@@ -470,6 +477,88 @@ async function openNarrowViewer(t, offline, setup) {
   await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
   return { page, dialog: page.getByRole('dialog') };
 }
+
+test('the editor reports transfer progress and waits for the first rendered frame', async (t) => {
+  const { page } = await openNarrowViewer(t, false, () => {
+    window.delayRender = true;
+  });
+  await page.getByRole('button', { name: 'Edit Image' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  const status = editor.getByRole('status');
+  const output = editor.getByRole('button', { name: 'Export' });
+  await editor.getByText('b.jpg', { exact: true }).waitFor();
+  await editor.getByRole('button', { name: 'Tools' }).waitFor();
+  await page.evaluate(() => window.progress.onmessage(null));
+  assert.equal(await status.textContent(), 'Loading original');
+  await page.evaluate(() => window.progress.onmessage(46));
+  await status.filter({ hasText: '46 %' }).waitFor();
+  assert.ok(await output.isDisabled());
+  await page.evaluate(() => window.progress.onmessage(100));
+  await status.filter({ hasText: 'Preparing image…' }).waitFor();
+  await page.evaluate(() => window.finishDownload());
+  await page.waitForFunction(() => !!window.finishLoad);
+  assert.ok(await output.isDisabled());
+  await page.evaluate(() => window.finishLoad());
+  await page.waitForFunction(() => !!window.finishRender);
+  assert.equal(await status.textContent(), 'Preparing image…');
+  assert.ok(await output.isDisabled());
+  await page.evaluate(() => window.finishRender());
+  await status.waitFor({ state: 'hidden' });
+  assert.ok(await output.isEnabled());
+});
+
+test('cancel and Android back keep the same photo and discard stale transfer and preparation results', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const edit = page.getByRole('button', { name: 'Edit Image' });
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  await edit.click();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  assert.deepEqual(await page.evaluate(() => window.canceled), ['b']);
+  await page.evaluate(() => {
+    window.progress.onmessage(99);
+    window.finishDownload();
+  });
+  await edit.click();
+  assert.equal(await editor.getByRole('status').textContent(), 'Loading original');
+  await page.evaluate(() => window.finishDownload());
+  await page.waitForFunction(() => !!window.finishLoad);
+  await page.evaluate(() => window.dispatchEvent(new Event('mobile-back', { cancelable: true })));
+  await edit.waitFor();
+  await page.evaluate(() => window.finishLoad());
+  await page.getByRole('button', { name: 'Zoom In' }).click();
+  await page.getByRole('button', { name: 'Reset Zoom' }).waitFor();
+  assert.ok(await page.getByRole('dialog', { name: 'b.jpg' }).isVisible());
+  assert.equal(await editor.count(), 0);
+});
+
+test('retry after a download or first-frame error can open a cached original directly', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const edit = page.getByRole('button', { name: 'Edit Image' });
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  await edit.click();
+  await page.evaluate(() => window.failDownload('offline'));
+  await page.getByRole('alert').waitFor();
+  await page.evaluate(() => {
+    window.cachedOriginal = true;
+    window.corruptFrame = true;
+  });
+  await edit.click();
+  await page.waitForFunction(() => !!window.finishLoad);
+  assert.equal(await editor.getByRole('status').textContent(), 'Preparing image…');
+  await page.evaluate(() => {
+    window.finishLoad();
+    delete window.finishLoad;
+  });
+  await editor.getByRole('alert').waitFor();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await page.evaluate(() => {
+    window.corruptFrame = false;
+  });
+  await edit.click();
+  await page.waitForFunction(() => !!window.finishLoad);
+  await page.evaluate(() => window.finishLoad());
+  await editor.getByRole('button', { name: 'Export', disabled: false }).waitFor();
+});
 
 test('offline thumbnail keeps a readable status above the image on a narrow stacked photo', async (t) => {
   const { dialog } = await openNarrowViewer(t, true, () => {
@@ -885,7 +974,9 @@ for (const bottom of [24, 48]) {
     await sheet.waitFor({ state: 'detached' });
     assert.deepEqual(await button('Bild bearbeiten').boundingBox(), edit);
     await button('Bild bearbeiten').click();
-    await page.waitForFunction(() => window.finishDownload);
+    const editor = page.getByRole('dialog', { name: 'Bild bearbeiten' });
+    await editor.getByRole('status').waitFor();
+    await editor.getByRole('button', { name: 'Abbrechen' }).click();
     assert.deepEqual(await image.boundingBox(), photo);
   });
 }
@@ -1155,7 +1246,9 @@ for (const [width, height, bottom] of [
     const controls = await page.locator('.viewer-actions').boundingBox();
     assert.ok(Math.abs(2 * photo.y + photo.height - header.y - header.height - controls.y) < 1);
     await button('Bild bearbeiten').click();
-    await page.waitForFunction(() => window.finishDownload);
+    const editor = page.getByRole('dialog', { name: 'Bild bearbeiten' });
+    await editor.getByRole('status').waitFor();
+    await editor.getByRole('button', { name: 'Abbrechen' }).click();
     assert.deepEqual(await image.boundingBox(), photo);
   });
 }

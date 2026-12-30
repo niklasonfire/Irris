@@ -2,8 +2,12 @@ import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import { RatingControls, RatingFeedback, Stars, type Review } from './ImmichRating';
 import { useRatings, type Rating, type Ratings } from './useRatings';
+import { useArchive, ArchiveView, ArchiveFeedback } from './ImmichArchive';
 import { useFavorites } from './useFavorites';
 import {
+  Archive,
+  ArchiveRestore,
+  Trash2,
   Cloud,
   CloudCheck,
   CloudDownload,
@@ -18,7 +22,7 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Photo } from './ImmichThumbnail';
 
@@ -44,6 +48,7 @@ interface ViewerActions {
 
 interface Action {
   // ADR 0001 reserves the numbered shortcuts. Unassigned actions go into More.
+  danger?: boolean;
   slot?: 1 | 2 | 3 | 4 | 5;
   icon: LucideIcon;
   label: string;
@@ -56,6 +61,31 @@ interface Action {
 }
 
 export function ImmichActions(props: Props) {
+  const view = useContext(ArchiveView);
+  const archive = useArchive();
+  const { t } = useTranslation();
+  if (view === 'trash') {
+    const photos = 'photos' in props ? props.photos : [props.photo];
+    return (
+      <>
+        {!('photos' in props) && (
+          <ActionNotices>
+            <ArchiveFeedback />
+          </ActionNotices>
+        )}
+        <div className="bottom-bar w-full px-gutter">
+          <button
+            className="primary-button"
+            disabled={props.offline || archive.busy}
+            onClick={() => void archive.apply(photos, 'restore')}
+          >
+            <ArchiveRestore size={20} />
+            {t(props.offline ? 'mobile.disconnected' : 'mobile.organize.restore')}
+          </button>
+        </div>
+      </>
+    );
+  }
   if ('photos' in props) return <SelectionActions key={props.scope} {...props} />;
   return <ActionBar {...props} rating={props.review.rating} />;
 }
@@ -98,6 +128,10 @@ function ActionBar(props: Props & { rating: Ratings }) {
     pressed: rating.value === -1,
     run: () => void rate(rating.value === -1 ? 0 : -1),
   };
+  const [confirm, setConfirm] = useState<Photo[]>();
+  const archive = useArchive();
+  const eligible = photos.filter((p) => typeof archive.status(p) === 'boolean');
+  const archived = eligible.length > 0 && eligible.every(archive.status);
   const actions: Action[] = [
     { slot: 4, disabled: viewer?.loadingStack, ...albums.picker },
     {
@@ -119,6 +153,12 @@ function ActionBar(props: Props & { rating: Ratings }) {
       run: () => setRatingMenu(true),
     },
     { ...reject, slot: selection ? 3 : review?.active ? 2 : undefined },
+    {
+      label: t(archived ? 'mobile.organize.unarchive' : 'mobile.organize.archiveAction'),
+      icon: archived ? ArchiveRestore : Archive,
+      disabled: !eligible.length || archive.busy,
+      run: () => void archive.apply(eligible, archived ? 'unarchive' : 'archive'),
+    },
   ];
   if (viewer) {
     const { loadingStack, pinStatus, changePin, stack, edit } = viewer;
@@ -148,6 +188,14 @@ function ActionBar(props: Props & { rating: Ratings }) {
       });
   }
   if (albums.remove) actions.push(albums.remove);
+  const trash: Action = {
+    icon: Trash2,
+    label: t('mobile.organize.move'),
+    disabled: !!props.offline || !eligible.length || archive.busy,
+    danger: true,
+    run: () => setConfirm(eligible),
+  };
+  actions.push(trash);
   const menu = actions.filter((action) => !action.slot);
   if (menu.length)
     actions.push({
@@ -165,6 +213,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
         <p className="text-center text-sm text-muted">{t('mobile.selection.mixed')}</p>
       )}
       <ActionNotices selection={!!selection}>
+        {!selection && <ArchiveFeedback />}
         <RatingFeedback selection={!!selection} rating={rating} />
         {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
           <ActionFeedback
@@ -213,6 +262,26 @@ function ActionBar(props: Props & { rating: Ratings }) {
           <ActionButton key={action.slot} action={action} />
         ))}
       </div>
+      {confirm && (
+        <ActionMenu
+          name={
+            confirm.length === 1 ? confirm[0].originalFileName : t('mobile.selection.count', { number: confirm.length })
+          }
+          title={t('mobile.organize.trash')}
+          close={() => setConfirm(undefined)}
+        >
+          <p className="my-3 text-sm [overflow-wrap:anywhere]">
+            {t('mobile.organize.confirm', { number: confirm.length })}
+          </p>
+          <ActionButton
+            action={{ ...trash, run: () => void archive.apply(confirm, 'trash') }}
+            close={() => setConfirm(undefined)}
+          />
+          <button className="min-h-touch w-full text-start" onClick={() => setConfirm(undefined)}>
+            {t('library.header.cancel')}
+          </button>
+        </ActionMenu>
+      )}
       {more && (
         <ActionMenu
           name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
@@ -245,7 +314,8 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
         action.slot
           ? 'flex min-h-touch flex-col items-center justify-center gap-1 py-1 leading-tight [overflow-wrap:anywhere] aria-pressed:text-marker' +
             (action.slot === 3 ? ' rounded-xl bg-control' : '')
-          : 'flex min-h-touch w-full items-center gap-3 text-start [overflow-wrap:anywhere]'
+          : 'flex min-h-touch w-full items-center gap-3 text-start [overflow-wrap:anywhere]' +
+            (action.danger ? ' mt-2 border-t border-line pt-2 text-error' : '')
       }
     >
       <Icon

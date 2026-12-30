@@ -124,6 +124,21 @@
       "edit": "Diese Version bearbeiten",
       "stack": "Stapel",
       "unlinked": "Kein verknüpfter Schnappschuss"
+    },
+    "organize": {
+      "archive": "Archiv",
+      "archiveAction": "Archivieren",
+      "unarchive": "Aus Archiv holen",
+      "trash": "Papierkorb",
+      "archived": "Archiviert",
+      "unarchived": "Aus Archiv geholt",
+      "move": "In den Papierkorb",
+      "confirm": "Anzahl der Fotos oder Versionen für den Immich-Papierkorb: {{number}}. Lokale Dateien und andere Versionen bleiben erhalten.",
+      "trashed": "Im Papierkorb",
+      "restore": "Wiederherstellen",
+      "restored": "Wiederhergestellt",
+      "pending": "Bitte zuerst ausstehende Bearbeitungen abgleichen.",
+      "unsupported": "Der Immich-Papierkorb ist nicht verfügbar."
     }
   }
 }

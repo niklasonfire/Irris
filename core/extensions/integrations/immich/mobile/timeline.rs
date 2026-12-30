@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
-mod scan;
+pub(super) mod scan;
 use scan::PAGE_SIZE;
 pub use scan::{Page, Photo};
 
@@ -96,7 +96,7 @@ pub(super) fn cached_page(
     scan::read(&index(app)?, scope, before, page, 1)
 }
 
-static SCAN: Mutex<()> = Mutex::const_new(());
+pub(super) static SCAN: Mutex<()> = Mutex::const_new(());
 
 async fn timeline_page(online: &super::Connection, page: u32) -> Result<Page, &'static str> {
     let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline","withExif":true});
@@ -239,11 +239,15 @@ pub async fn mobile_immich_page(
     month: Option<String>,
     album_id: Option<String>,
     search: Option<Search>,
+    collection: Option<super::archive::Collection>,
     page: u32,
     pages: Option<u32>,
 ) -> Result<Page, &'static str> {
     if page == 0 {
         return Err("invalid");
+    }
+    if let Some(collection) = collection {
+        return super::archive::page(&app_handle, &scope, collection, page).await;
     }
     if let Some(search) = search {
         let online = connection(&scope)?.ok_or("offline")?;
@@ -275,7 +279,10 @@ pub async fn mobile_immich_page(
                     Some(&album),
                     page,
                     1,
-                    "SELECT photo FROM offline_album_members WHERE scope=? AND album=? ORDER BY position LIMIT ? OFFSET ?",
+                    "SELECT photo FROM offline_album_members WHERE scope=? AND album=?
+                    AND NOT EXISTS (SELECT 1 FROM mobile_hidden h WHERE h.scope=offline_album_members.scope AND h.collection='trash'
+                    AND h.id=json_extract(offline_album_members.photo,'$.id'))
+                    ORDER BY position LIMIT ? OFFSET ?",
                 )
             };
             if let Some(online) = online {

@@ -5,6 +5,7 @@ const STORAGE: &str = "storage";
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
+    pub(crate) archived: Option<bool>,
     pub(crate) favorite: Option<bool>,
     pub(crate) rating: Option<i32>,
     pub(crate) checksum: Option<String>,
@@ -17,7 +18,7 @@ pub struct Photo {
     pub(crate) version: String,
 }
 
-pub(super) const PAGE_SIZE: u32 = 48;
+pub(crate) const PAGE_SIZE: u32 = 48;
 
 #[derive(Serialize)]
 pub struct Page {
@@ -32,6 +33,10 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
         );
         CREATE TABLE IF NOT EXISTS timeline (
             scope TEXT NOT NULL, id TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,
+            PRIMARY KEY (scope, id)
+        );
+        CREATE TABLE IF NOT EXISTS mobile_hidden (
+            scope TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,
             PRIMARY KEY (scope, id)
         );
         CREATE TABLE IF NOT EXISTS originals (
@@ -75,7 +80,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn store(tx: &Connection, scope: &str, items: &[Photo]) -> Result<(), &'static str> {
+pub(crate) fn store(tx: &Connection, scope: &str, items: &[Photo]) -> Result<(), &'static str> {
     {
         let mut insert = tx
             .prepare("INSERT OR REPLACE INTO timeline (scope,id,taken,photo) VALUES (?,?,?,?)")
@@ -166,7 +171,7 @@ pub(super) fn read(
     )
 }
 
-pub(super) fn cached_photos(
+pub(crate) fn cached_photos(
     db: &Connection,
     scope: &str,
     filter: Option<&str>,

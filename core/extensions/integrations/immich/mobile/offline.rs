@@ -162,7 +162,9 @@ pub(super) async fn pin(
     )
     .await?;
     active_session(scope)?;
-    timeline::remember(app, scope, std::slice::from_ref(photo), None)?;
+    if photo.archived != Some(true) {
+        timeline::remember(app, scope, std::slice::from_ref(photo), None)?;
+    }
     let saved = timeline::index(app)?.execute(
         "INSERT OR REPLACE INTO offline_photos(scope,asset,owner,cover,version,thumbnail,preview)
          SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE ?3='' OR EXISTS(

@@ -1,3 +1,4 @@
+import { ImmichArchive, type Collection } from './ImmichArchive';
 import { SelectionMode } from './ImmichSelection';
 import { useMobileUpdates } from './MobileUpdates';
 import { useImmichSync } from './immichMutations';
@@ -7,7 +8,15 @@ import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import ImmichAlbums from './ImmichAlbums';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
-import { ImmichStacks, ImmichProfile, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
+import {
+  ImmichLibrary,
+  LibraryHeader,
+  ImmichStacks,
+  ImmichProfile,
+  connectionError,
+  type Timeline,
+  type ConnectionError,
+} from './ImmichLibrary';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -34,6 +43,7 @@ export default function MobileApp() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const [search, setSearch] = useState<SearchSelection>();
+  const [collection, setCollection] = useState<Collection>();
   const [albumId, setAlbumId] = useState<string>();
   const [profile, setProfile] = useState(false);
   const [server, setServer] = useState('');
@@ -56,6 +66,7 @@ export default function MobileApp() {
     navigation.current++;
     setProfile(showProfile);
     setTab(next);
+    if (!showProfile) setCollection(undefined);
   }
 
   async function logout() {
@@ -258,6 +269,7 @@ export default function MobileApp() {
       if (!window.dispatchEvent(new Event('mobile-back', { cancelable: true }))) return true;
       if (profile) navigate(tab);
       else if (selected) setSelected(null);
+      else if (collection) setCollection(undefined);
       else if (tab === 'search' && search) setSearch(undefined);
       else if (tab === 'albums' && albumId) setAlbumId(undefined);
       else if (tab !== 'photos') navigate('photos');
@@ -267,7 +279,7 @@ export default function MobileApp() {
     return () => {
       delete host.__handleAndroidBack;
     };
-  }, [profile, selected, tab, albumId, search]);
+  }, [profile, selected, tab, albumId, search, collection]);
 
   useEffect(() => {
     void invoke<AppSettings>(Invokes.LoadSettings)
@@ -306,32 +318,59 @@ export default function MobileApp() {
         </button>
       </header>
       <SelectionMode.Provider value={setSelecting}>
-        <ImmichStacks timeline={timeline}>
-          <section hidden={profile || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
-            <LocalLibrary
-              timeline={timeline}
-              active={!profile && tab === 'photos'}
-              localTarget={timeline && { scope: timeline.scope, published }}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          </section>
-          {timeline && (
-            <>
-              <section key={`albums-${timeline.scope}`} hidden={profile || tab !== 'albums'} className="min-h-0 flex-1">
-                <ImmichAlbums
-                  timeline={timeline}
-                  albumId={albumId}
-                  onSelect={setAlbumId}
-                  active={!profile && tab === 'albums'}
-                />
-              </section>
-              <section key={`search-${timeline.scope}`} hidden={profile || tab !== 'search'} className="min-h-0 flex-1">
-                <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
-              </section>
-            </>
-          )}
-        </ImmichStacks>
+        <ImmichArchive timeline={timeline}>
+          <ImmichStacks timeline={timeline}>
+            <section hidden={profile || tab !== 'photos' || !!collection} className="min-h-0 flex-1 overflow-y-auto">
+              <LocalLibrary
+                timeline={timeline}
+                active={!profile && tab === 'photos' && !collection}
+                openCollection={setCollection}
+                localTarget={timeline && { scope: timeline.scope, published }}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </section>
+            {timeline && (
+              <>
+                {collection && (
+                  <section key={collection + timeline.scope} hidden={profile} className="min-h-0 flex-1">
+                    <ImmichLibrary
+                      timeline={timeline}
+                      collection={collection}
+                      header={(select) => (
+                        <LibraryHeader
+                          title={t(collection === 'archive' ? 'mobile.organize.archive' : 'mobile.organize.trash')}
+                          onBack={() => setCollection(undefined)}
+                        >
+                          {select}
+                        </LibraryHeader>
+                      )}
+                    />
+                  </section>
+                )}
+                <section
+                  key={`albums-${timeline.scope}`}
+                  hidden={profile || tab !== 'albums'}
+                  className="min-h-0 flex-1"
+                >
+                  <ImmichAlbums
+                    timeline={timeline}
+                    albumId={albumId}
+                    onSelect={setAlbumId}
+                    active={!profile && tab === 'albums'}
+                  />
+                </section>
+                <section
+                  key={`search-${timeline.scope}`}
+                  hidden={profile || tab !== 'search'}
+                  className="min-h-0 flex-1"
+                >
+                  <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
+                </section>
+              </>
+            )}
+          </ImmichStacks>
+        </ImmichArchive>
       </SelectionMode.Provider>
       {(profile || (!timeline && tab !== 'photos')) && (
         <section className="min-h-0 flex-1 overflow-y-auto">

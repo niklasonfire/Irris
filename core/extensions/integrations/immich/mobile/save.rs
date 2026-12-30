@@ -260,12 +260,13 @@ pub(super) async fn enqueue(
     job.store(app, scope, original, false)
 }
 
-fn confirmed(stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Saved> {
+fn confirmed(scope: &str, stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Saved> {
     let stack = stacks
         .into_iter()
         .find(|stack| stack.primary_asset_id == output)
         .ok_or("stack")?;
-    let saved = Saved::from_stack(stack).ok_or("stack")?;
+    let online = super::connection(scope)?.ok_or("offline")?;
+    let saved = Saved::from_stack(stack, &online).ok_or("stack")?;
     if expected.iter().any(|id| !saved.members.contains(id)) {
         return Err("stack");
     }
@@ -273,7 +274,7 @@ fn confirmed(stacks: Vec<Stack>, output: &str, expected: &[String]) -> Result<Sa
 }
 
 impl Saved {
-    pub(super) fn from_stack(stack: Stack) -> Option<Self> {
+    pub(super) fn from_stack(stack: Stack, online: &super::Connection) -> Option<Self> {
         let members = stack.assets.iter().map(|asset| asset.id.clone()).collect();
         let checksums = super::gallery::stack_checksums(&stack);
         let cover = stack.assets.into_iter().find(|asset| {
@@ -281,7 +282,7 @@ impl Saved {
         })?;
         Some(Self {
             checksums,
-            cover: Photo::from(cover),
+            cover: online.photo(cover),
             members,
         })
     }
@@ -458,7 +459,7 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
             .map_err(request_error)?;
         stacks = client.stacks().await.map_err(request_error)?;
     }
-    let saved = confirmed(stacks, cover, &job.members)?;
+    let saved = confirmed(scope, stacks, cover, &job.members)?;
     active_session(scope)?;
     original.remember(app, scope, cover)?;
     timeline::remember(app, scope, std::slice::from_ref(&saved.cover), Some(&saved))?;
@@ -515,7 +516,12 @@ async fn save_inner(
     .await?;
     let stacks = client.stacks().await.map_err(request_error)?;
     active_session(scope)?;
-    confirmed(stacks, output, std::slice::from_ref(&original.asset_id))
+    confirmed(
+        scope,
+        stacks,
+        output,
+        std::slice::from_ref(&original.asset_id),
+    )
 }
 
 #[tauri::command]
@@ -565,7 +571,7 @@ fn sources(app: &AppHandle, scope: &str) -> Result<Vec<(Original, i64)>> {
         .map_err(|_| STORAGE)
 }
 
-fn queued(app: &AppHandle, scope: &str, original: &Original) -> Result<i64> {
+pub(super) fn queued(app: &AppHandle, scope: &str, original: &Original) -> Result<i64> {
     index(app)?
         .query_row(
             "SELECT COUNT(*) FROM mobile_versions WHERE scope=? AND asset=? AND done=0",

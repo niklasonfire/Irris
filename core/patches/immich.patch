@@ -2,10 +2,13 @@ diff --git a/src-tauri/src/integrations/immich/client.rs b/src-tauri/src/integra
 index 2545f4e8..005587ab 100644
 --- a/src-tauri/src/integrations/immich/client.rs
 +++ b/src-tauri/src/integrations/immich/client.rs
-@@ -30,6 +30,14 @@ fn range_start(response: &Response) -> Option<u64> {
+@@ -30,6 +30,17 @@ fn range_start(response: &Response) -> Option<u64> {
          .ok()
  }
  
++#[cfg(target_os = "android")]
++mod archive;
++
 +#[cfg(target_os = "android")]
 +#[derive(Deserialize, Debug, Clone)]
 +pub struct ExifSize {

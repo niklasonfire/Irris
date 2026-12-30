@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "حركة التحميل",
+      "progress": "التقدم فقط",
+      "focus": "التركيز"
+    },
     "actions": {
       "favorite": "مفضلة",
       "edit": "تعديل",

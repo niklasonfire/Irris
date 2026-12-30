@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Анимация загрузки",
+      "progress": "Только прогресс",
+      "focus": "Фокусировка"
+    },
     "actions": {
       "favorite": "Избранное",
       "edit": "Изменить",

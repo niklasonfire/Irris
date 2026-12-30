@@ -3,6 +3,7 @@ import { SelectionMode } from './ImmichSelection';
 import { useMobileUpdates } from './MobileUpdates';
 import { useImmichSync } from './immichMutations';
 import { MobileAiSettings } from './MobileModels';
+import { LoadingAnimationSettings } from './LoadingImage';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import ImmichAlbums from './ImmichAlbums';
@@ -395,6 +396,7 @@ export default function MobileApp() {
               {t('settings.processing.ai.cloud.signedIn.logout')}
             </button>
           )}
+          {profile && <LoadingAnimationSettings />}
           {profile && <MobileAiSettings />}
           {profile && updates.settings}
         </section>

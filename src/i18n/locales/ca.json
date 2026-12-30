@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Animació de càrrega",
+      "progress": "Només progrés",
+      "focus": "Enfocament"
+    },
     "actions": {
       "favorite": "Preferida",
       "edit": "Edita",

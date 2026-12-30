@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Animace načítání",
+      "progress": "Pouze průběh",
+      "focus": "Zaostření"
+    },
     "actions": {
       "favorite": "Oblíbené",
       "edit": "Upravit",

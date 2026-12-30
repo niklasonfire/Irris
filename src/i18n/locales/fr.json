@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Animation de chargement",
+      "progress": "Progression seule",
+      "focus": "Mise au point"
+    },
     "actions": {
       "favorite": "Favori",
       "edit": "Modifier",

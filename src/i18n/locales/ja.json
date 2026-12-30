@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "読み込みアニメーション",
+      "progress": "進捗のみ",
+      "focus": "フォーカス"
+    },
     "actions": {
       "favorite": "お気に入り",
       "edit": "編集",

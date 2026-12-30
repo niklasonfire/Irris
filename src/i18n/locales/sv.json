@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Inläsningsanimering",
+      "progress": "Endast förlopp",
+      "focus": "Fokus"
+    },
     "actions": {
       "favorite": "Favorit",
       "edit": "Redigera",

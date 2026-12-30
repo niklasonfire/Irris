@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "加载动画",
+      "progress": "仅显示进度",
+      "focus": "对焦"
+    },
     "actions": {
       "favorite": "收藏",
       "edit": "编辑",

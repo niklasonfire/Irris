@@ -98,7 +98,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
                 <div className="overflow-hidden rounded-control">
                   {cover ? (
                     <Thumbnail scope={scope} photo={cover} offline={offline} />
-                  ) : album.albumThumbnailAssetId ? (
+                  ) : !status && album.albumThumbnailAssetId ? (
                     <Thumbnail
                       scope={scope}
                       offline={offline}

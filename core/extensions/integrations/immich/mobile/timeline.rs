@@ -4,7 +4,6 @@ use chrono::{Months, NaiveDate};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::json;
-use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
@@ -147,13 +146,7 @@ pub async fn mobile_immich_scan(
     let _guard = SCAN.lock().await;
     let online = connection(&scope)?.ok_or("offline")?;
     let client = &online.client;
-    let current = || {
-        if active_session(&scope)?.is_some_and(|session| Arc::ptr_eq(&session, client)) {
-            Ok(())
-        } else {
-            Err("unauthorized")
-        }
-    };
+    let current = || online.ensure_current(&scope).map_err(|_| "unauthorized");
     let mut db = index(&app_handle)?;
     if retry == Some(true) {
         scan::resume(&db, &scope)?;
@@ -279,16 +272,7 @@ pub async fn mobile_immich_page(
                     Some(&album),
                     page,
                     1,
-                    "SELECT CASE
-                      WHEN h.collection='archive' THEN json_set(m.photo, '$.archived', json('true'))
-                      WHEN t.id IS NOT NULL AND json_type(t.photo, '$.archived')='false'
-                        THEN json_set(m.photo, '$.archived', json('false'))
-                      ELSE m.photo END
-                    FROM offline_album_members m
-                    LEFT JOIN mobile_hidden h ON h.scope=m.scope AND h.id=json_extract(m.photo,'$.id')
-                    LEFT JOIN timeline t ON t.scope=m.scope AND t.id=json_extract(m.photo,'$.id')
-                    WHERE m.scope=? AND m.album=? AND h.collection IS NOT 'trash'
-                    ORDER BY m.position LIMIT ? OFFSET ?",
+                    "SELECT photo FROM visible_album_members WHERE scope=? AND album=? ORDER BY position LIMIT ? OFFSET ?",
                 )
             };
             if let Some(online) = online {

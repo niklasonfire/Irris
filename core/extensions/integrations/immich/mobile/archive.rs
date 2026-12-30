@@ -1,12 +1,10 @@
 use super::{
-    Asset, Connection, STORAGE, action_error, active_session, connection, edits, is_asset_id,
-    request_error, save,
+    Asset, Connection, STORAGE, action_error, connection, edits, is_asset_id, request_error, save,
     timeline::{self, Page, Photo, scan},
 };
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
-use std::sync::Arc;
 use tauri::AppHandle;
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -22,14 +20,6 @@ pub(super) fn status(online: &Connection, id: &str, asset: &Asset) -> Result<boo
         Some("archive") => Ok(true),
         Some("timeline") => Ok(false),
         _ => Err("changed"),
-    }
-}
-
-fn current(scope: &str, online: &Connection) -> Result<()> {
-    if active_session(scope)?.is_some_and(|session| Arc::ptr_eq(&session, &online.client)) {
-        Ok(())
-    } else {
-        Err("offline")
     }
 }
 
@@ -138,7 +128,7 @@ pub(super) async fn page(
         })
         .map(|asset| online.photo(asset))
         .collect::<Vec<_>>();
-    current(scope, &online)?;
+    online.ensure_current(scope)?;
     remember(app, scope, Some(collection), &items)?;
     Ok(Page { items, more })
 }
@@ -163,7 +153,7 @@ pub async fn mobile_immich_archive(
         return Ok(value);
     };
     if value != desired {
-        current(&scope, &online)?;
+        online.ensure_current(&scope)?;
         let visibility = if desired { "archive" } else { "timeline" };
         asset = online
             .client
@@ -180,7 +170,7 @@ pub async fn mobile_immich_archive(
         }
     }
     let _guard = timeline::SCAN.lock().await;
-    current(&scope, &online)?;
+    online.ensure_current(&scope)?;
     remember(
         &app_handle,
         &scope,
@@ -221,7 +211,7 @@ pub async fn mobile_immich_trash(
         return Err("changed");
     }
     let destination = if restore {
-        current(&scope, &online)?;
+        online.ensure_current(&scope)?;
         if !client
             .restore_photo(&asset_id)
             .await
@@ -242,7 +232,7 @@ pub async fn mobile_immich_trash(
         if !enabled {
             return Err("unsupported");
         }
-        current(&scope, &online)?;
+        online.ensure_current(&scope)?;
         // This client always sends force=false. Never expand a stack or accept a list here.
         client
             .trash(std::slice::from_ref(&asset_id))
@@ -251,7 +241,7 @@ pub async fn mobile_immich_trash(
         Some(Collection::Trash)
     };
     let _scan = timeline::SCAN.lock().await;
-    current(&scope, &online)?;
+    online.ensure_current(&scope)?;
     remember(&app_handle, &scope, destination, &[online.photo(asset)])?;
     Ok(archived)
 }

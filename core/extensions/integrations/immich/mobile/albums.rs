@@ -85,7 +85,27 @@ pub async fn mobile_immich_albums(
     let online = connection(&scope)?;
     let asset = asset_id.as_deref().unwrap_or_default();
     if offline == Some(true) {
-        return cached(&timeline::index(&app_handle)?, &scope, asset)?.ok_or("offline");
+        let db = timeline::index(&app_handle)?;
+        if let Some(albums) = cached(&db, &scope, asset)? {
+            return Ok(albums);
+        }
+        // Pinning the album establishes membership even for photos that have
+        // never been opened. Only trust roles from this account's catalog.
+        let mut albums = cached(&db, &scope, "")?.ok_or("offline")?;
+        let mut stmt = db.prepare(
+            "SELECT album FROM visible_album_members WHERE scope=? AND json_extract(photo, '$.id')=?"
+        ).map_err(|_| STORAGE)?;
+        let known = stmt
+            .query_map(params![scope, asset], |row| row.get::<_, String>(0))
+            .map_err(|_| STORAGE)?
+            .collect::<rusqlite::Result<std::collections::HashSet<_>>>()
+            .map_err(|_| STORAGE)?;
+        albums.retain(|entry| known.contains(&entry.album.id));
+        return if albums.is_empty() {
+            Err("offline")
+        } else {
+            Ok(albums)
+        };
     }
     let online = online.ok_or("offline")?;
     let request = match &asset_id {
@@ -155,14 +175,11 @@ pub async fn mobile_immich_membership(
         if asset.id != asset_id || asset.kind != "IMAGE" || asset.is_trashed {
             return Err("changed");
         }
-        if !active_session(&scope)?.is_some_and(|session| std::sync::Arc::ptr_eq(&session, client))
-        {
-            return Err("offline");
-        }
         Some(serde_json::to_string(&online.photo(asset)).map_err(|_| STORAGE)?)
     } else {
         None
     };
+    online.ensure_current(&scope)?;
     let method = if member { Method::PUT } else { Method::DELETE };
     let request = client
         .request(method, &format!("/albums/{album_id}/assets"))
@@ -171,7 +188,7 @@ pub async fn mobile_immich_membership(
         .json(request, "album membership")
         .await
         .map_err(action_error)?;
-    active_session(&scope)?;
+    online.ensure_current(&scope)?;
     // Immich may return HTTP 200 with a per-asset error. Replaying a write
     // whose response was lost must also succeed when already at the target.
     let change = results

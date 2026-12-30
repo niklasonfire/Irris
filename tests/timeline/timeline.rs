@@ -98,3 +98,30 @@ fn reconnect_finishes_the_saved_cursor_then_revalidates_earlier_pages() {
     assert_eq!(saved.items.len(), 3);
     assert_eq!(saved.items[1].version, "2026");
 }
+
+#[test]
+fn pinned_album_pages_counts_and_cover_ignore_only_trashed_members() {
+    let db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    for scope in ["mine", "other"] {
+        for (i, id) in ["cover", "archived"].iter().enumerate() {
+            let item = serde_json::to_string(&photo(id, 2026)).unwrap();
+            db.execute(
+                "INSERT INTO offline_album_members VALUES (?1, 'trip', ?2, ?3, NULL)",
+                rusqlite::params![scope, i as i64, item],
+            )
+            .unwrap();
+        }
+    }
+    let ids = |scope: &str| {
+        db.prepare("SELECT json_extract(photo,'$.id') FROM visible_album_members WHERE scope=? AND album='trip' ORDER BY position")
+            .unwrap().query_map([scope], |row| row.get::<_, String>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap()
+    };
+    db.execute_batch("INSERT INTO mobile_hidden VALUES ('mine','cover','trash','2026','{}'), ('mine','archived','archive','2026','{}')").unwrap();
+    assert_eq!(ids("mine"), ["archived"]);
+    assert_eq!(ids("other"), ["cover", "archived"]);
+    db.execute("DELETE FROM mobile_hidden WHERE id='cover'", [])
+        .unwrap();
+    assert_eq!(ids("mine"), ["cover", "archived"]);
+}

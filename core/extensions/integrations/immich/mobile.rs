@@ -365,6 +365,14 @@ fn action_error(error: String) -> &'static str {
 }
 
 impl Connection {
+    fn ensure_current(&self, scope: &str) -> Result<(), &'static str> {
+        if active_session(scope)?.is_some_and(|session| Arc::ptr_eq(&session, &self.client)) {
+            Ok(())
+        } else {
+            Err("offline")
+        }
+    }
+
     fn check_asset(&self, id: &str, asset: &Asset) -> Result<(), &'static str> {
         if asset.id != id || asset.kind != "IMAGE" || asset.is_trashed {
             return Err("changed");
@@ -396,9 +404,7 @@ async fn photo_property<T: Copy + Eq>(
     let Some(value) = value.filter(|value| *value != current) else {
         return Ok(current);
     };
-    if !connection(scope)?.is_some_and(|session| Arc::ptr_eq(&session.client, &online.client)) {
-        return Err("offline");
-    }
+    online.ensure_current(scope)?;
     let patch = online.patch_assets;
     status(
         online

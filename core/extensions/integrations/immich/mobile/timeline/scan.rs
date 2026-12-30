@@ -67,6 +67,16 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             photo TEXT NOT NULL, source TEXT,
             PRIMARY KEY (scope, album, position)
         );
+        CREATE TEMP VIEW IF NOT EXISTS visible_album_members AS
+            SELECT m.scope, m.album, m.position, m.source,
+                CASE WHEN h.collection='archive' THEN json_set(m.photo, '$.archived', json('true'))
+                    WHEN t.id IS NOT NULL AND json_type(t.photo, '$.archived')='false'
+                        THEN json_set(m.photo, '$.archived', json('false'))
+                    ELSE m.photo END AS photo
+            FROM offline_album_members m
+            LEFT JOIN mobile_hidden h ON h.scope=m.scope AND h.id=json_extract(m.photo,'$.id')
+            LEFT JOIN timeline t ON t.scope=m.scope AND t.id=json_extract(m.photo,'$.id')
+            WHERE h.collection IS NOT 'trash';
         CREATE TABLE IF NOT EXISTS offline_photos (
             scope TEXT NOT NULL, asset TEXT NOT NULL, owner TEXT NOT NULL, cover TEXT NOT NULL,
             version TEXT NOT NULL, thumbnail BLOB NOT NULL, preview BLOB NOT NULL,

@@ -514,7 +514,7 @@ fn album_status(app_handle: AppHandle, scope: String) -> Result<Vec<AlbumStatus>
     let mut result = Vec::new();
     for row in albums {
         let mut album: Album = serde_json::from_str(&row).map_err(|_| STORAGE)?;
-        let mut stmt=db.prepare("SELECT photo,source FROM offline_album_members WHERE scope=? AND album=? ORDER BY position").map_err(|_| STORAGE)?;
+        let mut stmt=db.prepare("SELECT photo,source FROM visible_album_members WHERE scope=? AND album=? ORDER BY position").map_err(|_| STORAGE)?;
         let items = stmt
             .query_map(params![scope, album.id], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))

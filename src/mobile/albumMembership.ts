@@ -74,7 +74,17 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
     if (!active && !picker) return;
     async function read() {
       const byPhoto = new Map<string, Map<string, Album>>();
-      const albums = picker ? await invoke<Album[]>('mobile_immich_albums', { scope, offline }) : undefined;
+      // Opening the viewer can cache a photo's memberships before the user
+      // ever visits Albums. Offline, those rows are still safe to change.
+      const options = new Map<string, Album>();
+      if (picker) {
+        try {
+          const albums = await invoke<Album[]>('mobile_immich_albums', { scope, offline });
+          for (const album of albums) options.set(album.id, album);
+        } catch (reason) {
+          if (!offline || reason !== 'offline') throw reason;
+        }
+      }
       let pending = false;
       let rejected: Notice | undefined;
       let catalog: Promise<Album[]> | undefined;
@@ -83,25 +93,28 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
         if (!current) return;
         const items = await invoke<Album[]>('mobile_immich_albums', { scope, assetId, offline });
         const members = new Map(items.map((item) => [item.id, item]));
+        if (offline) for (const album of items) if (!options.has(album.id)) options.set(album.id, album);
         const queued = await changes.pending(scope, assetId);
         if (queued.pending.size || queued.errors.size) {
           if (queued.pending.size) pending = true;
-          const known =
-            albums ?? (await (catalog ??= invoke<Album[]>('mobile_immich_albums', { scope, offline: true })));
+          if (!picker && [...queued.pending.keys(), ...queued.errors.keys()].some((id) => !members.has(id))) {
+            catalog ??= invoke<Album[]>('mobile_immich_albums', { scope, offline: true });
+            for (const album of await catalog) options.set(album.id, album);
+          }
           for (const [albumId, desired] of queued.pending) {
-            const album = known.find(({ id }) => id === albumId);
+            const album = options.get(albumId) ?? members.get(albumId);
             if (desired && album) members.set(albumId, album);
             else members.delete(albumId);
           }
           for (const [albumId, reason] of queued.errors) {
-            const name = known.find(({ id }) => id === albumId)?.albumName ?? t('immich.export.album');
+            const name = (options.get(albumId) ?? members.get(albumId))?.albumName ?? t('immich.export.album');
             rejected ??= { message: name + ' · ' + t(albumError(reason)), error: true, failed: [] };
             rejected.failed!.push(photo);
           }
         }
         byPhoto.set(assetId, members);
       });
-      if (current) setData({ byPhoto, albums, pending, rejected });
+      if (current) setData({ byPhoto, albums: picker ? [...options.values()] : undefined, pending, rejected });
     }
     void read().catch((reason) => {
       if (current) setError(albumError(reason));

@@ -320,3 +320,28 @@ test('creating a shared selection reports partial assignment and retries only th
   await button('Albums').tap();
   await button('Autumn').getByText('2', { exact: true }).waitFor();
 });
+
+test('the first offline picker can remove a known album without assuming unknown memberships', async (t) => {
+  const { page, button } = await start(t);
+  await button('lake.jpg').tap();
+  await page.getByText('Travel · Archive').waitFor();
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'true');
+    window.dispatchEvent(new Event('offline'));
+  });
+  await page.getByRole('dialog').getByText('Offline').waitFor();
+  await button('Album').tap();
+  await button('Travel').tap();
+  await page.getByText('Travel · Pending sync').waitFor();
+  await page.reload();
+  await button('lake.jpg').tap();
+  await button('Album').tap();
+  assert.equal(await button('Travel').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button('Prints').count(), 0);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Close').tap();
+  await button('peak.jpg').tap();
+  await button('Album').tap();
+  await page.getByRole('button', { name: /No connection to Immich/ }).waitFor();
+  assert.equal(await button('Travel').count(), 0);
+});

@@ -991,3 +991,53 @@ test('failed ratings stay put and a late response never advances past a manual s
   await swiped.getByRole('button', { name: 'b.jpg' }).click();
   await page.getByRole('button', { name: '4 Stars', pressed: true }).waitFor();
 });
+
+for (const [width, bottom, scale] of [
+  [320, 48, 125],
+  [360, 24, 100],
+]) {
+  test('Kombi keeps the five viewer and selection targets aligned at ' + width + 'px', async (t) => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
+    page.setDefaultTimeout(4500);
+    await page.addInitScript(installBackend);
+    await page.addInitScript(() => {
+      window.language = 'de';
+    });
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    await page.addStyleTag({ content: 'html {font-size:' + scale + '% !important}' });
+    const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
+    const check = async (second, third) => {
+      const bar = page.locator('.bottom-bar:visible').filter({ hasText: 'Favorit' });
+      await bar.waitFor();
+      const buttons = bar.locator(':scope > button');
+      assert.deepEqual(await buttons.allTextContents(), ['Favorit', second, third, 'Album', 'Mehr']);
+      const bounds = await bar.boundingBox();
+      assert.equal(bounds.y + bounds.height, 640 - bottom);
+      if (scale === 100) assert.equal(bounds.height, 56);
+      const positions = await buttons.evaluateAll((elements) =>
+        elements.map((button) => {
+          const { x, width, height } = button.getBoundingClientRect();
+          return { x, width, height, clipped: button.scrollWidth > button.clientWidth };
+        }),
+      );
+      for (const { x, width: w, height, clipped } of positions) {
+        assert.ok(x >= 0 && x + w <= width && w >= 48 && height >= 48 && !clipped, JSON.stringify(positions));
+      }
+      assert.ok(Math.abs(positions[2].x + positions[2].width / 2 - width / 2) < 1);
+      return positions.map(({ x, width }) => x + width / 2);
+    };
+    await tap('b.jpg');
+    const slots = await check('Bewerten', 'Bearbeiten');
+    await tap('Sichten');
+    assert.deepEqual(await check('Ablehnen', 'Bearbeiten'), slots);
+    await tap('Fertig');
+    await page.evaluate(() => window.__handleAndroidBack());
+    await tap('Immich-Fotos auswählen');
+    await tap('b.jpg');
+    assert.deepEqual(await check('Bewerten', 'Ablehnen'), slots);
+  });
+}

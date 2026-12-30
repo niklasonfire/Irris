@@ -363,6 +363,9 @@ test('Exposure and Black & White keep modes distinct from switches through cance
   await reopen(bw, 'Cancel');
   assert.equal(await toggle(bw).isChecked(), false);
   await toggle(bw).click();
+  await page.setViewportSize({ width: 533, height: 320 });
+  const film = page.getByRole('combobox');
+  assert.ok((await film.boundingBox()).width >= 48, 'film picker remains tappable beside the photo');
   await button('Blue').click();
   await reopen(bw, 'Confirm');
   assert.equal(await toggle(bw).isChecked(), true);
@@ -406,24 +409,34 @@ test('Straighten keeps Apply off the photo and hides its line during original co
   await apply.click();
 });
 
-test('Color Grading exposes the entire wheel in a short landscape viewport', async (t) => {
+async function visiblePart(locator) {
+  return locator.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect();
+          resolve({ fraction: entry.intersectionRatio, width: entry.intersectionRect.width });
+        });
+        observer.observe(el);
+      }),
+  );
+}
+
+test('the full Color Grading wheel and Curves graph remain reachable in the tool panel', async (t) => {
   const { page, button } = await openTools(t, { width: 640, height: 320 }, { width: 450, height: 300 }, 1.25);
-  await button('Color Grading').click();
-  const wheel = page.locator('.w-color-wheel').first();
-  for (const width of [640, 533]) {
-    await page.setViewportSize({ width, height: 320 });
-    await wheel.scrollIntoViewIfNeeded();
-    const fraction = await wheel.evaluate(
-      (el) =>
-        new Promise((resolve) => {
-          const observer = new IntersectionObserver(([entry]) => {
-            observer.disconnect();
-            resolve(entry.intersectionRatio);
-          });
-          observer.observe(el);
-        }),
-    );
-    assert.ok(fraction > 0.99, String(width));
+  for (const [tool, selector] of [
+    ['Color Grading', '.w-color-wheel'],
+    ['Curves', 'svg[viewBox="0 0 255 255"]'],
+  ]) {
+    await button(tool).click();
+    const control = page.locator(selector).first();
+    for (const [width, height] of [[640, 320], [533, 320], [424, 820]]) {
+      await page.setViewportSize({ width, height });
+      await control.scrollIntoViewIfNeeded();
+      assert.ok((await visiblePart(control)).fraction > 0.99, tool + ' at ' + width);
+    }
+    await button('Cancel').click();
+    await button('Tools').click();
   }
 });
 
@@ -446,3 +459,55 @@ test('Auto in Light limits its edits to basic corrections while global Auto can 
   await button('Vibrance').click();
   assert.equal(await slider.getAttribute('aria-valuenow'), '20');
 });
+
+for (const viewport of [
+  { width: 360, height: 780 },
+  { width: 780, height: 360 },
+]) {
+  test(`Exposure and Color Grading keep the fitted photo and the panned zoom at ${viewport.width}×${viewport.height}`, async (t) => {
+    const { page, button, editor, image } = await openLight(t, viewport, { width: 600, height: 800 }, 1);
+    const ready = () => editor.getByRole('button', { name: 'Confirm', disabled: false }).waitFor();
+    async function compareTools() {
+      const expected = await image.boundingBox();
+      for (const [action, tool] of [
+        ['Confirm', 'Color Grading'],
+        ['Cancel', 'Exposure'],
+      ]) {
+        await button(action).click();
+        await button('Tools').click();
+        assert.deepEqual(await image.boundingBox(), expected, 'tool picker');
+        await button(tool).click();
+        await ready();
+        assert.deepEqual(await image.boundingBox(), expected, tool);
+      }
+    }
+    await compareTools();
+    const fit = await image.boundingBox();
+    const session = await page.context().newCDPSession(page);
+    const center = { x: fit.x + fit.width / 2, y: fit.y + fit.height / 2 };
+    async function pinch(type, radius, shift = 0) {
+      await session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: radius ? [-radius, radius].map((dx) => ({ x: center.x + dx, y: center.y + shift })) : [],
+      });
+    }
+    await pinch('touchStart', 16);
+    await pinch('touchMove', 48);
+    await pinch('touchMove', 48, 24);
+    await pinch('touchEnd');
+    await ready();
+    const zoom = await image.boundingBox();
+    assert.ok(zoom.width > fit.width * 2);
+    assert.ok(zoom.y + zoom.height / 2 > center.y + 16);
+    await compareTools();
+    if (viewport.width > viewport.height) {
+      assert.ok((await visiblePart(image)).width > 300, 'zoom can use the space opposite the tool panel');
+      await button('Cancel').click();
+      await button('Toggle Analytics Display').click();
+      await button('Tools').click();
+      await button('Exposure').click();
+      await ready();
+      assert.deepEqual(await image.boundingBox(), zoom);
+    }
+  });
+}

@@ -328,7 +328,7 @@ function Studio({
   const [view, setView] = useState(fitView);
   const [scale, setScale] = useState(1);
   const area = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState({ width: 0, height: 0, centerOffset: 0 });
   const [aspect, setAspect] = useState(image.width / image.height);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
@@ -357,6 +357,11 @@ function Studio({
   };
   const photo = fitPreview(size, aspect);
   const { width, height, top } = photo;
+  // Centre on the screen until a scaled edge reaches the landscape tool panel.
+  function horizontalPosition(position: typeof view) {
+    const room = Math.max(0, (size.width - width * position.scale) / 2);
+    return position.x + clamp(size.centerOffset, -room, room);
+  }
   const resolution =
     width &&
     calculateTargetResolution(
@@ -400,10 +405,14 @@ function Studio({
   useLayoutEffect(() => {
     // Measure before the first paint so the loading preview never collapses to zero.
     const target = area.current!;
-    const { width, height } = target.getBoundingClientRect();
-    setSize({ width, height });
-    const observer = new ResizeObserver(([entry]) => {
-      setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    function measure() {
+      const { width, height, left } = target.getBoundingClientRect();
+      const bounds = target.parentElement!.getBoundingClientRect();
+      setSize({ width, height, centerOffset: bounds.left - left + (bounds.width - width) / 2 });
+    }
+    measure();
+    const observer = new ResizeObserver(() => {
+      measure();
       setView(fitView);
       setScale(1);
     });
@@ -566,7 +575,7 @@ function Studio({
       setView(
         limitPreviewPan(size, photo, {
           scale: zoom,
-          x: x + dx - (x - touch.view.x) * ratio,
+          x: x + dx - (x - horizontalPosition(touch.view)) * ratio,
           y: y + dy - (y - touch.view.y) * ratio,
         }),
       );
@@ -627,7 +636,7 @@ function Studio({
   }
   return (
     <>
-      <div inert={!!sheet || saving} className="relative flex min-h-0 flex-1 flex-col">
+      <div inert={!!sheet || saving} className="relative isolate flex min-h-0 flex-1 flex-col">
         <header className="flex min-h-(--photo-header) shrink-0 items-center px-2">
           {tool ? (
             <>
@@ -705,7 +714,7 @@ function Studio({
           )}
         </header>
         {analytics && (
-          <div className={'h-[min(11rem,28%)] shrink-0 ' + (tool ? '[@media(max-height:500px)]:hidden' : '')}>
+          <div className={'editor-analytics shrink-0 ' + (tool ? '[@media(max-height:500px)]:hidden' : '')}>
             <Waveform
               touch
               displayMode={channel}
@@ -717,138 +726,131 @@ function Studio({
             />
           </div>
         )}
-        {!tool && <ResourceAlert resources={resources} adjustments={base} />}
-        <div
-          ref={area}
-          className="viewer-area grid place-items-center"
-          onPointerDown={start}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={end}
-          onLostPointerCapture={end}
-          onContextMenu={(event) => event.preventDefault()}
-        >
+        <div className="editor-workspace">
           <div
-            ref={setStage}
-            className="absolute"
-            style={{
-              top,
-              width,
-              height,
-              transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')',
-            }}
+            ref={area}
+            className="editor-area relative grid touch-none place-items-center overflow-hidden"
+            onPointerDown={start}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            onLostPointerCapture={end}
+            onContextMenu={(event) => event.preventDefault()}
           >
-            {(frame || preview) && (
-              <img
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                src={frame?.url ?? preview}
-                alt=""
-                onLoad={({ currentTarget: img }) => {
-                  if (frame) setAspect(img.naturalWidth / img.naturalHeight);
-                }}
-              />
-            )}
-            {before && original && (
-              <img className="pointer-events-none absolute inset-0 h-full w-full object-contain" src={before} alt="" />
-            )}
-            {Overlay && !original && <Overlay {...props} />}
-          </div>
-          {selection !== undefined && (
             <div
-              className="pointer-events-none absolute w-[calc(100%-2rem)] max-h-full max-w-xs overflow-hidden rounded-control text-sm"
-              style={{ height: parameterHeight * 5 }}
+              ref={setStage}
+              className="absolute"
+              style={{
+                top,
+                width,
+                height,
+                transform: 'translate(' + horizontalPosition(view) + 'px,' + view.y + 'px) scale(' + view.scale + ')',
+              }}
             >
-              <div
-                className="relative top-1/2 rounded-control bg-sheet/90 px-4"
-                style={{ transform: `translateY(${-(selection + 0.5) * parameterHeight}px)` }}
-              >
-                {parameters.map((p, i) => (
-                  <div
-                    key={p.label}
-                    className={
-                      'flex items-center justify-between gap-2 ' +
-                      (i === index ? 'bg-control font-medium text-ink' : 'text-muted')
-                    }
-                    style={{ height: parameterHeight }}
-                  >
-                    <span className="truncate">{t(p.label)}</span>
-                    <span dir="ltr" className="w-[7ch] shrink-0 text-right font-medium tabular-nums">
-                      {display(p, draft)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {original && before && <span className={badge + ' absolute top-3'}>{t('modals.collage.original')}</span>}
-          {(!frame || saving || pending || (original && !before)) && !failed && (
-            <LoaderCircle className="relative animate-spin rounded-full bg-black/60 p-2" size={44} />
-          )}
-          {details.message && !failed && !saveFailed && !original && (
-            <p
-              role={details.failed ? 'alert' : 'status'}
-              className={
-                'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-control bg-sheet/95 p-2 text-sm [overflow-wrap:anywhere] ' +
-                (details.failed ? 'text-error' : 'text-ink')
-              }
-            >
-              {details.message}
-            </p>
-          )}
-          {(failed || saveFailed) && (
-            <p role="alert" className={alertStyle}>
-              {saveFailed
-                ? t('mobile.editor.saveFailed')
-                : t('video.timelapse.failedPhoto', { file: t('export.labels.image') }) + ' · ' + failed}
-            </p>
-          )}
-        </div>
-        {Panel && (
-          <div
-            hidden={!!param && !expanded}
-            inert={pending}
-            className={
-              'shrink-0 overflow-y-auto bg-panel ' +
-              (param
-                ? 'max-h-[min(36%,max(48px,calc(100%-260px)))] [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[36%]'
-                : 'max-h-[36%]')
-            }
-          >
-            <Panel {...props} />
-          </div>
-        )}
-        {param && (
-          <div
-            inert={pending}
-            className={
-              'shrink-0 ' +
-              (Panel && expanded ? '[@media(orientation:landscape)_and_(max-height:500px)]:grid grid-cols-2' : '')
-            }
-          >
-            <div className="flex items-center justify-between px-2">
-              {parameters.length > 1 ? (
-                <button onClick={() => setSheet('parameters')} className="flex min-w-0 items-center gap-1 px-2">
-                  <ChevronsUpDown className="shrink-0" size={22} />
-                  <span className="truncate">{t(param.label)}</span>
-                </button>
-              ) : (
-                <span className="truncate px-2">{t(param.label)}</span>
+              {(frame || preview) && (
+                <img
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                  src={frame?.url ?? preview}
+                  alt=""
+                  onLoad={({ currentTarget: img }) => {
+                    if (frame) setAspect(img.naturalWidth / img.naturalHeight);
+                  }}
+                />
               )}
-              <button className="shrink-0 px-2 text-lg tabular-nums" onClick={() => setSheet('value')}>
-                <output dir="ltr">
-                  {display(param, draft)}
-                  {param.unit && ' ' + param.unit}
-                </output>
-              </button>
+              {before && original && (
+                <img
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                  src={before}
+                  alt=""
+                />
+              )}
+              {Overlay && !original && <Overlay {...props} />}
             </div>
-            <Ruler
-              parameter={param}
-              value={param.read(draft)}
-              start={(event) => start(event, undefined, true)}
-              change={(value) => setDraft(param.write(draft, value))}
-            />
+            {selection !== undefined && (
+              <div
+                className="pointer-events-none absolute w-[calc(100%-2rem)] max-h-full max-w-xs overflow-hidden rounded-control text-sm"
+                style={{ height: parameterHeight * 5 }}
+              >
+                <div
+                  className="relative top-1/2 rounded-control bg-sheet/90 px-4"
+                  style={{ transform: `translateY(${-(selection + 0.5) * parameterHeight}px)` }}
+                >
+                  {parameters.map((p, i) => (
+                    <div
+                      key={p.label}
+                      className={
+                        'flex items-center justify-between gap-2 ' +
+                        (i === index ? 'bg-control font-medium text-ink' : 'text-muted')
+                      }
+                      style={{ height: parameterHeight }}
+                    >
+                      <span className="truncate">{t(p.label)}</span>
+                      <span dir="ltr" className="w-[7ch] shrink-0 text-right font-medium tabular-nums">
+                        {display(p, draft)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {original && before && <span className={badge + ' absolute top-3'}>{t('modals.collage.original')}</span>}
+            {(!frame || saving || pending || (original && !before)) && !failed && (
+              <LoaderCircle className="relative animate-spin rounded-full bg-black/60 p-2" size={44} />
+            )}
+            {details.message && !failed && !saveFailed && !original && (
+              <p
+                role={details.failed ? 'alert' : 'status'}
+                className={
+                  'pointer-events-none absolute bottom-3 mx-4 max-h-24 overflow-hidden rounded-control bg-sheet/95 p-2 text-sm [overflow-wrap:anywhere] ' +
+                  (details.failed ? 'text-error' : 'text-ink')
+                }
+              >
+                {details.message}
+              </p>
+            )}
+            {(failed || saveFailed) && (
+              <p role="alert" className={alertStyle}>
+                {saveFailed
+                  ? t('mobile.editor.saveFailed')
+                  : t('video.timelapse.failedPhoto', { file: t('export.labels.image') }) + ' · ' + failed}
+              </p>
+            )}
           </div>
-        )}
+          <div className="editor-controls" key={tool?.label}>
+            {!tool && <ResourceAlert resources={resources} adjustments={base} />}
+            {param && (
+              <div inert={pending} className="editor-parameter">
+                <div className="flex items-center justify-between px-2">
+                  {parameters.length > 1 ? (
+                    <button onClick={() => setSheet('parameters')} className="flex min-w-0 items-center gap-1 px-2">
+                      <ChevronsUpDown className="shrink-0" size={22} />
+                      <span className="truncate">{t(param.label)}</span>
+                    </button>
+                  ) : (
+                    <span className="truncate px-2">{t(param.label)}</span>
+                  )}
+                  <button className="shrink-0 px-2 text-lg tabular-nums" onClick={() => setSheet('value')}>
+                    <output dir="ltr">
+                      {display(param, draft)}
+                      {param.unit && ' ' + param.unit}
+                    </output>
+                  </button>
+                </div>
+                <Ruler
+                  parameter={param}
+                  value={param.read(draft)}
+                  start={(event) => start(event, undefined, true)}
+                  change={(value) => setDraft(param.write(draft, value))}
+                />
+              </div>
+            )}
+            {Panel && (
+              <div hidden={!!param && !expanded} inert={pending} className="editor-panel bg-panel">
+                <Panel {...props} />
+              </div>
+            )}
+          </div>
+        </div>
         {tool ? (
           <footer className="bottom-bar flex justify-between px-2">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
@@ -888,12 +890,7 @@ function Studio({
         ) : (
           <nav className="bottom-bar">
             {nav.map(({ label, Icon, action }) => (
-              <button
-                key={label}
-                disabled={!ready}
-                className="px-1 active:bg-control"
-                onClick={action}
-              >
+              <button key={label} disabled={!ready} className="px-1 active:bg-control" onClick={action}>
                 <span className="bottom-bar-icon">
                   <Icon size={22} />
                 </span>

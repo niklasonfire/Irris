@@ -318,7 +318,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
   const [selected, select] = useState<MonoTab>('filter');
   const active = monochromeEnabled(draft);
   return (
-    <div className="landscape:grid landscape:grid-cols-2 landscape:items-center">
+    <div>
       <div className={row}>
         <ToolSwitch
           checked={active}
@@ -364,7 +364,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
             ))}
           </div>
           {selected !== 'mix' && (
-            <div className={row + ' mt-1 border-t border-control landscape:col-span-2'}>
+            <div className={row + ' mt-1 border-t border-control'}>
               {selected === 'filter'
                 ? MONOCHROME_FILTERS.map((f) => (
                     <button

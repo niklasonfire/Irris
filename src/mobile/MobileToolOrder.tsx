@@ -21,9 +21,9 @@ interface Order {
   custom: MobileTool[];
 }
 
-async function readOrder(): Promise<Order> {
+async function readOrder(): Promise<Order | null> {
   try {
-    const saved = await savedOrder();
+    const saved = await savedOrder().catch(savedOrder);
     const mode = modes.find((mode) => mode === saved?.mode) ?? 'rapidraw';
     // Translation keys identify tools across languages. Ignore retired keys and append new tools.
     const labels = Array.isArray(saved?.custom) ? saved.custom : [];
@@ -31,12 +31,13 @@ async function readOrder(): Promise<Order> {
     const custom = [...new Set([...labels, ...byLabel.keys()])].flatMap((label) => byLabel.get(label) ?? []);
     return { mode, custom };
   } catch {
-    return { mode: 'rapidraw', custom: tools };
+    // Keep all tools usable, but never let a failed read overwrite an existing custom list.
+    return null;
   }
 }
 
 export function useToolOrder() {
-  const [order, setOrder] = useState<Order>();
+  const [order, setOrder] = useState<Order | null>();
   useEffect(() => {
     let active = true;
     void readOrder().then((saved) => {
@@ -49,24 +50,29 @@ export function useToolOrder() {
   return [order, setOrder] as const;
 }
 
-function visible(tools: readonly MobileTool[], free: boolean) {
-  return tools.filter((item) => !free || !item.requiresAi);
+function visible(tools: readonly MobileTool[], aiDisabled: boolean) {
+  return tools.filter((item) => !aiDisabled || !item.requiresAi);
 }
 
 export function ToolGrid({
   order,
-  free,
+  aiDisabled,
   openTool,
 }: {
-  order: Order;
-  free: boolean;
+  order: Order | null;
+  aiDisabled: boolean;
   openTool: (tool: MobileTool) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { mode, custom } = order;
+  const { mode, custom } = order ?? { mode: 'rapidraw', custom: tools };
   const groups = mode === 'thematic' ? themes : [{ title: null, tools: mode === 'custom' ? custom : tools }];
   return (
     <div lang={i18n.language}>
+      {!order && (
+        <p role="alert" className="p-3 text-error">
+          {t('mobile.toolOrder.title')} · {t('mobile.diagnostics.failed')}
+        </p>
+      )}
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title ? t(group.title) : undefined}>
           {group.title && (
@@ -75,7 +81,7 @@ export function ToolGrid({
             </h3>
           )}
           <div className="grid grid-cols-3 gap-y-4">
-            {visible(group.tools, free).map((item) => (
+            {visible(group.tools, aiDisabled).map((item) => (
               <button
                 key={item.label}
                 className="flex min-h-touch flex-col items-center gap-2 px-1 py-2 text-center text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-control"
@@ -94,12 +100,12 @@ export function ToolGrid({
 
 export function ToolOrder({
   order,
-  free,
+  aiDisabled,
   onSave,
   setSaving,
 }: {
   order: Order;
-  free: boolean;
+  aiDisabled: boolean;
   onSave: (order: Order) => void;
   setSaving: (saving: boolean) => void;
 }) {
@@ -108,7 +114,7 @@ export function ToolOrder({
   const [error, setError] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-  const rows = visible(custom, free);
+  const rows = visible(custom, aiDisabled);
   function move(from: MobileTool, to: MobileTool) {
     const next = [...custom];
     next.splice(custom.indexOf(from), 1);
@@ -229,24 +235,23 @@ function ToolRow({
           <GripVertical size={20} />
         </span>
         <span className="flex-1 py-2 text-sm [overflow-wrap:anywhere]">{t(tool.label)}</span>
-        <button
-          type="button"
-          className="icon-button aria-disabled:text-disabled active:bg-line"
-          aria-label={t('mobile.toolOrder.up') + ' ' + t(tool.label)}
-          aria-disabled={!previous}
-          onClick={() => previous && move(tool, previous)}
-        >
-          <ArrowUp size={18} />
-        </button>
-        <button
-          type="button"
-          className="icon-button aria-disabled:text-disabled active:bg-line"
-          aria-label={t('mobile.toolOrder.down') + ' ' + t(tool.label)}
-          aria-disabled={!next}
-          onClick={() => next && move(tool, next)}
-        >
-          <ArrowDown size={18} />
-        </button>
+        {(
+          [
+            { label: 'mobile.toolOrder.up', target: previous, Icon: ArrowUp },
+            { label: 'mobile.toolOrder.down', target: next, Icon: ArrowDown },
+          ] as const
+        ).map(({ label, target, Icon }) => (
+          <button
+            key={label}
+            type="button"
+            className="icon-button aria-disabled:text-disabled active:bg-line"
+            aria-label={t(label) + ' ' + t(tool.label)}
+            aria-disabled={!target}
+            onClick={() => target && move(tool, target)}
+          >
+            <Icon size={18} />
+          </button>
+        ))}
       </div>
     </li>
   );

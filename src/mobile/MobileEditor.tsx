@@ -317,7 +317,7 @@ function Studio({
   const [draft, setDraft] = useState(base);
   const resources = useResources(path, base);
   const [order, setOrder] = useToolOrder();
-  const free = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [tool, setTool] = useState<MobileTool>();
   const [selectedIndex, setIndex] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -958,15 +958,15 @@ function Studio({
                 />
               )}
               {sheet === 'tools' &&
-                (order ? (
-                  <ToolGrid order={order} free={free} openTool={openTool} />
+                (order !== undefined ? (
+                  <ToolGrid order={order} aiDisabled={aiDisabled} openTool={openTool} />
                 ) : (
                   <LoaderCircle className="mx-auto animate-spin" />
                 ))}
               {sheet === 'order' && order && (
                 <ToolOrder
                   order={order}
-                  free={free}
+                  aiDisabled={aiDisabled}
                   setSaving={setSaving}
                   onSave={(next) => {
                     setOrder(next);

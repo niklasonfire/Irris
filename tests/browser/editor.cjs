@@ -559,6 +559,14 @@ const desktopTools = [
   'Retouch',
 ];
 
+async function reloadTools(page, button) {
+  await page.reload();
+  await button('sample.NEF').click();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Tool order').waitFor();
+}
+
 async function toolNames(page) {
   const grid = page.getByRole('dialog', { name: 'Tools' }).getByRole('button').filter({ hasText: /./ });
   await grid.first().waitFor();
@@ -576,10 +584,7 @@ test('thematic tool order groups every tool once and keeps corrections together 
   await button('Thematic').click();
   await button('Confirm').click();
   await button('Tool order').waitFor();
-  await page.reload();
-  await button('sample.NEF').click();
-  await button('Edit Image').click();
-  await button('Tools').click();
+  await reloadTools(page, button);
   assert.deepEqual(await page.getByRole('heading', { level: 3 }).allTextContents(), [
     'Light',
     'Color',
@@ -614,10 +619,7 @@ test('custom tool order survives touch drag, reload and mode switches', async (t
   await button('Confirm').click();
   const expected = ['Exposure', 'Curves', 'Auto Adjust', ...desktopTools.slice(3)];
   assert.deepEqual(await toolNames(page), expected);
-  await page.reload();
-  await button('sample.NEF').click();
-  await button('Edit Image').click();
-  await button('Tools').click();
+  await reloadTools(page, button);
   assert.deepEqual(await toolNames(page), expected);
   for (const mode of ['RapidRAW', 'Custom']) {
     await button('Tool order').click();
@@ -671,4 +673,40 @@ test('tool order shows only available tools in all modes with AI disabled', asyn
   const names = await toolNames(page);
   assert.deepEqual(names.slice(11, 13), ['Chromatic Aberration', 'Noise Reduction']);
   assert.deepEqual(names.sort(), [...available].sort());
+});
+
+test('tool order retries a temporary storage failure without replacing the custom list', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1);
+  await button('Tool order').click();
+  await button('Custom').click();
+  await button('Move up Exposure').click();
+  await button('Confirm').click();
+  const expected = ['Exposure', 'Auto Adjust', ...desktopTools.slice(2)];
+  assert.deepEqual(await toolNames(page), expected);
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function () {
+      IDBFactory.prototype.open = open;
+      throw new DOMException('Storage temporarily unavailable', 'UnknownError');
+    };
+  });
+  await reloadTools(page, button);
+  assert.deepEqual(await toolNames(page), expected);
+});
+
+test('unreadable tool order keeps all tools accessible without offering to overwrite preferences', async (t) => {
+  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1);
+  await page.evaluate(() => {
+    IDBFactory.prototype.open = function () {
+      throw new DOMException('Storage unavailable', 'UnknownError');
+    };
+  });
+  await button('sample.NEF').click();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  assert.deepEqual(await toolNames(page), desktopTools);
+  assert.equal(await button('Tool order').count(), 0);
+  await page.getByRole('alert').filter({ hasText: 'Tool order' }).waitFor();
+  await button('Exposure').click();
+  await page.getByRole('heading', { name: 'Light' }).waitFor();
 });

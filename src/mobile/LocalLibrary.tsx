@@ -735,7 +735,7 @@ function LocalViewer({
           <LoaderCircle className="animate-spin" />
         )}
       </div>
-      <div className="viewer-header">
+      <div className="viewer-header" onPointerDown={handlers.onPointerDown}>
         <button className={button} aria-label={t('modals.culling.close')} onClick={info ? () => setInfo(false) : close}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>

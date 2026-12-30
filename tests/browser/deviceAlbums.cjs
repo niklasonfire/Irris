@@ -177,9 +177,11 @@ test('device preview is warmed from an adjacent local edit and reused on swipe',
   await page.getByRole('button', { name: 'edit.jpg' }).click();
   await page.getByRole('dialog').waitFor();
   assert.deepEqual(await page.evaluate(() => window.previews), ['1']);
-  await page.mouse.move(120, 300);
+  // A swipe starting just above the local action bar must also page to the next asset.
+  const bar = await page.getByRole('dialog').locator('.bottom-bar').boundingBox();
+  await page.mouse.move(120, bar.y - 8);
   await page.mouse.down();
-  await page.mouse.move(240, 300);
+  await page.mouse.move(240, bar.y - 8);
   await page.mouse.up();
   await page.getByAltText('camera.jpg', { exact: true }).evaluate((image) => image.decode());
   assert.deepEqual(await page.evaluate(() => window.previews), ['1']);

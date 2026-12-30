@@ -178,14 +178,21 @@
   }
 
   .viewer-header {
-    @apply relative order-first;
+    @apply relative order-first touch-none;
   }
 
   .viewer-area {
-    @apply relative mb-auto min-h-0 flex-1 touch-none overflow-hidden select-none;
+    @apply relative min-h-0 flex-1 touch-none overflow-hidden select-none;
     container-type: size;
-    /* Match the editor's header, dock and bottom bar through download and startup. */
-    max-height: calc(100% - 2 * var(--bar) - var(--dock));
+  }
+
+  /* The download sheet temporarily replaces the action bar. */
+  .viewer-area:has(~ .viewer-sheet) {
+    margin-bottom: var(--bar);
+  }
+
+  .editor-loading {
+    margin-bottom: calc(var(--bar) + var(--dock));
   }
 
   .editor-analytics {
@@ -193,7 +200,7 @@
   }
 
   .editor-workspace {
-    @apply relative flex min-h-0 flex-1 flex-col;
+    @apply relative flex min-h-0 flex-1 touch-none flex-col;
     container-type: size;
   }
 
@@ -203,8 +210,12 @@
 
   /* Tool content never participates in sizing the photo. */
   .editor-controls {
-    @apply relative flex shrink-0 flex-col justify-end;
+    @apply pointer-events-none relative flex shrink-0 flex-col justify-end;
     height: var(--dock);
+  }
+
+  .editor-controls > * {
+    pointer-events: auto;
   }
 
   .editor-shortcuts {
@@ -425,7 +436,7 @@
       --panel-width: clamp(176px, 33vw, 320px);
     }
 
-    .viewer-area,
+    .editor-loading,
     .editor-area {
       margin-inline-end: var(--panel-width);
     }
@@ -501,9 +512,13 @@
     /* Match fitPreview and keep the same centre as the editor beside the side panel. */
     --fit-height: calc(100cqh - min(32px, 25cqh));
     --fit-width: min(100cqw, var(--fit-height) * var(--photo-aspect, 1000));
-    --room: calc((100cqw - var(--fit-width) * var(--zoom, 1)) / 2);
     width: var(--fit-width);
     max-height: var(--fit-height);
+    inset-inline-start: calc((100cqw - var(--fit-width)) / 2);
+  }
+
+  .editor-loading .viewer-image {
+    --room: calc((100cqw - var(--fit-width)) / 2);
     inset-inline-start: calc((100cqw - var(--fit-width)) / 2 + clamp(0px, var(--room), var(--panel-width) / 2));
   }
 

@@ -178,7 +178,15 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   await button('Tools').waitFor();
   const confirmed = await bounds(image);
   const startup = await page.evaluate(() => window.startupFrames);
-  for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, editing, confirmed })) {
+  // The viewer uses all space between its bars. Only editing reserves a tool dock.
+  const top = (insets.top ?? 0) + 56;
+  const bottom = viewport.height - (insets.bottom ?? 0) - 56;
+  const height = Math.min(viewport.width * 0.75, bottom - top - 32);
+  assert.ok(Math.abs(opened.y + opened.height / 2 - (top + bottom) / 2) < 0.5);
+  assert.ok(Math.abs(opened.x + opened.width / 2 - viewport.width / 2) < 0.5);
+  assert.ok(Math.abs(opened.height - height) < 0.5);
+  assert.deepEqual(downloading, opened);
+  for (const [phase, rect] of Object.entries({ loading, ...startup, ready, editing, confirmed })) {
     assert.ok(Math.abs(rect.x + rect.width / 2 - (expected.centerX ?? viewport.width / 2)) < 0.5, phase);
     assert.ok(Math.abs(rect.y - expected.y) < 0.5, phase + ' top ' + rect.y);
     assert.ok(Math.abs(rect.height - expected.height) < 0.5, phase);
@@ -186,7 +194,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   }
 }
 
-test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
+test('download keeps the centred viewer frame and editor startup uses the tool frame', async (t) => {
   await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 190.9, height: 270 });
 });
 
@@ -194,11 +202,11 @@ test('a height-limited photo keeps its size when opening Auto Adjust and confirm
   await checkPhotoPosition(t, { width: 720, height: 360 }, {}, { y: 72, height: 160 });
 });
 
-test('a wide photo keeps clear of the landscape panel before and after the editor opens', async (t) => {
+test('a wide photo uses the full viewer and leaves room for the landscape panel when editing', async (t) => {
   await checkPhotoPosition(t, { width: 700, height: 500 }, {}, { y: 72, height: 300, centerX: 269 });
 });
 
-test('the viewer and editor reduce the top inset equally on a short screen', async (t) => {
+test('the viewer and editor centre in their own free space on a short screen', async (t) => {
   await checkPhotoPosition(t, { width: 640, height: 280 }, {}, { y: 70, height: 84 });
 });
 
@@ -309,6 +317,36 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
   for (const frame of frames) assert.deepEqual(frame, { ...rect, more: true });
   await menu.getByRole('button', { pressed: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions), [['mobile_immich_unpin', 'b']]);
+});
+
+test('the viewer centres the photo in the free space and accepts swipes next to either toolbar', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: 48 } });
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg' }).tap();
+  const viewer = page.getByRole('dialog');
+  const photo = viewer.getByAltText('b.jpg');
+  await photo.evaluate((img) => img.decode());
+  const header = await viewer.locator('.viewer-header').boundingBox();
+  const bar = await viewer.locator('.bottom-bar').boundingBox();
+  const bounds = await photo.boundingBox();
+  assert.ok(Math.abs(bounds.y * 2 + bounds.height - (header.y + header.height + bar.y)) < 1);
+  async function swipe(x, y, dx, next) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await viewer.getByAltText(next).evaluate((img) => img.decode());
+  }
+  await swipe(250, bar.y - 8, -110, 'c.jpg');
+  await swipe(110, header.y + header.height + 8, 110, 'b.jpg');
+  await swipe(178, header.y + 24, -98, 'c.jpg');
+  await page.setViewportSize({ width: 800, height: 360 });
+  await swipe(640, 150, 100, 'b.jpg');
 });
 
 test('offline viewer warms both adjacent previews after the current photo and reuses them in both directions', async (t) => {

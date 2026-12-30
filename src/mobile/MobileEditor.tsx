@@ -328,7 +328,7 @@ function Studio({
   const [view, setView] = useState(fitView);
   const [scale, setScale] = useState(1);
   const area = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0, centerOffset: 0 });
+  const [size, setSize] = useState({ width: 0, height: 0, centerOffset: 0, workspaceWidth: 0 });
   const [aspect, setAspect] = useState(image.width / image.height);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
@@ -408,7 +408,12 @@ function Studio({
     function measure() {
       const { width, height, left } = target.getBoundingClientRect();
       const bounds = target.parentElement!.getBoundingClientRect();
-      setSize({ width, height, centerOffset: bounds.left - left + (bounds.width - width) / 2 });
+      setSize({
+        width,
+        height,
+        workspaceWidth: bounds.width,
+        centerOffset: bounds.left - left + (bounds.width - width) / 2,
+      });
     }
     measure();
     const observer = new ResizeObserver(() => {
@@ -591,7 +596,7 @@ function Studio({
       const scale = param.scale?.toPosition ?? Number;
       const fromPosition = param.scale?.fromPosition ?? Number;
       const next = fromPosition(
-        scale(param.read(touch.start)) + (dx * (scale(param.max) - scale(param.min)) * 0.4) / size.width,
+        scale(param.read(touch.start)) + (dx * (scale(param.max) - scale(param.min)) * 0.4) / size.workspaceWidth,
       );
       setDragging(true);
       setDraft(param.write(touch.start, steppedValue(next, param)));
@@ -636,7 +641,7 @@ function Studio({
   }
   return (
     <>
-      <div inert={!!sheet || saving} className="relative isolate flex min-h-0 flex-1 flex-col">
+      <div inert={!!sheet || saving} className="editor-studio relative isolate flex min-h-0 flex-1 flex-col">
         <header className="flex min-h-(--photo-header) shrink-0 items-center px-2">
           {tool ? (
             <>
@@ -714,7 +719,7 @@ function Studio({
           )}
         </header>
         {analytics && (
-          <div className={'editor-analytics shrink-0 ' + (tool ? '[@media(max-height:500px)]:hidden' : '')}>
+          <div className="editor-analytics shrink-0" data-editing={!!tool}>
             <Waveform
               touch
               displayMode={channel}

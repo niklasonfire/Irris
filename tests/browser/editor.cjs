@@ -119,10 +119,11 @@ async function openLight(t, viewport, photo, scale) {
   const slider = editor.getByRole('slider');
   await slider.waitFor();
   // Opening Light replaces the image source. Decode the tool preview once it is ready.
-  await editor.getByRole('button', { name: 'Confirm', exact: true, disabled: false }).waitFor();
+  const ready = () => editor.getByRole('button', { name: 'Confirm', exact: true, disabled: false }).waitFor();
+  await ready();
   const image = editor.locator('img').first();
   await image.evaluate((img) => img.decode());
-  return { page, button, editor, slider, image };
+  return { page, button, editor, slider, image, ready };
 }
 
 test('Light keeps the photo above its controls and preserves the top edge on cancel', async (t) => {
@@ -461,12 +462,12 @@ test('Auto in Light limits its edits to basic corrections while global Auto can 
 });
 
 for (const viewport of [
+  { width: 320, height: 480 },
   { width: 360, height: 780 },
   { width: 780, height: 360 },
 ]) {
   test(`Exposure and Color Grading keep the fitted photo and the panned zoom at ${viewport.width}×${viewport.height}`, async (t) => {
-    const { page, button, editor, image } = await openLight(t, viewport, { width: 600, height: 800 }, 1);
-    const ready = () => editor.getByRole('button', { name: 'Confirm', disabled: false }).waitFor();
+    const { page, button, image, ready } = await openLight(t, viewport, { width: 600, height: 800 }, 1);
     async function compareTools() {
       const expected = await image.boundingBox();
       for (const [action, tool] of [
@@ -502,6 +503,8 @@ for (const viewport of [
     await compareTools();
     if (viewport.width > viewport.height) {
       assert.ok((await visiblePart(image)).width > 300, 'zoom can use the space opposite the tool panel');
+    }
+    if (viewport.height <= 500) {
       await button('Cancel').click();
       await button('Toggle Analytics Display').click();
       await button('Tools').click();
@@ -511,3 +514,13 @@ for (const viewport of [
     }
   });
 }
+
+test('the landscape side panel leaves exposure swipe sensitivity unchanged', async (t) => {
+  const { page, slider } = await openLight(t, { width: 780, height: 360 }, { width: 600, height: 400 }, 1);
+  const ruler = await slider.boundingBox();
+  await page.mouse.move(ruler.x + 48, ruler.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(ruler.x + 243, ruler.y + 24);
+  await page.mouse.up();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '1');
+});

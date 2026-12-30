@@ -119,7 +119,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
       <div className="flex flex-wrap items-center justify-center gap-3 px-1 pb-3 landscape:py-2">
         <svg
           viewBox="0 0 255 255"
-          className="size-[min(40vw,22dvh,148px)] landscape:size-[min(30dvh,28vw,288px)] shrink-0 touch-none overflow-visible bg-control"
+          className="size-[min(40vw,22dvh,var(--tool-height)-12px)] landscape:size-[min(30dvh,28vw,288px)] shrink-0 touch-none overflow-visible bg-control"
           onPointerDown={start}
           onLostPointerCapture={stop}
           onPointerMove={(e) => {

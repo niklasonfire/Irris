@@ -163,6 +163,12 @@
     max-height: calc(100% - var(--photo-header) - var(--photo-controls));
   }
 
+  .editor-studio {
+    --panel-width: min(32%, 320px);
+    --parameter-row: calc(var(--spacing-touch) + 2 * var(--spacing));
+    --tool-height: calc(3 * var(--spacing-touch) + var(--spacing-gutter));
+  }
+
   .editor-analytics {
     height: min(11rem, 28%);
   }
@@ -171,7 +177,7 @@
     @apply relative grid min-h-0 flex-1;
     grid-template-columns: minmax(0, 1fr);
     /* Two touch rows plus one padded row, or the full colour wheel. */
-    grid-template-rows: minmax(0, 1fr) 160px;
+    grid-template-rows: minmax(0, 1fr) var(--tool-height);
   }
 
   .editor-controls {
@@ -185,10 +191,32 @@
     }
   }
 
+  @media (max-height: 500px) {
+    .editor-analytics[data-editing='true'] {
+      display: none;
+    }
+  }
+
+  @media (orientation: portrait) and (max-height: 500px) {
+    /* Share the reserved space with resource notices while no tool is open. */
+    .editor-analytics[data-editing='false'] {
+      order: 1;
+      height: calc(var(--tool-height) - var(--parameter-row));
+    }
+
+    .editor-analytics[data-editing='false'] + .editor-workspace {
+      grid-template-rows: minmax(0, 1fr) var(--parameter-row);
+    }
+
+    .editor-studio nav.bottom-bar {
+      order: 2;
+    }
+  }
+
   @media (orientation: landscape) and (max-height: 500px) {
     .editor-analytics {
       @apply absolute end-0 top-14 bottom-28 z-10 h-auto overflow-x-auto;
-      width: min(32%, 320px);
+      width: var(--panel-width);
     }
 
     .editor-analytics > * {
@@ -198,8 +226,7 @@
 
   @media (orientation: landscape) {
     .editor-workspace {
-      --panel-width: min(32%, 320px);
-      grid-template-rows: minmax(0, 1fr) 56px;
+      grid-template-rows: minmax(0, 1fr) var(--parameter-row);
     }
 
     .editor-area {
@@ -211,7 +238,8 @@
     }
 
     .editor-panel {
-      @apply absolute end-0 top-0 bottom-14 overflow-y-auto overscroll-contain;
+      @apply absolute end-0 top-0 overflow-y-auto overscroll-contain;
+      bottom: var(--parameter-row);
       width: var(--panel-width);
     }
   }

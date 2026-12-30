@@ -76,7 +76,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
       <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-12 animate-spin text-accent" />
     );
   if (!albums.length)
-    return <p className="p-5 text-muted">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>;
+    return <p className="p-gutter text-muted">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>;
 
   return (
     <>
@@ -130,15 +130,11 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
       </div>
       {selected && (
         <div className="flex h-full flex-col">
-          <div className="flex items-center gap-2 px-2">
-            <button
-              className="grid size-12 shrink-0 place-items-center"
-              aria-label={t('video.nesting.back')}
-              onClick={() => onSelect()}
-            >
+          <div className="screen-header">
+            <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => onSelect()}>
               <ArrowLeft className="rtl:rotate-180" />
             </button>
-            <h2 className="truncate text-lg font-medium">{selected.albumName}</h2>
+            <h2 className="truncate">{selected.albumName}</h2>
           </div>
           <OfflineAlbum
             key={selected.id}

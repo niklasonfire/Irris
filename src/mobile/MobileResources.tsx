@@ -63,7 +63,7 @@ export function ImportResource({
     <>
       <button
         disabled={loading}
-        className="flex min-h-touch shrink-0 items-center gap-2 rounded-control px-3 text-accent disabled:opacity-40"
+        className="flex min-h-touch shrink-0 items-center gap-2 rounded-control px-3 text-accent"
         onClick={pick}
       >
         <Import size={18} />
@@ -166,7 +166,7 @@ function LutPanel({ draft, setDraft }: ToolProps) {
         <ImportResource refresh={refresh} />
         <button
           disabled={busy || !draft.lutPath}
-          className="mode-button disabled:opacity-40"
+          className="mode-button"
           onClick={() =>
             setDraft({
               ...draft,

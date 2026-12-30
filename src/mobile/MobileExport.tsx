@@ -72,7 +72,7 @@ export default function MobileExport({
         <button
           key={label}
           disabled={resources.missing?.length !== 0 || !run}
-          className="flex min-h-14 w-full items-center gap-4 rounded-control px-4 text-start active:bg-white/10 disabled:opacity-40"
+          className="flex min-h-14 w-full items-center gap-4 rounded-control px-4 text-start active:bg-white/10"
           onClick={async () => {
             if (!run || resources.missing?.length !== 0) return;
             setSaving(true);

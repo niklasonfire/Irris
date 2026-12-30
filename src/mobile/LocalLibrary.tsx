@@ -294,7 +294,7 @@ export default function LocalLibrary({
   // Metadata can point at a different asset until the device checksum is known.
   const provisional = selected && camera && !device.checksums[selected] && (device.scanning || camera.original);
   const action = (
-    <div className="grid grid-cols-3 gap-2 text-sm font-medium">
+    <div className="flex gap-2 text-sm font-medium">
       {device.toggle}
       <button disabled={importing} onClick={() => void pick(pickFolder)} className="gallery-action">
         <FolderOpen size={20} />
@@ -303,7 +303,7 @@ export default function LocalLibrary({
       <button
         disabled={importing}
         onClick={() => void pick(pickPhotos)}
-        className="gallery-action bg-marker text-canvas active:bg-marker/80"
+        className="gallery-action bg-marker text-canvas active:bg-amber-400"
       >
         <ImagePlus size={20} />
         {t('library.jobs.kinds.import')}
@@ -408,7 +408,7 @@ export default function LocalLibrary({
                     </button>
                     {localTarget && (
                       <button
-                        className="min-h-touch text-accent disabled:opacity-40"
+                        className="min-h-touch text-accent"
                         disabled={!selection.length || selection.some((path) => path.includes('?vc='))}
                         onClick={() => enqueue(selection)}
                       >
@@ -416,7 +416,7 @@ export default function LocalLibrary({
                       </button>
                     )}
                     <button
-                      className="min-h-touch text-accent disabled:opacity-40"
+                      className="min-h-touch text-accent"
                       disabled={!selection.length}
                       onClick={() => setChoosing(true)}
                     >
@@ -554,13 +554,13 @@ export default function LocalLibrary({
         />
       </div>
       {choosing && selection && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/70">
+        <div className="sheet-backdrop fixed z-20">
           <section
             role="dialog"
             aria-modal="true"
             aria-label={t('contextMenus.merge.title')}
             inert={merge.isOpen || !!collage}
-            className="flex max-h-[90%] w-full max-w-xl flex-col overflow-y-auto rounded-t-sheet bg-sheet p-4 text-sm [&>button]:min-h-touch [&>button]:disabled:opacity-40"
+            className="sheet-panel overflow-y-auto text-sm"
           >
             {merges.map(([kind, label, max]) => (
               <button
@@ -580,34 +580,36 @@ export default function LocalLibrary({
           </section>
         </div>
       )}
-      <Suspense fallback={<LoaderCircle className="fixed inset-0 z-50 m-auto animate-spin" />}>
-        {merge.isOpen && (
-          <MergeModal
-            state={merge}
-            loadingImageUrl={null}
-            onStart={actions.handleStartMerge}
-            onSettingsChange={actions.handleMergeSettingsChange}
-            onSave={actions.handleSaveMerge}
-            onClose={closeMergeModal}
-            onOpenFile={(path) => {
-              setChoosing(false);
-              setSelection(undefined);
-              setEditing(true);
-              setLinked(undefined);
-              setExported(undefined);
-              onSelect(path);
-            }}
-          />
-        )}
-        {collage && (
-          <CollageModal
-            isOpen
-            sourceImages={collage}
-            onClose={() => setCollage(undefined)}
-            onSave={actions.handleSaveCollage}
-          />
-        )}
-      </Suspense>
+      <div className="composite-dialogs">
+        <Suspense fallback={<LoaderCircle className="fixed inset-0 z-50 m-auto animate-spin" />}>
+          {merge.isOpen && (
+            <MergeModal
+              state={merge}
+              loadingImageUrl={null}
+              onStart={actions.handleStartMerge}
+              onSettingsChange={actions.handleMergeSettingsChange}
+              onSave={actions.handleSaveMerge}
+              onClose={closeMergeModal}
+              onOpenFile={(path) => {
+                setChoosing(false);
+                setSelection(undefined);
+                setEditing(true);
+                setLinked(undefined);
+                setExported(undefined);
+                onSelect(path);
+              }}
+            />
+          )}
+          {collage && (
+            <CollageModal
+              isOpen
+              sourceImages={collage}
+              onClose={() => setCollage(undefined)}
+              onSave={actions.handleSaveCollage}
+            />
+          )}
+        </Suspense>
+      </div>
       {selected && editing && (
         <MobileEditor
           key={selected}

@@ -45,7 +45,7 @@ export function ImportResults({ batch, close, upload }: Props) {
             )}
             {upload && saved > 0 && (
               <button
-                className="ms-auto min-h-touch text-accent disabled:opacity-40"
+                className="ms-auto min-h-touch text-accent"
                 disabled={!selected.length}
                 onClick={() => upload(selected)}
               >

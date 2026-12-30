@@ -79,16 +79,20 @@
 
 @layer components {
   .gallery-action {
-    @apply flex min-h-16 min-w-0 flex-col items-center justify-start gap-1 rounded-xl bg-control px-1 pt-3 pb-2 text-center leading-4 transition-colors active:bg-line disabled:opacity-50;
-    overflow-wrap: anywhere;
+    @apply flex min-h-16 min-w-touch flex-[1_1_min-content] flex-col items-center justify-start gap-1 rounded-xl bg-control px-1 pt-3 pb-2 text-center leading-4 transition-colors active:bg-line;
+    overflow-wrap: break-word;
   }
 
   .icon-button {
     @apply grid size-touch shrink-0 place-items-center rounded-control;
   }
 
+  .icon-button:is([aria-pressed='true'], [aria-expanded='true']) {
+    @apply bg-control ring-1 ring-current ring-inset;
+  }
+
   .primary-button {
-    @apply flex min-h-touch items-center justify-center gap-2 rounded-control bg-control px-gutter py-2 font-medium text-ink;
+    @apply flex min-h-touch items-center justify-center gap-2 rounded-control bg-control px-gutter py-2 font-medium text-ink active:bg-line;
   }
 
   .mode-button {
@@ -123,9 +127,20 @@
     @apply size-6 shrink-0;
   }
 
+  .composite-dialogs {
+    display: contents;
+  }
+
+  .composite-dialogs > .fixed,
+  .sheet-backdrop,
+  .safe-area,
   .app-screen,
   .photo-screen {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .app-screen,
+  .photo-screen {
     background-image: linear-gradient(to top, var(--color-panel) env(safe-area-inset-bottom), transparent 0);
   }
 
@@ -153,9 +168,13 @@
     --photo-controls: calc(2 * var(--spacing-touch) + 4 * var(--spacing));
   }
 
+  .screen-header,
   .viewer-header {
-    @apply relative order-first flex shrink-0 items-center gap-2 px-2 text-lg font-medium;
-    min-height: var(--photo-header);
+    @apply flex min-h-14 shrink-0 items-center gap-2 px-2 text-lg font-medium;
+  }
+
+  .viewer-header {
+    @apply relative order-first;
   }
 
   .viewer-area {
@@ -252,6 +271,26 @@
     max-height: calc(100% - 2 * var(--inset));
   }
 
+  /* Shared RapidRAW merge and collage panels otherwise size against the full viewport. */
+  .composite-dialogs > .fixed > div {
+    max-height: 100%;
+  }
+
+  .sheet-backdrop {
+    @apply inset-0 flex items-end justify-center bg-black/40;
+  }
+
+  .sheet-panel {
+    @apply flex max-h-[85%] w-full max-w-xl flex-col rounded-t-sheet bg-sheet p-gutter;
+  }
+
+  .viewer-sheet {
+    @apply absolute mx-auto overflow-auto rounded-t-sheet bg-sheet;
+    left: env(safe-area-inset-left);
+    right: env(safe-area-inset-right);
+    bottom: env(safe-area-inset-bottom);
+  }
+
   .viewer-actions {
     @apply flex max-h-[50%] shrink-0 flex-col overflow-y-auto text-center;
   }
@@ -266,7 +305,11 @@
 }
 
 @layer utilities {
-  button:enabled:active {
+  :where(button:enabled:active) {
+    @apply bg-control;
+  }
+
+  .gallery-action:disabled {
     @apply bg-control;
   }
 

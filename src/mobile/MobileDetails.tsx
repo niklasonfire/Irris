@@ -44,7 +44,7 @@ function Centre({ stage, zoom, startStroke, draft, setDraft }: ToolProps) {
   );
 }
 
-const button = 'mode-button disabled:opacity-40';
+const button = 'mode-button';
 
 function ModelSwitch({
   model,

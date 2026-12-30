@@ -22,7 +22,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
   const [category, setCategory] = useState<'person' | 'city'>();
   if (timeline.offline && !selection)
     return (
-      <p role="status" className="p-5 text-accent">
+      <p role="status" className="p-gutter text-accent">
         {t('immich.sync.offline')}
       </p>
     );
@@ -72,15 +72,11 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
       </div>
       {selection && (
         <div className="flex h-full flex-col">
-          <div className="flex items-center gap-2 px-2">
-            <button
-              className="grid size-12 shrink-0 place-items-center"
-              aria-label={t('video.nesting.back')}
-              onClick={() => onSelect()}
-            >
+          <div className="screen-header">
+            <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => onSelect()}>
               <ArrowLeft className="rtl:rotate-180" />
             </button>
-            <h2 className="truncate text-lg font-medium">{selection.label}</h2>
+            <h2 className="truncate">{selection.label}</h2>
           </div>
           <div className="min-h-0 flex-1">
             <ImmichLibrary timeline={timeline} search={selection} />

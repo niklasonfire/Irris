@@ -710,3 +710,68 @@ test('unreadable tool order keeps all tools accessible without offering to overw
   await button('Exposure').click();
   await page.getByRole('heading', { name: 'Light' }).waitFor();
 });
+
+test('photo title and back target stay aligned from viewer to editor', async (t) => {
+  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1);
+  await button('sample.NEF').click();
+  const title = (dialog) =>
+    dialog.getByText('sample.NEF', { exact: true }).evaluate((text) => {
+      const { x, y } = text.getBoundingClientRect();
+      return { x, y, font: getComputedStyle(text).fontSize };
+    });
+  const viewer = page.getByRole('dialog', { name: 'sample.NEF' });
+  const before = await title(viewer);
+  const close = await viewer.getByRole('button', { name: 'Close' }).boundingBox();
+  await button('Edit Image').click();
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  await button('Tools').waitFor();
+  assert.deepEqual(await title(editor), before);
+  assert.deepEqual(await editor.getByRole('button', { name: 'Close' }).boundingBox(), close);
+});
+
+test('Metadata indicates expansion and keeps details above system navigation', async (t) => {
+  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1, 48);
+  await button('sample.NEF').click();
+  const info = button('Metadata');
+  const paint = () => info.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const closed = await paint();
+  await info.click();
+  const details = await page.getByRole('definition').last().boundingBox();
+  assert.ok(details.y + details.height <= 780 - 48);
+  assert.notEqual(await paint(), closed);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByRole('definition').last().waitFor({ state: 'hidden' });
+  assert.equal(await paint(), closed);
+});
+
+async function openMerge(t) {
+  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1, 48);
+  await button('Select items').click();
+  await button('sample.NEF').click();
+  await button('Merge · 1').click();
+  return { page, button };
+}
+
+test('Merge keeps Cancel clear of Android navigation and disabled choices readable', async (t) => {
+  const { page } = await openMerge(t);
+  const dialog = page.getByRole('dialog', { name: 'Merge' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  const bounds = await cancel.boundingBox();
+  assert.ok(bounds.y + bounds.height <= 780 - 48);
+  const hdr = dialog.getByRole('button', { name: 'Merge to HDR' });
+  assert.equal(await hdr.isDisabled(), true);
+  assert.equal(await hdr.evaluate((el) => getComputedStyle(el).opacity), '1');
+  await cancel.click();
+  await dialog.waitFor({ state: 'hidden' });
+});
+
+test('Frame Editor keeps its error footer above Android navigation', async (t) => {
+  const { page, button } = await openMerge(t);
+  await page.evaluate(() => (window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: 'android' }));
+  await button('Frame Editor').click();
+  const close = button('Close');
+  await close.waitFor();
+  await close.hover();
+  const bounds = await close.boundingBox();
+  assert.ok(bounds.y + bounds.height <= 780 - 48);
+});

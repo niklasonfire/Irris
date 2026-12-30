@@ -77,16 +77,18 @@ function LogView({ close }: { close: () => void }) {
   return (
     <dialog
       ref={dialog}
-      onClose={close}
+      onClose={(event) => {
+        if (!event.currentTarget.open) close();
+      }}
       aria-label={t('mobile.diagnostics.title')}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-canvas text-ink backdrop:bg-black"
+      className="safe-area fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-canvas text-ink backdrop:bg-black"
     >
-      <div className="mx-auto flex h-full max-w-2xl flex-col gap-3 p-4">
-        <div className="flex items-center gap-3">
+      <div className="mx-auto flex h-full max-w-2xl flex-col gap-3 px-gutter pb-4">
+        <header className="screen-header -mx-gutter">
           <button type="button" aria-label={t('modals.culling.close')} onClick={close} className="icon-button">
             <ArrowLeft className="rtl:rotate-180" />
           </button>
-          <h2 className="flex-1 text-lg font-medium">{t('mobile.diagnostics.title')}</h2>
+          <h2 className="flex-1 [overflow-wrap:anywhere]">{t('mobile.diagnostics.title')}</h2>
           <button
             type="button"
             className="icon-button"
@@ -94,9 +96,9 @@ function LogView({ close }: { close: () => void }) {
             aria-label={t('settings.data.refresh')}
             onClick={() => void update()}
           >
-            <RefreshCw size={20} />
+            <RefreshCw />
           </button>
-        </div>
+        </header>
         <Switch
           role="switch"
           checked={!!report?.enabled}
@@ -123,7 +125,7 @@ function LogView({ close }: { close: () => void }) {
           <button
             type="button"
             disabled={busy || !text}
-            className="flex min-h-touch items-center gap-2 rounded-control px-4 disabled:opacity-40"
+            className="flex min-h-touch items-center gap-2 rounded-control px-4"
             onClick={() => void update({ clear: true })}
           >
             <Trash2 size={18} />

@@ -170,7 +170,7 @@ export function MobileAiMask(props: ComponentProps & { inpaint?: boolean }) {
         model.ready &&
         !subject && (
           <button
-            className="min-h-touch w-full rounded-control bg-accent/10 px-3 text-sm text-accent disabled:opacity-40"
+            className="min-h-touch w-full rounded-control bg-accent/10 px-3 text-sm text-accent"
             disabled={(text && !prompt.trim()) || (face && !parts.length)}
             onClick={() => generate()}
           >

@@ -141,17 +141,13 @@ export default function ImmichConflict({ scope, assetId, close, resolved, error 
     <dialog
       ref={dialog}
       onCancel={(event) => dismiss(event.nativeEvent)}
-      className="fixed inset-0 size-full max-h-none max-w-none bg-black p-3 text-white"
+      aria-label={revision ? t('mobile.compare.updated') : t('mobile.compare.choose')}
+      className="safe-area fixed inset-0 size-full max-h-none max-w-none bg-canvas text-ink"
     >
-      <div className="flex h-full flex-col gap-3">
-        <div className="flex items-center gap-2 text-sm">
+      <div className="flex h-full flex-col gap-3 px-gutter pb-4">
+        <div className="screen-header -mx-gutter ps-gutter [overflow-wrap:anywhere]">
           <h2 className="grow">{revision ? t('mobile.compare.updated') : t('mobile.compare.choose')}</h2>
-          <button
-            disabled={saving}
-            className="grid size-12 shrink-0 place-items-center"
-            onClick={close}
-            aria-label={t('modals.confirm.cancel')}
-          >
+          <button disabled={saving} className="icon-button" onClick={close} aria-label={t('modals.confirm.cancel')}>
             <X />
           </button>
         </div>
@@ -183,7 +179,7 @@ export default function ImmichConflict({ scope, assetId, close, resolved, error 
               <button
                 key={url}
                 disabled={saving}
-                className="flex min-h-0 flex-col items-center gap-2 rounded-control bg-sheet p-2 text-sm active:bg-control disabled:opacity-50"
+                className="flex min-h-touch flex-col items-center gap-2 rounded-control bg-sheet p-2 text-sm active:bg-control"
                 onClick={() => void choose(i === 1)}
               >
                 <img className="min-h-0 w-full flex-1 object-contain" src={url} alt="" />

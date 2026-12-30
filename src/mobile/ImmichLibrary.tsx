@@ -489,7 +489,7 @@ export function ImmichLibrary({
             >
               {local?.toolbar}
               {!items.length && !result.more && (!local || local.images) && (
-                <p className="p-5 text-muted">
+                <p className="p-gutter text-muted">
                   {t(
                     search
                       ? 'library.search.noResults'

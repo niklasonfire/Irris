@@ -193,7 +193,7 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
             </button>
             {!parametric && (
               <button
-                className={chip + ' disabled:opacity-30'}
+                className={chip}
                 aria-label={t('settings.data.delete')}
                 disabled={points.length <= 2}
                 onClick={() => {

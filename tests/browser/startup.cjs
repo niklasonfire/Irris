@@ -67,7 +67,7 @@ function installBackend(mode) {
         case 'get_or_create_internal_library_root':
           return '/photos';
         case 'load_settings':
-          return { language: 'en' };
+          return { language: mode === 'german' ? 'de' : 'en' };
         case 'mobile_immich_thumbnail':
           return thumbnail;
         default:
@@ -295,4 +295,57 @@ test('the album list and its empty offline page recover after separate outages',
   await button('Travel').click();
   await recover();
   await button('lake.jpg').waitFor();
+});
+
+test('gallery actions keep Gerätealben intact at 320px with enlarged text', async (t) => {
+  const page = await start(t, 'german');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '125%'));
+  const albums = buttons(page)('Gerätealben');
+  const lines = await albums.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button.lastChild);
+    return range.getClientRects().length;
+  });
+  assert.equal(lines, 1);
+});
+
+test('Render log places Close in the same touch target as the photo viewer', async (t) => {
+  const page = await start(t, 'offline');
+  const button = buttons(page);
+  await button('cached-0.jpg').click();
+  const close = button('Close');
+  const viewer = await close.boundingBox();
+  await close.click();
+  await button('Immich').click();
+  await button('Render log').click();
+  assert.deepEqual(await close.boundingBox(), viewer);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+});
+
+test('Import remains legible while pressed', async (t) => {
+  const page = await start(t, 'offline');
+  const action = buttons(page)('Import');
+  await action.hover();
+  await page.mouse.down();
+  await action.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
+  const contrast = await action.evaluate((el) => {
+    // Convert CSS colors (including OKLCH) to sRGB before measuring contrast.
+    const ctx = document.createElement('canvas').getContext('2d');
+    const luminance = (color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (channel) => {
+        const c = channel / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(el);
+    const a = luminance(style.color);
+    const b = luminance(style.backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+  assert.ok(contrast >= 4.5, 'pressed Import contrast: ' + contrast);
 });

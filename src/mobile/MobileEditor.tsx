@@ -645,12 +645,10 @@ function Studio({
   return (
     <>
       <div inert={!!sheet || saving} className="editor-studio relative isolate flex min-h-0 flex-1 flex-col">
-        <header className="flex min-h-(--photo-header) shrink-0 items-center px-2">
+        <header className="screen-header gap-0">
           {tool ? (
             <>
-              <h2 className="mx-2 flex-1 truncate text-lg font-medium">
-                {t(light ? 'mobile.editor.light' : tool.label)}
-              </h2>
+              <h2 className="mx-2 flex-1 truncate">{t(light ? 'mobile.editor.light' : tool.label)}</h2>
               {light && <LightHistory draft={draft} setDraft={setDraft} busy={pending || dragging || original} />}
               <button
                 className="icon-button touch-manipulation"
@@ -685,9 +683,9 @@ function Studio({
               <button className={iconButton} aria-label={t('modals.culling.close')} onClick={cancel}>
                 <ArrowLeft className="rtl:rotate-180" />
               </button>
-              <span className="mx-1 flex-1 truncate text-sm text-muted">{path.split('/').pop()}</span>
+              <span className="mx-2 flex-1 truncate">{path.split('/').pop()}</span>
               <button
-                className={iconButton + ' aria-pressed:bg-control aria-pressed:ring-1 aria-pressed:ring-inset'}
+                className={iconButton}
                 aria-pressed={analytics}
                 aria-label={t('editor.masks.toggleAnalyticsTooltip')}
                 onClick={() => setAnalytics(!analytics)}
@@ -878,7 +876,7 @@ function Studio({
             )}
             {Panel && param && (
               <button
-                className={iconButton + ' aria-expanded:bg-control aria-expanded:ring-1 aria-expanded:ring-inset'}
+                className={iconButton}
                 aria-expanded={expanded}
                 aria-label={t('library.folders.tooltips.moreOptions')}
                 onClick={() => setExpanded(!expanded)}
@@ -910,18 +908,13 @@ function Studio({
       </div>
       {sheet && (
         <div
-          className="absolute inset-0 flex items-end bg-black/40 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+          className="sheet-backdrop absolute"
           onClick={(event) => {
             if (event.target === event.currentTarget) cancel();
           }}
         >
-          <section
-            role="dialog"
-            aria-label={t(titles[sheet])}
-            aria-modal="true"
-            className="mx-auto flex max-h-[85%] w-full max-w-xl flex-col rounded-t-sheet bg-sheet p-3 shadow-xl"
-          >
-            <header className="flex items-center justify-between gap-2 ps-4 font-medium">
+          <section role="dialog" aria-label={t(titles[sheet])} aria-modal="true" className="sheet-panel">
+            <header className="flex items-center justify-between gap-2 font-medium">
               <h2 className="me-auto [overflow-wrap:anywhere]">{t(titles[sheet])}</h2>
               {sheet === 'tools' && order && (
                 <button

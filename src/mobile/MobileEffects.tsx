@@ -38,7 +38,7 @@ import { ToolSwitch } from './ToolControls';
 import { useImageCoordinates } from './useImageCoordinates';
 
 const row = 'tool-row px-3 py-1 text-sm';
-const button = 'mode-button shrink-0 disabled:opacity-40';
+const button = 'mode-button shrink-0';
 const amount = 'adjustments.effects.amount';
 const spatial = {
   lensBlur: { key: Effect.LensBlurDepthMap, flag: Effect.LensBlurEnabled, label: 'adjustments.effects.lensBlur' },

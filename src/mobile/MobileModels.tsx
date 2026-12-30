@@ -164,7 +164,7 @@ export function MobileAiSettings() {
         <button
           disabled={saving || (value === 'ai-connector' && !host.trim())}
           onClick={save}
-          className="min-h-touch px-2 text-accent disabled:opacity-40"
+          className="min-h-touch px-2 text-accent"
         >
           {t(value === provider && host.trim() === address ? 'immich.settings.saved' : 'immich.settings.save')}
         </button>

@@ -13,7 +13,7 @@ import {
   CloudOff,
   CloudDownload,
   CloudCheck,
-  Pencil,
+  SlidersHorizontal,
   ArrowLeft,
   LoaderCircle,
   Info,
@@ -287,11 +287,11 @@ export function PhotoInfo({
   const { t, i18n } = useTranslation();
   const date = photo.fileCreatedAt ? new Date(photo.fileCreatedAt) : null;
   return (
-    <section className="absolute inset-x-0 bottom-0 mx-auto max-h-[75%] max-w-lg overflow-auto rounded-t-sheet bg-sheet/95 px-6 pb-8 pt-3">
+    <section className="viewer-sheet max-h-[75%] max-w-xl p-gutter">
       <div className="flex items-center justify-between">
         <h2 className="font-medium text-accent">{t('editor.metadata.title')}</h2>
         <button className={button} onClick={close} aria-label={t('modals.culling.close')}>
-          <X size={20} />
+          <X />
         </button>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm [overflow-wrap:anywhere] [&_dt]:text-muted">
@@ -799,7 +799,7 @@ function PhotoView({
         <div
           className={
             progress !== undefined || choices || plan || stack
-              ? 'absolute inset-x-0 bottom-5 mx-auto flex max-h-[60%] w-fit max-w-[90%] flex-col overflow-auto rounded-sheet bg-sheet/95'
+              ? 'viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet'
               : 'viewer-actions items-center'
           }
         >
@@ -807,20 +807,20 @@ function PhotoView({
             <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
               {progress !== null && progress + '%'} {t('library.jobs.cancelDownload')}
-              <X size={18} />
+              <X />
             </button>
           ) : choices ? (
             <>
-              <div className="flex items-center justify-between ps-5 text-accent">
+              <div className="flex items-center justify-between ps-gutter text-accent">
                 <h2>{t('modals.transform.original')}</h2>
                 <button className={button} onClick={dismiss} aria-label={t('modals.confirm.cancel')}>
-                  <X size={18} />
+                  <X />
                 </button>
               </div>
               {choices.map((choice) => (
                 <button
                   key={choice.id}
-                  className="min-h-touch px-5 text-start break-all"
+                  className="min-h-touch px-gutter text-start break-all"
                   onClick={() => void edit(choice.id, planning ? 'plan' : 'edit')}
                 >
                   {choice.originalFileName}
@@ -834,7 +834,7 @@ function PhotoView({
                   {t('modals.transform.original')} · {plan.size === null ? '?' : formatBytes(plan.size, t)}
                 </span>
                 <button className={button} aria-label={t('modals.confirm.cancel')} onClick={dismiss}>
-                  <X size={18} />
+                  <X />
                 </button>
               </div>
               <button className="primary-button" onClick={() => void edit(plan.sourceId, 'pin')}>
@@ -907,10 +907,10 @@ function PhotoView({
                   aria-pressed={pinLoading || unavailable ? undefined : !!pinned}
                   onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
                 >
-                  <PinIcon size={21} />
+                  <PinIcon />
                 </button>
                 <button className="primary-button" disabled={loadingStack} onClick={() => void edit()}>
-                  <Pencil size={17} />
+                  <SlidersHorizontal size={20} className="shrink-0" />
                   {t('contextMenus.editor.editImage')}
                 </button>
               </div>

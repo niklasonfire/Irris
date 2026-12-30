@@ -276,9 +276,9 @@ export default function MobileApp() {
 
   return (
     <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
-      <header className="flex min-h-14 items-center gap-2 px-gutter">
+      <header className="screen-header ps-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
-        <h1 className="me-auto text-lg font-medium">{productName}</h1>
+        <h1 className="me-auto">{productName}</h1>
         {updates.notice && !profile && !selected && (
           <button
             className="icon-button text-accent"
@@ -295,10 +295,10 @@ export default function MobileApp() {
           aria-label={t('immich.settings.title')}
           aria-pressed={profile}
           disabled={!!selected}
-          className="icon-button aria-pressed:bg-control aria-pressed:ring-1 aria-pressed:ring-inset"
+          className="icon-button"
           onClick={() => navigate(tab, !profile)}
         >
-          <CircleUserRound size={26} />
+          <CircleUserRound />
         </button>
       </header>
       <ImmichStacks timeline={timeline}>

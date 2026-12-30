@@ -10,13 +10,14 @@ import {
 } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
+import LoadingImage, { loadingAnimation } from './LoadingImage';
+import LoadingStatus from './LoadingStatus';
 import MobileHistory from './MobileHistory';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import { ResourceAlert, useResources } from './MobileResources';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
-  CloudDownload,
   ChartNoAxesCombined,
   ArrowLeft,
   ArrowDownUp,
@@ -325,6 +326,7 @@ function OpeningEditor({
   onClose,
   failed,
 }: Pick<MobileEditorProps, 'filename' | 'preview' | 'progress' | 'onClose'> & { preparing: boolean; failed?: string }) {
+  const [mode] = useState(loadingAnimation);
   const { t } = useTranslation();
   const [order] = useToolOrder();
   const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
@@ -342,44 +344,22 @@ function OpeningEditor({
         ))}
       </header>
       <div className="editor-workspace">
-        <div className="viewer-area editor-loading">
+        <div
+          className="viewer-area editor-loading"
+          onLoadCapture={({ currentTarget, target }) => {
+            if (target instanceof HTMLImageElement)
+              currentTarget.style.setProperty('--photo-aspect', String(target.naturalWidth / target.naturalHeight));
+          }}
+        >
           {preview && (
-            <img
-              className="viewer-image"
-              src={preview}
-              alt=""
-              onLoad={({ currentTarget }) => setPreviewAspect(currentTarget)}
-            />
+            <LoadingImage mode={mode} preview={preview} progress={preparing || failed ? undefined : progress} />
           )}
           {failed ? (
             <p role="alert" className={alertStyle}>
               {t('mobile.openFailed')} · {failed}
             </p>
           ) : (
-            <div
-              role="status"
-              className="absolute inset-x-0 top-0 flex min-h-8 items-center justify-center gap-2 bg-panel px-4 py-1 text-[13px] font-medium"
-            >
-              {preparing ? (
-                <>
-                  <LoaderCircle size={18} className="animate-spin" />
-                  {t('mobile.preparingImage')}
-                </>
-              ) : (
-                <>
-                  <CloudDownload size={18} />
-                  {t('mobile.loadingOriginal')}
-                  {typeof progress === 'number' && (
-                    <>
-                      <strong className="tabular-nums">{progress} %</strong>
-                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-neutral-600">
-                        <span className="block h-full bg-marker" style={{ width: progress + '%' }} />
-                      </span>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
+            <LoadingStatus mode={mode} preparing={preparing} progress={progress} />
           )}
         </div>
         <div className="editor-controls" inert>

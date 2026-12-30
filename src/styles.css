@@ -536,6 +536,42 @@
     inset-inline-start: calc((100cqw - var(--fit-width)) / 2 + clamp(0px, var(--room), var(--panel-width) / 2));
   }
 
+  .loading-status {
+    @apply pointer-events-none absolute flex items-center justify-center gap-2 text-sm font-medium text-white;
+  }
+
+  .loading-status[data-mode='progress'] {
+    @apply inset-x-0 top-0 min-h-8 bg-panel px-4 py-1;
+  }
+
+  /* Place the badge just inside the fitted photo, including the offset beside landscape tools. */
+  .loading-status:not([data-mode='progress']) {
+    --height: min(100cqh - min(32px, 25cqh), 100cqw / var(--photo-aspect, 1));
+    --offset: min(var(--panel-width), 100cqw - var(--height) * var(--photo-aspect, 1));
+    @apply mx-auto w-fit rounded-full bg-[#101010e8] px-3.5 py-2 shadow-sm;
+    max-width: calc(100% - 12px);
+    bottom: calc((100cqh - var(--height)) / 2 + 14px);
+    inset-inline: max(0px, min(var(--offset), 100cqw - 17rem)) 0;
+  }
+
+  .loading-status[data-mode='focus'] {
+    @apply grid grid-cols-[auto_1fr_auto] rounded-lg py-3;
+    min-width: min(242px, 94cqw);
+  }
+
+  .loading-track {
+    @apply col-span-full h-[3px] overflow-hidden rounded bg-neutral-600;
+  }
+
+  [data-mode='progress'] .loading-track {
+    @apply absolute inset-x-0 bottom-0 h-0.5;
+  }
+
+  .loading-ring {
+    @apply size-[17px] shrink-0 rounded-full;
+    mask: radial-gradient(circle, transparent 45%, black 49%);
+  }
+
   /* Shared RapidRAW merge and collage panels otherwise size against the full viewport. */
   .composite-dialogs > .fixed > div {
     max-height: 100%;

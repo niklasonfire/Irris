@@ -1,11 +1,19 @@
-import { ToolGrid, ToolOrder, useToolOrder } from './MobileToolOrder';
-import { digits, fitPreview, fitView, limitPreviewPan, parseValue, steppedValue } from './editorPreview';
+import { ToolGrid, ToolOrder, ToolShortcuts, useToolOrder } from './MobileToolOrder';
+import {
+  digits,
+  fitPreview,
+  fitView,
+  limitPreviewPan,
+  parseValue,
+  setPreviewAspect,
+  steppedValue,
+} from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
 import MobileHistory from './MobileHistory';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import { ResourceAlert, useResources } from './MobileResources';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   ChartNoAxesCombined,
@@ -15,7 +23,7 @@ import {
   ChevronsUpDown,
   Columns2,
   CircleHelp,
-  Ellipsis,
+  SlidersHorizontal,
   RotateCcw,
   History,
   LayoutGrid,
@@ -262,7 +270,14 @@ export default function MobileEditor(props: MobileEditorProps) {
             </button>
           </div>
           <div className="viewer-area">
-            {preview && <img className="viewer-image" src={preview} alt="" />}
+            {preview && (
+              <img
+                className="viewer-image"
+                src={preview}
+                alt=""
+                onLoad={({ currentTarget }) => setPreviewAspect(currentTarget)}
+              />
+            )}
             {!failed && (
               <LoaderCircle className="absolute inset-0 m-auto animate-spin rounded-full bg-black/60 p-2" size={44} />
             )}
@@ -327,7 +342,7 @@ function Studio({
   const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<number>();
   const [original, setOriginal] = useState(false);
-  const [view, setView] = useState(fitView);
+  const [requestedView, setView] = useState(fitView);
   const [scale, setScale] = useState(1);
   const area = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, centerOffset: 0, workspaceWidth: 0 });
@@ -343,7 +358,14 @@ function Studio({
   const light = tool === exposureTool;
   const [pending, setPending] = useState(false);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const [primary, setPrimary] = useState<HTMLDivElement | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const photo = fitPreview(size, aspect);
+  // Keep the requested framing when a resize temporarily limits the available pan.
+  const view = limitPreviewPan(size, photo, requestedView);
   const props = {
+    primary,
+    toolbar,
     stage: original ? null : stage,
     startStroke: start,
     setPending,
@@ -357,7 +379,6 @@ function Studio({
     setParameters,
     setDragging,
   };
-  const photo = fitPreview(size, aspect);
   const { width, height, top } = photo;
   // Centre on the screen until a scaled edge reaches the landscape tool panel.
   function horizontalPosition(position: typeof view) {
@@ -418,11 +439,7 @@ function Studio({
       });
     }
     measure();
-    const observer = new ResizeObserver(() => {
-      measure();
-      setView(fitView);
-      setScale(1);
-    });
+    const observer = new ResizeObserver(measure);
     observer.observe(target);
     return () => {
       observer.disconnect();
@@ -576,9 +593,8 @@ function Studio({
       const rect = event.currentTarget.getBoundingClientRect();
       const zoom = clamp(touch.view.scale * (touch.distance ? point.distance / touch.distance : 1), 1, 12);
       const ratio = zoom / touch.view.scale;
-      const centerY = top + height / 2;
       const x = touch.x - rect.left - rect.width / 2,
-        y = touch.y - rect.top - centerY;
+        y = touch.y - rect.top - rect.height / 2;
       setView(
         limitPreviewPan(size, photo, {
           scale: zoom,
@@ -644,7 +660,11 @@ function Studio({
   }
   return (
     <>
-      <div inert={!!sheet || saving} className="editor-studio relative isolate flex min-h-0 flex-1 flex-col">
+      <div
+        inert={!!sheet || saving}
+        aria-hidden={!!sheet}
+        className="editor-studio relative isolate flex min-h-0 flex-1 flex-col"
+      >
         <header className="screen-header gap-0">
           {tool ? (
             <>
@@ -822,20 +842,45 @@ function Studio({
               </p>
             )}
           </div>
-          <div className="editor-controls" key={tool?.label}>
-            {!tool && <ResourceAlert resources={resources} adjustments={base} />}
+          <div
+            className="editor-controls"
+            key={tool?.label}
+            inert={pending}
+            style={{ '--photo-gap': Math.max(0, (size.height - height * view.scale) / 2 - 12) + 'px' } as CSSProperties}
+          >
+            {!tool &&
+              (resources.missing?.length ? (
+                <ResourceAlert resources={resources} adjustments={base} />
+              ) : (
+                ready &&
+                order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={openTool} />
+              ))}
+            {Panel && (
+              <div hidden={!expanded} className="editor-panel">
+                <Panel {...props} />
+              </div>
+            )}
+            {Panel && <div ref={setPrimary} className="editor-primary" />}
             {param && (
-              <div inert={pending} className="editor-parameter">
-                <div className="flex items-center justify-between px-2">
+              <div className="editor-parameter">
+                <div className="editor-readout">
                   {parameters.length > 1 ? (
-                    <button onClick={() => setSheet('parameters')} className="flex min-w-0 items-center gap-1 px-2">
-                      <ChevronsUpDown className="shrink-0" size={22} />
-                      <span className="truncate">{t(param.label)}</span>
+                    <button
+                      aria-haspopup="dialog"
+                      onClick={() => setSheet('parameters')}
+                      className="flex min-w-0 items-center gap-1 px-2"
+                    >
+                      <span className="line-clamp-2 text-start leading-tight">{t(param.label)}</span>
+                      <ChevronsUpDown className="shrink-0 text-muted" size={18} />
                     </button>
                   ) : (
                     <span className="truncate px-2">{t(param.label)}</span>
                   )}
-                  <button className="shrink-0 px-2 text-lg tabular-nums" onClick={() => setSheet('value')}>
+                  <button
+                    aria-haspopup="dialog"
+                    className="shrink-0 px-2 font-medium text-marker tabular-nums"
+                    onClick={() => setSheet('value')}
+                  >
                     <output dir="ltr">
                       {display(param, draft)}
                       {param.unit && ' ' + param.unit}
@@ -850,15 +895,10 @@ function Studio({
                 />
               </div>
             )}
-            {Panel && (
-              <div hidden={!!param && !expanded} inert={pending} className="editor-panel bg-panel">
-                <Panel {...props} />
-              </div>
-            )}
           </div>
         </div>
         {tool ? (
-          <footer className="bottom-bar flex justify-between px-2">
+          <footer className="bottom-bar flex justify-between gap-1 px-2">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={cancel}>
               <X />
             </button>
@@ -874,18 +914,25 @@ function Studio({
                 <RotateCcw />
               </button>
             )}
-            {Panel && param && (
+            {Panel && (
+              <div
+                ref={setToolbar}
+                inert={pending}
+                className="flex min-w-0 items-center justify-center gap-1 empty:hidden"
+              />
+            )}
+            {Panel && !tool.visual && (
               <button
                 className={iconButton}
                 aria-expanded={expanded}
                 aria-label={t('library.folders.tooltips.moreOptions')}
                 onClick={() => setExpanded(!expanded)}
               >
-                <Ellipsis />
+                <SlidersHorizontal size={22} />
               </button>
             )}
             <button
-              className={iconButton}
+              className="icon-button text-marker"
               disabled={!confirmable}
               aria-label={t('modals.confirm.confirm')}
               onClick={() => commit()}
@@ -913,7 +960,12 @@ function Studio({
             if (event.target === event.currentTarget) cancel();
           }}
         >
-          <section role="dialog" aria-label={t(titles[sheet])} aria-modal="true" className="sheet-panel">
+          <section
+            role="dialog"
+            aria-label={t(titles[sheet])}
+            aria-modal="true"
+            className={'sheet-panel' + (sheet === 'tools' ? ' editor-toolbox' : '')}
+          >
             <header className="flex items-center justify-between gap-2 font-medium">
               <h2 className="me-auto [overflow-wrap:anywhere]">{t(titles[sheet])}</h2>
               {sheet === 'tools' && order && (
@@ -938,7 +990,11 @@ function Studio({
                 </button>
               )}
             </header>
-            <div key={sheet} inert={saving} className="overflow-y-auto">
+            <div
+              key={sheet}
+              inert={saving}
+              className={sheet === 'tools' ? 'flex min-h-0 flex-col' : 'overflow-y-auto overscroll-contain'}
+            >
               {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
               {sheet === 'value' && param && (
                 <PrecisionEntry
@@ -1092,13 +1148,15 @@ function Ruler({
         change(steppedValue(next, p));
       }}
     >
-      <div className="relative h-3 w-full border-r border-muted bg-[repeating-linear-gradient(90deg,var(--color-muted)_0_1px,transparent_1px_2.5%)]">
+      <div className="relative h-3 w-full">
+        <div className="absolute inset-x-0 top-0.5 h-2 bg-[repeating-linear-gradient(90deg,var(--color-disabled)_0_1px,transparent_1px_2.5%)]" />
+        <div className="absolute inset-x-0 -top-0.5 h-4 border-r border-muted bg-[repeating-linear-gradient(90deg,var(--color-muted)_0_1px,transparent_1px_12.5%)]" />
         <div className="absolute -top-1 h-5 w-0.5 bg-ink" style={{ left: zero + '%' }} />
         <div
-          className="absolute h-full bg-marker"
+          className="absolute top-1 h-1 bg-marker"
           style={{ left: Math.min(pin, zero) + '%', width: Math.abs(pin - zero) + '%' }}
         />
-        <div className="absolute -top-2 h-7 w-1 -translate-x-1/2 bg-marker" style={{ left: pin + '%' }} />
+        <div className="absolute -top-2 h-7 w-1 -translate-x-1/2 rounded-full bg-marker" style={{ left: pin + '%' }} />
       </div>
     </div>
   );

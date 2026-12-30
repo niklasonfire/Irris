@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   Crop,
+  WandSparkles,
   FlipHorizontal,
   FlipVertical,
   Move,
@@ -169,7 +170,7 @@ function CropHandles({ image, draft, setDraft, setDragging, zoom }: ToolProps) {
   );
 }
 
-function CropPanel({ image, draft, setDraft }: ToolProps) {
+function CropPanel({ toolbar, image, draft, setDraft }: ToolProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -218,9 +219,47 @@ function CropPanel({ image, draft, setDraft }: ToolProps) {
       setBusy(false);
     }
   }
+  const ratios = [
+    [1, 1],
+    [4, 3],
+    [3, 2],
+    [5, 4],
+    [16, 9],
+    [21, 9],
+    [65, 24],
+  ].flatMap(([w, h]) =>
+    w === h
+      ? [[w, h]]
+      : [
+          [w, h],
+          [h, w],
+        ],
+  );
+  const custom = aspectRatio && !ratios.some(([w, h]) => w / h === aspectRatio);
   return (
     <>
-      <div className={strip}>
+      {toolbar &&
+        createPortal(
+          <select
+            className="min-w-touch max-w-36 truncate bg-control px-2 text-sm"
+            aria-label={t('editor.crop.aspectRatioHeading')}
+            value={aspectRatio ?? 'free'}
+            onChange={({ currentTarget }) =>
+              changeRatio(currentTarget.value === 'free' ? null : Number(currentTarget.value))
+            }
+          >
+            <option value="free">{t('editor.crop.presets.free.name')}</option>
+            <option value="0">{t('editor.crop.presets.original.name')}</option>
+            {ratios.map(([w, h]) => (
+              <option key={w / h} value={w / h} dir="ltr">
+                {w}:{h}
+              </option>
+            ))}
+            {custom ? <option value={aspectRatio}>{aspectRatio.toFixed(2)}</option> : null}
+          </select>,
+          toolbar,
+        )}
+      <div className="tool-row justify-evenly gap-1 p-1 text-sm">
         <button className={button} aria-label={t('editor.crop.labels.rotateLeft')} onClick={() => turn(-1)}>
           <RotateCcw />
         </button>
@@ -243,9 +282,6 @@ function CropPanel({ image, draft, setDraft }: ToolProps) {
         >
           <FlipVertical />
         </button>
-        <button className={button} disabled={busy} onClick={straighten}>
-          {t('editor.crop.tooltips.autoStraighten')}
-        </button>
         <button
           className={button}
           aria-label={t('editor.crop.resetTooltip')}
@@ -253,48 +289,20 @@ function CropPanel({ image, draft, setDraft }: ToolProps) {
         >
           <Undo2 />
         </button>
+        <button
+          className={button}
+          disabled={busy}
+          aria-label={t('editor.crop.tooltips.autoStraighten')}
+          onClick={straighten}
+        >
+          <WandSparkles />
+        </button>
       </div>
       {message && (
         <p role="status" className="px-3 text-sm text-accent">
           {message}
         </p>
       )}
-      <div className={strip}>
-        <button className={button} aria-pressed={aspectRatio === null} onClick={() => changeRatio(null)}>
-          {t('editor.crop.presets.free.name')}
-        </button>
-        <button className={button} aria-pressed={aspectRatio === 0} onClick={() => changeRatio(0)}>
-          {t('editor.crop.presets.original.name')}
-        </button>
-        {[
-          [1, 1],
-          [4, 3],
-          [3, 2],
-          [5, 4],
-          [16, 9],
-          [21, 9],
-          [65, 24],
-        ]
-          .flatMap(([w, h]) =>
-            w === h
-              ? [[w, h]]
-              : [
-                  [w, h],
-                  [h, w],
-                ],
-          )
-          .map(([w, h]) => (
-            <button
-              key={w / h}
-              dir="ltr"
-              className={button}
-              aria-pressed={aspectRatio === w / h}
-              onClick={() => changeRatio(w / h)}
-            >
-              {w}:{h}
-            </button>
-          ))}
-      </div>
     </>
   );
 }
@@ -490,7 +498,6 @@ export const geometryTools: MobileTool[] = [
     uncropped: true,
     Overlay: CropHandles,
     Panel: CropPanel,
-    compact: true,
     parameters: (image) => [
       {
         ...slider('rotation', 'editor.crop.rotationHeading', -MAX_FINE_ROTATION, MAX_FINE_ROTATION, 0.1),

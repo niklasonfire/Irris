@@ -5,22 +5,27 @@ interface Size {
 
 export const fitView = { x: 0, y: 0, scale: 1 };
 
+export function setPreviewAspect(image: HTMLImageElement) {
+  const aspect = image.naturalWidth / image.naturalHeight;
+  image.style.setProperty('--photo-aspect', String(aspect));
+  return aspect;
+}
+
 export function fitPreview(size: Size, aspect: number) {
   const margin = Math.min(16, size.height / 8);
   const width = Math.min(size.width, (size.height - 2 * margin) * aspect);
   const height = width / aspect;
-  return { width, height, top: margin };
+  return { width, height, top: (size.height - height) / 2 };
 }
 
-// Keep a zoomed photo within reach and return it to its top inset at fit.
-export function limitPreviewPan(size: Size, photo: Size & { top: number }, { x, y, scale }: typeof fitView) {
-  const limitX = Math.max(0, (photo.width * scale - size.width) / 2);
-  const limitY = Math.max(0, (photo.height * scale - size.height) / 2);
-  const offsetY = Math.min(((scale - 1) * photo.height) / 2, (size.height - photo.height) / 2 - photo.top);
+// Pan from the centre only on axes where the zoomed photo exceeds the viewport.
+export function limitPreviewPan(size: Size, photo: Size, { x, y, scale }: typeof fitView) {
+  const limitX = (photo.width * scale - size.width) / 2;
+  const limitY = (photo.height * scale - size.height) / 2;
   return {
     scale,
-    x: Math.max(-limitX, Math.min(limitX, x)),
-    y: Math.max(offsetY - limitY, Math.min(offsetY + limitY, y)),
+    x: limitX > 0 ? Math.max(-limitX, Math.min(limitX, x)) : 0,
+    y: limitY > 0 ? Math.max(-limitY, Math.min(limitY, y)) : 0,
   };
 }
 

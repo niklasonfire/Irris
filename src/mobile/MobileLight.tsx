@@ -166,7 +166,10 @@ function Looks({ path, base, setDraft, setParameters }: ToolProps) {
         >
           <FileUp size={21} />
         </button>
-        <div ref={strip} className="tool-row min-h-16 min-w-0 flex-1 px-1 py-2 text-sm">
+        <div
+          ref={strip}
+          className="flex min-h-16 min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain px-1 py-2 text-sm"
+        >
           {!items.length && (
             <span className="mx-auto text-muted">
               {t(isLoading ? 'editor.presets.status.loading' : 'editor.presets.status.empty')}

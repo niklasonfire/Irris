@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useState } from 'react';
-import { Blend, Contrast, Film, Pipette, Rainbow } from 'lucide-react';
+import { Blend, Contrast, Film, Pipette, Rainbow, RotateCcw } from 'lucide-react';
 import Wheel from '@uiw/react-color-wheel';
 import { useTranslation } from 'react-i18next';
 import {
@@ -120,13 +121,13 @@ function Mixer({ setParameters, draft }: ToolProps) {
   const [selected, select] = useState<HslMixerBand>('reds');
   return (
     <>
-      <div className={row}>
+      <div className="editor-swatches">
         {HSL_MIXER_BANDS.map((band) => (
           <button
             key={band}
             aria-label={t(`adjustments.color.mixerColors.${band}`)}
             aria-pressed={selected === band}
-            className="grid size-touch shrink-0 place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-white"
+            className="grid size-touch place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-white"
             onClick={() => {
               select(band);
               setParameters(mixer(band));
@@ -136,7 +137,7 @@ function Mixer({ setParameters, draft }: ToolProps) {
           </button>
         ))}
       </div>
-      <div className="pb-3 text-center text-sm">
+      <div className="px-2 pb-2 text-center text-sm">
         {t(`adjustments.color.mixerColors.${selected}`)} · <Values color={draft.hsl[selected]} />
       </div>
     </>
@@ -188,7 +189,7 @@ function grading(tone: Tone) {
   ];
 }
 
-function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
+function Grading({ toolbar, draft, setDraft, setParameters, setDragging }: ToolProps) {
   const { t } = useTranslation();
   const [selected, select] = useState<Tone>('global');
   const color = draft.colorGrading[selected];
@@ -200,26 +201,32 @@ function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
     return () => observer.disconnect();
   }, []);
   return (
-    <div className="landscape:flex landscape:flex-wrap landscape:items-center landscape:justify-center">
-      <div className={row + ' landscape:grid landscape:grid-cols-2'}>
-        {tones.map((tone) => (
-          <button
-            key={tone}
-            className={chip}
-            aria-pressed={selected === tone}
-            onClick={() => {
-              select(tone);
-              setParameters(grading(tone));
-            }}
-          >
-            {t(`adjustments.color.grading.${tone}`)}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-3 px-2 py-3 landscape:py-1">
+    <>
+      {toolbar &&
+        createPortal(
+          tones.map((tone, i) => (
+            <button
+              key={tone}
+              className="icon-button"
+              aria-label={t(`adjustments.color.grading.${tone}`)}
+              aria-pressed={selected === tone}
+              onClick={() => {
+                select(tone);
+                setParameters(grading(tone));
+              }}
+            >
+              <span
+                className="size-5 rounded-full border border-muted"
+                style={{ background: ['linear-gradient(120deg, #fff, #161616)', '#1c1c1c', '#858585', '#eee'][i] }}
+              />
+            </button>
+          )),
+          toolbar,
+        )}
+      <div className="editor-surface">
         <div
           ref={measure}
-          className="size-[min(148px,42vw,31dvh)] shrink-0 touch-none"
+          className="editor-instrument"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             setDragging(true);
@@ -234,17 +241,18 @@ function Grading({ draft, setDraft, setParameters, setDragging }: ToolProps) {
             onChange={({ hsva }) => setDraft((a) => grade(a, selected, { hue: hsva.h, saturation: hsva.s }))}
           />
         </div>
-        <div className="tool-row max-w-36 flex-col items-stretch text-sm leading-7 landscape:leading-5">
-          <Values color={color} />
-          <button
-            className={chip}
-            onClick={() => setDraft(grade(draft, selected, { hue: 0, saturation: 0, luminance: 0 }))}
-          >
-            {t('ui.colorWheel.reset')}
-          </button>
-        </div>
       </div>
-    </div>
+      <div className="editor-visual-side flex items-center justify-between text-sm">
+        <span className="truncate ps-2 text-muted">{t(`adjustments.color.grading.${selected}`)}</span>
+        <button
+          aria-label={t('ui.colorWheel.reset')}
+          className="icon-button"
+          onClick={() => setDraft(grade(draft, selected, { hue: 0, saturation: 0, luminance: 0 }))}
+        >
+          <RotateCcw size={18} />
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -309,10 +317,16 @@ function colorTool(
       </div>
     );
   }
-  return { label, Icon, Panel: ColorPanel, parameters: (_, a) => (monochromeEnabled(a) ? [] : parameters) };
+  return {
+    label,
+    Icon,
+    visual: Panel === Grading,
+    Panel: ColorPanel,
+    parameters: (_, a) => (monochromeEnabled(a) ? [] : parameters),
+  };
 }
 
-function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
+function Monochrome({ toolbar, draft, setDraft, setParameters }: ToolProps) {
   const { t } = useTranslation();
   const [selected, select] = useState<MonoTab>('filter');
   const active = monochromeEnabled(draft);
@@ -328,11 +342,12 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
         >
           {t('adjustments.color.monochrome.blackWhite')}
         </ToolSwitch>
-        {active && (
-          <label className="flex w-full items-center gap-2 text-sm text-muted">
-            {t('adjustments.color.monochrome.film')}
+        {active &&
+          toolbar &&
+          createPortal(
             <select
-              className="min-h-touch min-w-0 grow basis-32 rounded-control bg-control px-2 text-zinc-50"
+              className="min-w-touch max-w-36 truncate rounded-control bg-control px-2 text-sm"
+              aria-label={t('adjustments.color.monochrome.film')}
               value={draft.monochromeFilm}
               onChange={(event) => setDraft({ ...draft, monochromeFilm: event.target.value as MonochromeFilm })}
             >
@@ -341,17 +356,17 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
                   {t(`adjustments.color.monochrome.films.${film}`)}
                 </option>
               ))}
-            </select>
-          </label>
-        )}
+            </select>,
+            toolbar,
+          )}
       </div>
       {active && (
         <>
-          <div className="grid grid-cols-2 gap-2 px-3 py-1 [overflow-wrap:anywhere]">
+          <div className="grid grid-cols-2 gap-1 px-2 py-1 @min-[340px]:grid-cols-4">
             {monoTabs.map((tab) => (
               <button
                 key={tab}
-                className={chip}
+                className={chip + ' px-1'}
                 aria-pressed={selected === tab}
                 onClick={() => {
                   select(tab);
@@ -363,16 +378,17 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
             ))}
           </div>
           {selected !== 'mix' && (
-            <div className={row + ' mt-1 border-t border-control'}>
+            <div className={selected === 'filter' ? 'editor-swatches' : row}>
               {selected === 'filter'
                 ? MONOCHROME_FILTERS.map((f) => (
                     <button
                       key={f.name}
+                      aria-label={t(`adjustments.color.monochrome.filters.${f.name}`)}
                       aria-pressed={
                         draft.monochromeFilterStrength === f.strength &&
                         (!f.strength || draft.monochromeFilterHue === f.hue)
                       }
-                      className={chip}
+                      className="grid size-touch place-items-center rounded-full aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-white"
                       onClick={() =>
                         setDraft({
                           ...draft,
@@ -381,8 +397,7 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
                         })
                       }
                     >
-                      <span className="size-4 shrink-0 rounded-full" style={{ background: f.color }} />
-                      {t(`adjustments.color.monochrome.filters.${f.name}`)}
+                      <span className="size-7 rounded-full border border-line" style={{ background: f.color }} />
                     </button>
                   ))
                 : MONOCHROME_TONINGS.map((preset) => (

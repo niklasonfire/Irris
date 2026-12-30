@@ -167,9 +167,9 @@
 
   .photo-screen {
     @apply fixed inset-0 flex-col bg-canvas;
-    --photo-header: calc(14 * var(--spacing));
-    /* One padded tool row and the Cancel/Confirm bar. */
-    --photo-controls: calc(2 * var(--spacing-touch) + 4 * var(--spacing));
+    --bar: 56px;
+    --dock: clamp(160px, 22dvh, 208px);
+    --panel-width: 0px;
   }
 
   .screen-header,
@@ -183,13 +183,9 @@
 
   .viewer-area {
     @apply relative mb-auto min-h-0 flex-1 touch-none overflow-hidden select-none;
-    max-height: calc(100% - var(--photo-header) - var(--photo-controls));
-  }
-
-  .editor-studio {
-    --panel-width: min(32%, 320px);
-    --parameter-row: calc(var(--spacing-touch) + 2 * var(--spacing));
-    --tool-height: calc(3 * var(--spacing-touch) + var(--spacing-gutter));
+    container-type: size;
+    /* Match the editor's header, dock and bottom bar through download and startup. */
+    max-height: calc(100% - 2 * var(--bar) - var(--dock));
   }
 
   .editor-analytics {
@@ -197,20 +193,212 @@
   }
 
   .editor-workspace {
-    @apply relative grid min-h-0 flex-1;
-    grid-template-columns: minmax(0, 1fr);
-    /* Two touch rows plus one padded row, or the full colour wheel. */
-    grid-template-rows: minmax(0, 1fr) var(--tool-height);
+    @apply relative flex min-h-0 flex-1 flex-col;
+    container-type: size;
   }
 
+  .editor-area {
+    @apply min-h-0 flex-1;
+  }
+
+  /* Tool content never participates in sizing the photo. */
   .editor-controls {
-    @apply overflow-y-auto overscroll-contain;
+    @apply relative flex shrink-0 flex-col justify-end;
+    height: var(--dock);
+  }
+
+  .editor-shortcuts {
+    @apply mx-auto grid w-full max-w-xl grid-cols-4 gap-1 px-2 py-3;
+  }
+
+  .editor-shortcuts button {
+    @apply flex min-w-0 flex-col items-center gap-2 rounded-lg py-2 text-sm leading-tight text-muted active:bg-control;
+  }
+
+  .editor-shortcuts svg {
+    @apply size-12 shrink-0 rounded-full bg-control p-3 text-ink;
+  }
+
+  /* Only the supplementary options may scroll. Keep the readout, ruler and
+     tool actions outside that scroll container, even in a short WebView. */
+  .editor-panel {
+    @apply min-h-0 overflow-y-auto overscroll-contain rounded-t-xl bg-sheet;
+    container-type: inline-size;
+    overflow-anchor: none;
+    overflow-wrap: anywhere;
+  }
+
+  .editor-parameter,
+  .editor-primary {
+    @apply shrink-0 bg-panel;
+  }
+
+  .editor-primary:empty {
+    display: none;
+  }
+
+  .mask-slider {
+    @apply flex min-h-touch items-center gap-2 text-sm;
+  }
+
+  .mask-slider > :first-child {
+    @apply w-1/3;
+  }
+
+  .editor-primary .mask-slider {
+    @apply mx-auto max-w-xl px-2 py-1;
+    accent-color: var(--color-marker);
+  }
+
+  .editor-primary .mask-slider select {
+    width: min(42%, 11rem);
+  }
+
+  .editor-primary input {
+    accent-color: inherit;
+  }
+
+  @container (max-width: 220px) {
+    .mask-slider {
+      @apply grid grid-cols-[1fr_auto] gap-0;
+    }
+
+    .mask-slider > :first-child {
+      @apply col-span-2 w-full;
+    }
+
+    .mask-slider input {
+      @apply w-full;
+    }
   }
 
   @media (orientation: portrait) {
-    .editor-parameter:only-child,
-    .editor-parameter:has(+ [hidden]) {
-      @apply flex h-full flex-col justify-end;
+    /* Extra rows may fill the lower letterbox without moving or covering the image. */
+    .editor-panel {
+      margin-top: calc(-1 * var(--photo-gap, 0px));
+    }
+
+    @container (max-width: 22rem) {
+      .editor-shortcuts {
+        @apply grid-cols-2 py-2;
+      }
+
+      .editor-shortcuts button {
+        @apply min-h-touch flex-row gap-2 px-1 py-1 text-start;
+      }
+
+      .editor-shortcuts svg {
+        @apply size-8 p-1.5;
+      }
+
+      .editor-primary .mask-slider:has(select) {
+        @apply grid grid-cols-[1fr_auto] gap-y-0;
+      }
+
+      .editor-primary .mask-slider select {
+        @apply w-full;
+      }
+
+      .editor-primary .mask-slider input {
+        @apply order-last col-span-2 w-full;
+      }
+    }
+  }
+
+  .editor-swatches {
+    @apply flex flex-wrap justify-evenly py-1;
+  }
+
+  @container (max-width: 383px) {
+    .editor-swatches:has(> :nth-child(8)) {
+      @apply grid grid-cols-4 justify-items-center;
+    }
+  }
+
+  @container (max-width: 191px) {
+    .editor-swatches:has(> :nth-child(8)) {
+      @apply grid-cols-3;
+    }
+  }
+
+  .editor-readout {
+    @apply flex h-touch min-w-0 items-center justify-between px-2;
+  }
+
+  .editor-panel:has(> .editor-surface) {
+    display: contents;
+  }
+
+  .editor-controls:has(.editor-surface) {
+    @apply grid items-center bg-panel;
+    grid-template-columns: min(47%, var(--dock)) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+  }
+
+  .editor-surface {
+    @apply grid size-full place-items-center;
+    grid-area: 1 / 1 / 3 / 2;
+    container-type: size;
+  }
+
+  .editor-instrument {
+    @apply touch-none;
+    width: min(100cqw - 16px, 100cqh - 16px, 280px);
+    aspect-ratio: 1;
+  }
+
+  .editor-visual-side {
+    @apply min-w-0 px-2;
+    grid-area: 1 / 2;
+  }
+
+  .curve-actions {
+    @apply flex flex-col gap-1;
+  }
+
+  .editor-controls:has(.editor-surface) .editor-parameter {
+    @apply text-sm;
+    grid-area: 2 / 2;
+  }
+
+  .editor-tool-grid {
+    @apply grid grid-cols-3 gap-1;
+  }
+
+  .sheet-panel.editor-toolbox {
+    @apply relative h-full max-h-[94%] max-w-3xl rounded-t-2xl px-3 pt-1 pb-0;
+  }
+
+  .editor-toolbox header {
+    @apply absolute end-3 top-1 gap-1;
+  }
+
+  .editor-toolbox header h2 {
+    @apply sr-only;
+  }
+
+  .editor-toolbox label {
+    @apply me-[104px] mb-1;
+  }
+
+  @media (orientation: portrait) {
+    .sheet-backdrop:has(.editor-toolbox) {
+      @apply bg-transparent;
+    }
+
+    .sheet-panel.editor-toolbox {
+      @apply max-w-none;
+      height: calc(var(--dock) + var(--bar));
+    }
+
+    .editor-tool-grid button {
+      @apply gap-1 py-1.5;
+    }
+  }
+
+  @media (min-width: 364px) {
+    .editor-tool-grid {
+      grid-template-columns: repeat(auto-fill, minmax(min(5.25rem, 32%), 1fr));
     }
   }
 
@@ -218,27 +406,88 @@
     .editor-analytics[data-editing='true'] {
       display: none;
     }
+
+    .editor-analytics[data-editing='false'] {
+      @apply absolute inset-x-0 bottom-14 z-10 bg-panel;
+      height: var(--dock);
+    }
   }
 
   @media (orientation: portrait) and (max-height: 500px) {
-    /* Share the reserved space with resource notices while no tool is open. */
-    .editor-analytics[data-editing='false'] {
-      order: 1;
-      height: calc(var(--tool-height) - var(--parameter-row));
+    .editor-analytics + .editor-workspace .editor-shortcuts {
+      display: none;
+    }
+  }
+
+  @media (orientation: landscape) {
+    .photo-screen {
+      --dock: var(--bar);
+      --panel-width: clamp(176px, 33vw, 320px);
     }
 
-    .editor-analytics[data-editing='false'] + .editor-workspace {
-      grid-template-rows: minmax(0, 1fr) var(--parameter-row);
+    .viewer-area,
+    .editor-area {
+      margin-inline-end: var(--panel-width);
     }
 
-    .editor-studio nav.bottom-bar {
-      order: 2;
+    .editor-controls {
+      @apply justify-center;
+    }
+
+    .editor-shortcuts {
+      @apply py-0;
+    }
+
+    .editor-shortcuts button {
+      @apply min-h-touch flex-row justify-center;
+    }
+
+    .editor-shortcuts svg {
+      @apply size-6 bg-transparent p-0;
+    }
+
+    .editor-panel {
+      @apply absolute end-0 bottom-full max-h-[calc(100cqh-var(--dock))] rounded-xl;
+      width: var(--panel-width);
+    }
+
+    .editor-parameter {
+      @apply grid h-full grid-cols-2 items-center;
+    }
+
+    .editor-controls:has(.editor-surface) {
+      grid-template-columns: minmax(0, 1fr) var(--panel-width);
+      grid-template-rows: 1fr;
+    }
+
+    .editor-surface {
+      @apply absolute end-0 bottom-full;
+      width: var(--panel-width);
+      height: calc(100cqh - var(--dock));
+      grid-area: auto;
+    }
+
+    .editor-controls:has(.editor-surface) .editor-parameter {
+      grid-area: 1 / 1;
+    }
+
+    .editor-visual-side {
+      grid-area: 1 / 2;
+    }
+
+    .curve-actions:has(> :nth-child(2)) {
+      @apply flex-row items-center justify-evenly;
+      grid-column: 1 / -1;
+    }
+
+    .curve-actions > div {
+      @apply gap-2;
     }
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
-    .editor-analytics {
-      @apply absolute end-0 top-14 bottom-28 z-10 h-auto overflow-x-auto;
+    .editor-analytics[data-editing='false'] {
+      @apply start-auto top-14 h-auto overflow-auto;
       width: var(--panel-width);
     }
 
@@ -247,32 +496,15 @@
     }
   }
 
-  @media (orientation: landscape) {
-    .editor-workspace {
-      grid-template-rows: minmax(0, 1fr) var(--parameter-row);
-    }
-
-    .editor-area {
-      margin-inline-end: var(--panel-width);
-    }
-
-    .editor-parameter {
-      @apply grid h-full grid-cols-2 items-center;
-    }
-
-    .editor-panel {
-      @apply absolute end-0 top-0 overflow-y-auto overscroll-contain;
-      bottom: var(--parameter-row);
-      width: var(--panel-width);
-    }
-  }
-
   .viewer-image {
-    @apply pointer-events-none absolute inset-x-0 w-full object-contain;
-    /* Match fitPreview before the image's natural dimensions are available to JS. */
-    --inset: min(16px, 12.5%);
-    top: var(--inset);
-    max-height: calc(100% - 2 * var(--inset));
+    @apply pointer-events-none absolute inset-y-0 my-auto object-contain;
+    /* Match fitPreview and keep the same centre as the editor beside the side panel. */
+    --fit-height: calc(100cqh - min(32px, 25cqh));
+    --fit-width: min(100cqw, var(--fit-height) * var(--photo-aspect, 1000));
+    --room: calc((100cqw - var(--fit-width) * var(--zoom, 1)) / 2);
+    width: var(--fit-width);
+    max-height: var(--fit-height);
+    inset-inline-start: calc((100cqw - var(--fit-width)) / 2 + clamp(0px, var(--room), var(--panel-width) / 2));
   }
 
   /* Shared RapidRAW merge and collage panels otherwise size against the full viewport. */

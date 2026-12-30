@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useRef, useState, type PointerEvent } from 'react';
 import { Minus, Plus, RotateCcw, Spline, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +12,6 @@ import {
 } from '@rapidraw/utils/adjustments';
 import { CHANNEL_COLORS, getCurvePath, withCurveMode, withParametricSettings } from '../utils/curves';
 import { activate, enabled, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
-import { chip, row } from './ToolControls';
 
 const ranges = ['whiteLevel', 'highlights', 'lights', 'darks', 'shadows', 'blackLevel'] as const;
 const splits = ['split1', 'split2', 'split3'] as const;
@@ -30,7 +30,7 @@ function controls(a: Adjustments, channel: ActiveChannel): Parameter[] {
     .map(enabled('curves'));
 }
 
-function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
+function Curves({ toolbar, draft, setDraft, setDragging, setParameters }: ToolProps) {
   const { t } = useTranslation();
   const [channel, select] = useState(ActiveChannel.Luma);
   const [index, setIndex] = useState(0);
@@ -94,32 +94,60 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
     drag.current = null;
     setDragging(false);
   }
+  const reset = (
+    <button
+      className="icon-button"
+      aria-label={t('adjustments.basic.reset')}
+      onClick={() => {
+        setIndex(0);
+        if (parametric) update(withParametricSettings(draft, channel, DEFAULT_PARAMETRIC_CURVE_SETTINGS));
+        else replace(getDefaultCurves()[channel]);
+      }}
+    >
+      <RotateCcw size={18} />
+    </button>
+  );
   return (
-    <div className="landscape:flex landscape:flex-wrap landscape:items-center landscape:justify-center">
-      <div className={row + ' landscape:grow landscape:basis-72'}>
-        <select
-          aria-label={t('modals.copyPaste.groups.curves')}
-          className="min-h-touch w-full rounded-control bg-control px-2"
-          value={parametric ? 'parametric' : 'point'}
-          onChange={(event) => {
-            const next = withCurveMode(draft, event.target.value === 'point' ? 'point' : 'parametric');
-            choose(next, channel);
-            update(next);
-          }}
-        >
-          <option value="point">{t('adjustments.curves.pointCurve')}</option>
-          <option value="parametric">{t('adjustments.curves.parametricCurve')}</option>
-        </select>
-        {(Object.keys(CHANNEL_COLORS) as ActiveChannel[]).map((key) => (
-          <button key={key} className={chip} aria-pressed={channel === key} onClick={() => choose(draft, key)}>
-            {t(`adjustments.curves.channels.${key}`)}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-3 px-1 pb-3 landscape:py-2">
+    <>
+      {toolbar &&
+        createPortal(
+          <>
+            <select
+              aria-label={t('modals.copyPaste.groups.curves')}
+              className="min-w-touch max-w-40 shrink rounded-control bg-control px-2 text-sm"
+              value={parametric ? 'parametric' : 'point'}
+              onChange={(event) => {
+                const next = withCurveMode(draft, event.target.value === 'point' ? 'point' : 'parametric');
+                choose(next, channel);
+                update(next);
+              }}
+            >
+              <option value="point">{t('adjustments.curves.pointCurve')}</option>
+              <option value="parametric">{t('adjustments.curves.parametricCurve')}</option>
+            </select>
+            <select
+              aria-label={t('adjustments.curves.channelTitle', {
+                channel: t(`adjustments.curves.channels.${channel}`),
+              })}
+              className="min-w-touch max-w-28 rounded-control bg-control px-2 text-sm"
+              style={{ color }}
+              value={channel}
+              onChange={(event) => choose(draft, event.target.value as ActiveChannel)}
+            >
+              {(Object.keys(CHANNEL_COLORS) as ActiveChannel[]).map((key) => (
+                <option key={key} value={key}>
+                  {t(`adjustments.curves.channels.${key}`)}
+                </option>
+              ))}
+            </select>
+            {parametric && reset}
+          </>,
+          toolbar,
+        )}
+      <div className="editor-surface">
         <svg
           viewBox="0 0 255 255"
-          className="size-[min(40vw,22dvh,var(--tool-height)-12px)] landscape:size-[min(30dvh,28vw,288px)] shrink-0 touch-none overflow-visible bg-control"
+          className="editor-instrument overflow-visible bg-control"
           onPointerDown={start}
           onLostPointerCapture={stop}
           onPointerMove={(e) => {
@@ -155,59 +183,50 @@ function Curves({ draft, setDraft, setDragging, setParameters }: ToolProps) {
                 />
               ))}
         </svg>
-        <div className="flex flex-col gap-1">
-          {(parametric ? (['x'] as const) : (['x', 'y'] as const)).map((axis) => (
-            <div key={axis} className="flex items-center justify-between" dir="ltr">
-              {[-1, 1].map((delta) => (
-                <button
-                  key={delta}
-                  className="icon-button bg-white/5 [&:nth-child(2)]:order-last"
-                  aria-label={axis + (delta === 1 ? '+' : '−')}
-                  onClick={() =>
-                    move(
-                      index,
-                      parametric ? settings[splits[index]] + delta : point.x + (axis === 'x' ? delta : 0),
-                      point.y + (axis === 'y' ? delta : 0),
-                    )
-                  }
-                >
-                  {delta === 1 ? <Plus size={16} /> : <Minus size={16} />}
-                </button>
-              ))}
-              <output className="min-w-12 text-center text-sm tabular-nums">
-                {parametric ? Math.round(settings[splits[index]]) + '%' : axis + ' ' + Math.round(point[axis])}
-              </output>
-            </div>
-          ))}
-          <div className="tool-row justify-around">
+      </div>
+      <div className="editor-visual-side curve-actions">
+        {(parametric ? (['x'] as const) : (['x', 'y'] as const)).map((axis) => (
+          <div key={axis} className="flex min-w-0 items-center justify-between" dir="ltr">
+            {[-1, 1].map((delta) => (
+              <button
+                key={delta}
+                className="icon-button bg-white/5 [&:nth-child(2)]:order-last"
+                aria-label={axis + (delta === 1 ? '+' : '−')}
+                onClick={() =>
+                  move(
+                    index,
+                    parametric ? settings[splits[index]] + delta : point.x + (axis === 'x' ? delta : 0),
+                    (point?.y ?? 0) + (axis === 'y' ? delta : 0),
+                  )
+                }
+              >
+                {delta === 1 ? <Plus size={16} /> : <Minus size={16} />}
+              </button>
+            ))}
+            <output className="text-center text-sm tabular-nums">
+              {parametric ? Math.round(settings[splits[index]]) + '%' : axis + ' ' + Math.round(point[axis])}
+            </output>
+          </div>
+        ))}
+        {!parametric && (
+          <div className="flex justify-around">
+            {reset}
+
             <button
-              className={chip}
-              aria-label={t('adjustments.basic.reset')}
+              className="icon-button"
+              aria-label={t('settings.data.delete')}
+              disabled={points.length <= 2}
               onClick={() => {
                 setIndex(0);
-                if (parametric) update(withParametricSettings(draft, channel, DEFAULT_PARAMETRIC_CURVE_SETTINGS));
-                else replace(getDefaultCurves()[channel]);
+                replace(points.filter((_, i) => i !== index));
               }}
             >
-              <RotateCcw size={18} />
+              <Trash2 size={18} />
             </button>
-            {!parametric && (
-              <button
-                className={chip}
-                aria-label={t('settings.data.delete')}
-                disabled={points.length <= 2}
-                onClick={() => {
-                  setIndex(0);
-                  replace(points.filter((_, i) => i !== index));
-                }}
-              >
-                <Trash2 size={18} />
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -215,5 +234,6 @@ export const curveTool: MobileTool = {
   label: 'modals.copyPaste.groups.curves',
   Icon: Spline,
   Panel: Curves,
+  visual: true,
   parameters: (_, a) => controls(a, ActiveChannel.Luma),
 };

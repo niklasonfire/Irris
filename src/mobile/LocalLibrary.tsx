@@ -7,6 +7,7 @@ import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
+import { setPreviewAspect } from './editorPreview';
 import { PhotoInfo, usePhotoGestures, useDevicePreview } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
 import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
@@ -689,7 +690,7 @@ function LocalViewer({
     height: Number(image?.exif?.ExifImageHeight || image?.exif?.PixelYDimension) || null,
     fileCreatedAt: device ? new Date(device.modified * 1000).toISOString() : date && time ? date + 'T' + time : null,
   };
-  const { handlers, imageRatio, transform, zoomed, toggleZoom } = usePhotoGestures(facts, (x, y) => {
+  const { handlers, imageRatio, imageStyle, zoomed, toggleZoom } = usePhotoGestures(facts, (x, y) => {
     if (info) setInfo(false);
     else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
     else if (y < 0) setInfo(true);
@@ -716,12 +717,12 @@ function LocalViewer({
         {photo || preview ? (
           <img
             className="viewer-image"
-            style={{ transform }}
+            style={imageStyle}
             src={preview ?? convertFileSrc(previewFailed ? photo!.thumbnailPath : photo!.previewPath)}
             alt={facts.originalFileName}
             onLoad={({ currentTarget }) => {
               setLoaded(photo?.previewPath);
-              imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              imageRatio.current = setPreviewAspect(currentTarget);
             }}
             onError={() => {
               setPreviewFailed(true);

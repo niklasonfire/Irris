@@ -7,7 +7,7 @@ import {
   useDroppable,
   pointerWithin,
 } from '@dnd-kit/core';
-import { ArrowUp, ArrowDown, Check, GripVertical, RotateCcw } from 'lucide-react';
+import { ArrowUp, ArrowDown, Check, GripVertical, RotateCcw, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { saveOrder, savedOrder } from './toolPreferences';
 import { useTranslation } from 'react-i18next';
@@ -54,46 +54,90 @@ function visible(tools: readonly MobileTool[], aiDisabled: boolean) {
   return tools.filter((item) => !aiDisabled || !item.requiresAi);
 }
 
-export function ToolGrid({
-  order,
-  aiDisabled,
-  openTool,
-}: {
+interface PickerProps {
   order: Order | null;
   aiDisabled: boolean;
   openTool: (tool: MobileTool) => void;
-}) {
-  const { t, i18n } = useTranslation();
+}
+
+function toolGroups(order: Order | null) {
   const { mode, custom } = order ?? { mode: 'rapidraw', custom: tools };
-  const groups = mode === 'thematic' ? themes : [{ title: null, tools: mode === 'custom' ? custom : tools }];
+  return mode === 'thematic' ? themes : [{ title: null, tools: mode === 'custom' ? custom : tools }];
+}
+
+export function ToolShortcuts({ order, aiDisabled, openTool }: PickerProps) {
+  const { t, i18n } = useTranslation();
+  const items = toolGroups(order).flatMap((group) => visible(group.tools, aiDisabled));
   return (
-    <div lang={i18n.language}>
-      {!order && (
-        <p role="alert" className="p-3 text-error">
-          {t('mobile.toolOrder.title')} · {t('mobile.diagnostics.failed')}
-        </p>
-      )}
-      {groups.map((group) => (
-        <section key={group.title} aria-label={group.title ? t(group.title) : undefined}>
-          {group.title && (
-            <h3 className="mx-4 mt-4 mb-2 border-b border-line pb-2 text-sm font-medium text-muted">
-              {t(group.title)}
-            </h3>
-          )}
-          <div className="grid grid-cols-3 gap-y-4">
-            {visible(group.tools, aiDisabled).map((item) => (
-              <button
-                key={item.label}
-                className="flex min-h-touch flex-col items-center gap-2 px-1 py-2 text-center text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-control"
-                onClick={() => openTool(item)}
-              >
-                <item.Icon size={24} />
-                <span className="max-w-full">{t(item.label)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+    <div lang={i18n.language} className="editor-shortcuts">
+      {items.slice(0, 4).map((item) => (
+        <button key={item.label} onClick={() => openTool(item)} aria-label={t(item.label)}>
+          <item.Icon size={22} />
+          <span className="line-clamp-2 hyphens-auto [overflow-wrap:anywhere]">{t(item.label)}</span>
+        </button>
       ))}
+    </div>
+  );
+}
+
+export function ToolGrid({ order, aiDisabled, openTool }: PickerProps) {
+  const { t, i18n } = useTranslation();
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLocaleLowerCase(i18n.language);
+  const groups = toolGroups(order)
+    .map((group) => ({
+      title: group.title,
+      tools: visible(group.tools, aiDisabled).filter(({ label }) =>
+        t(label).toLocaleLowerCase(i18n.language).includes(term),
+      ),
+    }))
+    .filter((group) => group.tools.length);
+  return (
+    <div lang={i18n.language} className="flex min-h-0 flex-col">
+      <label className="mb-2 flex shrink-0 items-center gap-2 rounded-lg bg-control px-3 text-muted">
+        <Search size={20} />
+        <input
+          type="search"
+          className="min-w-0 flex-1 text-ink placeholder:text-muted"
+          aria-label={t('mobile.search')}
+          placeholder={t('mobile.search')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <div key={term} className="min-h-0 overflow-y-auto overscroll-contain">
+        {!groups.length && (
+          <p role="status" className="py-6 text-center text-muted">
+            {t('library.search.noResults')}
+          </p>
+        )}
+        {!order && (
+          <p role="alert" className="p-3 text-error">
+            {t('mobile.toolOrder.title')} · {t('mobile.diagnostics.failed')}
+          </p>
+        )}
+        {groups.map((group) => (
+          <section key={group.title} aria-label={group.title ? t(group.title) : undefined}>
+            {group.title && (
+              <h3 className="mx-4 mt-4 mb-2 border-b border-line pb-2 text-sm font-medium text-muted">
+                {t(group.title)}
+              </h3>
+            )}
+            <div className="editor-tool-grid">
+              {group.tools.map((item) => (
+                <button
+                  key={item.label}
+                  className="flex min-h-touch flex-col items-center gap-2 rounded-lg px-1 py-3 text-center text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-line"
+                  onClick={() => openTool(item)}
+                >
+                  <item.Icon size={24} />
+                  <span className="max-w-full">{t(item.label)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

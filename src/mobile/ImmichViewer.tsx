@@ -6,7 +6,7 @@ import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichTh
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
-import { fitPreview, fitView, limitPreviewPan } from './editorPreview';
+import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
 import {
   Layers,
   Cloud,
@@ -21,7 +21,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
+import {
+  useEffectEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
@@ -358,7 +367,7 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
         const factor = distance(event, other) / Math.max(1, distance(previous, other));
         scale = Math.max(1, Math.min(8, current.scale * factor));
         const focalX = (previous.clientX + other.clientX - rect.width) / 2 - rect.left;
-        const focalY = (previous.clientY + other.clientY - image.height) / 2 - rect.top - image.top;
+        const focalY = (previous.clientY + other.clientY - rect.height) / 2 - rect.top;
         x += (x - focalX) * (scale / current.scale - 1) + deltaX / 2;
         y += (y - focalY) * (scale / current.scale - 1) + deltaY / 2;
       } else {
@@ -387,7 +396,10 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
       const { rect, image } = geometry();
       setView(view.scale === 1 ? limitPreviewPan(rect, image, { ...fitView, scale: 2 }) : fitView);
     },
-    transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+    imageStyle: {
+      '--zoom': view.scale,
+      transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+    } as CSSProperties,
   };
 }
 
@@ -605,7 +617,7 @@ function PhotoView({
       );
     }
   }
-  const { handlers, imageRatio, zoomed, toggleZoom, transform } = usePhotoGestures(photo, (x, y) => {
+  const { handlers, imageRatio, zoomed, toggleZoom, imageStyle } = usePhotoGestures(photo, (x, y) => {
     if (loadingStack || choices || plan || request.current || original) return;
     if (info) setInfo(false);
     else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
@@ -654,13 +666,14 @@ function PhotoView({
         {fallbackImage && (!missing || savedFrame) && (
           <img
             className="viewer-image transition-opacity data-[ready=true]:opacity-0"
-            style={{ transform }}
+            style={imageStyle}
             data-ready={previewState.ready}
             src={fallbackImage}
             alt={savedFrame || (thumbnailState.ready && previewState.failed) ? displayName : ''}
             onLoad={({ currentTarget }) => {
+              const aspect = setPreviewAspect(currentTarget);
               if (!thumbnail || thumbnailState.failed) return;
-              if (!previewState.ready) imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              if (!previewState.ready) imageRatio.current = aspect;
               thumbnailState.onLoad();
             }}
             onError={() => {
@@ -676,12 +689,12 @@ function PhotoView({
                 ? 'viewer-image'
                 : 'viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100'
             }
-            style={{ transform }}
+            style={imageStyle}
             data-ready={previewState.ready}
             src={previewImage}
             alt={previewState.ready ? displayName : ''}
             onLoad={({ currentTarget }) => {
-              imageRatio.current = currentTarget.naturalWidth / currentTarget.naturalHeight;
+              imageRatio.current = setPreviewAspect(currentTarget);
               previewState.onLoad();
               if (savedFrame) releaseFrame();
             }}

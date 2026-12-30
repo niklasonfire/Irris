@@ -199,28 +199,46 @@ export function MaskOverlay({
   return url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={url} alt="" /> : null;
 }
 
-export function MaskSlider({
-  label,
-  value,
-  min = 0,
-  max = 100,
-  step = 1,
-  change,
-  setDragging,
-}: {
+interface MaskControl {
   label: string;
   value: number;
   min?: number;
   max?: number;
   step?: number;
-  change: (v: number) => void;
-  setDragging: ToolProps['setDragging'];
-}) {
+  change: (value: number) => void;
+}
+
+type DragHandler = Pick<ToolProps, 'setDragging'>;
+
+export function MaskSlider({ setDragging, ...control }: MaskControl & DragHandler) {
+  return <MaskAdjustments choices={[control]} setDragging={setDragging} />;
+}
+
+function MaskAdjustments({ choices, setDragging }: { choices: MaskControl[] } & DragHandler) {
+  const [index, setIndex] = useState(0);
+  const selected = choices[index] ?? choices[0];
+  const { label, value, min = 0, max = 100, step = 1, change } = selected;
   return (
-    <label className="flex min-h-touch items-center gap-3 text-xs">
-      <span className="w-[30%]">{label}</span>
+    <div className="mask-slider">
+      {choices.length > 1 ? (
+        <select
+          className="min-w-touch truncate bg-control px-2"
+          value={choices.indexOf(selected)}
+          aria-label={label}
+          onChange={(event) => setIndex(Number(event.target.value))}
+        >
+          {choices.map((item, i) => (
+            <option key={item.label} value={i}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span>{label}</span>
+      )}
       <input
-        className="min-w-0 flex-1"
+        aria-label={label}
+        className="min-w-touch flex-1"
         type="range"
         min={min}
         max={max}
@@ -233,8 +251,10 @@ export function MaskSlider({
         }}
         onLostPointerCapture={() => setDragging(false)}
       />
-      <output className="min-w-9 text-end tabular-nums">{Number(value.toFixed(2))}</output>
-    </label>
+      <output dir="ltr" className="min-w-9 text-end tabular-nums">
+        {Number(value.toFixed(2))}
+      </output>
+    </div>
   );
 }
 
@@ -375,19 +395,44 @@ export function ManualComponent(
       }
     });
   }
-  const slider = (name: string, label: string, min = 0, max = 100, multiplier = 1) => (
-    <MaskSlider
-      label={label}
-      value={Math.round((params[name] ?? 0) * multiplier)}
-      min={min}
-      max={max}
-      setDragging={setDragging}
-      change={(v) => patch({ [name]: v / multiplier })}
-    />
-  );
+  const controls: MaskControl[] = [];
+  function slider(name: string, label: string, min = 0, max = 100, multiplier = 1) {
+    controls.push({
+      label,
+      value: Math.round((params[name] ?? 0) * multiplier),
+      min,
+      max,
+      change: (v) => patch({ [name]: v / multiplier }),
+    });
+  }
   const edge = Math.max(bounds.width, bounds.height);
+  if (brush) {
+    controls.push(
+      { label: t('editor.masks.brush.size'), value: size, min: 1, max: MAX_BRUSH_SIZE, change: setSize },
+      { label: t('editor.masks.brush.feather'), value: feather, change: setFeather },
+    );
+  }
+  if (type === Mask.Liquify) slider('pressure', t('editor.ai.params.pressure'), 1);
+  if (type === Mask.Retouch) slider('intensity', t('editor.ai.params.intensity'), 1);
+  if (type === Mask.Flow) slider('flow', t('editor.masks.params.flow'));
+  if (type === Mask.MatchBrush || range) slider('tolerance', t('editor.masks.params.tolerance'), 1);
+  if (range) {
+    slider('grow', t('editor.masks.params.grow'), -100);
+    slider('feather', t('editor.masks.params.feather'));
+  }
+  if (linear) slider('range', t('editor.masks.params.feather'), 1, edge);
+  if (shape || pen) slider('feather', t('editor.masks.params.feather'), 0, 100, 100);
+  if (shape) {
+    slider(type === Mask.Radial ? 'radiusX' : 'width', t('editor.crop.custom.wTooltip'), 1, 2 * edge);
+    slider(type === Mask.Radial ? 'radiusY' : 'height', t('editor.crop.custom.hTooltip'), 1, 2 * edge);
+    slider('rotation', t('editor.crop.rotationHeading'), -180, 180);
+  }
+  if (type === Mask.Rectangle) slider('roundness', t('editor.masks.params.roundness'), 0, 100, 100);
   return (
     <>
+      {props.primary &&
+        controls.length > 0 &&
+        createPortal(<MaskAdjustments key={type} choices={controls} setDragging={setDragging} />, props.primary)}
       {stage &&
         (brush || shape || linear || pen || range) &&
         createPortal(
@@ -475,28 +520,13 @@ export function ManualComponent(
           </svg>,
           stage,
         )}
-      {brush && (
-        <>
-          <div className={row}>
-            {props.findSource ? (
-              <>
-                <button className={button} aria-pressed={placing} onClick={() => setPlacing(!placing)}>
-                  {t('video.stampTracking.source')}
-                </button>
-                <button
-                  className={button}
-                  disabled={!center}
-                  onClick={() => {
-                    setPlacing(false);
-                    props.findSource?.(current, (params.sourceVariant ?? 0) + 1);
-                  }}
-                >
-                  {t('editor.ai.cloneHeal.newSource')}
-                </button>
-              </>
-            ) : (
+      {brush &&
+        props.toolbar &&
+        createPortal(
+          <>
+            {!props.findSource && (
               <button
-                className={button}
+                className="icon-button"
                 aria-pressed={eraser}
                 aria-label={t('editor.masks.brush.eraser')}
                 onClick={() => setEraser(!eraser)}
@@ -505,65 +535,61 @@ export function ManualComponent(
               </button>
             )}
             <button
-              className={button}
+              className="icon-button"
               disabled={!params.lines?.length}
               aria-label={t('contextMenus.editor.undo')}
               onClick={() => changeLines(params.lines.slice(0, -1))}
             >
               <Undo2 />
             </button>
-            {!direct &&
-              !props.inpaint &&
-              BRUSH_MODES.map((mode) => (
-                <button
-                  key={mode}
-                  className={button}
-                  aria-pressed={mode === type}
-                  onClick={() => update(changeBrushMode(current, mode, draft))}
-                >
-                  {formatMaskTypeName(mode)}
-                </button>
-              ))}
-          </div>
-          <MaskSlider
-            label={t('editor.masks.brush.size')}
-            value={size}
-            min={1}
-            max={MAX_BRUSH_SIZE}
-            change={setSize}
-            setDragging={setDragging}
-          />
-          <MaskSlider
-            label={t('editor.masks.brush.feather')}
-            value={feather}
-            change={setFeather}
-            setDragging={setDragging}
-          />
-        </>
+          </>,
+          props.toolbar,
+        )}
+      {brush && props.findSource && (
+        <div className={row}>
+          <button className={button} aria-pressed={placing} onClick={() => setPlacing(!placing)}>
+            {t('video.stampTracking.source')}
+          </button>
+          <button
+            className={button}
+            disabled={!center}
+            onClick={() => {
+              setPlacing(false);
+              props.findSource?.(current, (params.sourceVariant ?? 0) + 1);
+            }}
+          >
+            {t('editor.ai.cloneHeal.newSource')}
+          </button>
+        </div>
+      )}
+      {brush && !direct && !props.inpaint && (
+        <div className={row}>
+          {BRUSH_MODES.map((mode) => (
+            <button
+              key={mode}
+              className={button}
+              aria-pressed={mode === type}
+              onClick={() => update(changeBrushMode(current, mode, draft))}
+            >
+              {formatMaskTypeName(mode)}
+            </button>
+          ))}
+        </div>
       )}
       {type === Mask.Liquify && (
-        <>
-          <div className={row}>
-            {(['push', 'pinch', 'expand', 'twirl'] as const).map((mode) => (
-              <button
-                key={mode}
-                className={button}
-                aria-pressed={(params.liquifyMode ?? 'push') === mode}
-                onClick={() => patch({ liquifyMode: mode })}
-              >
-                {t(`editor.ai.liquify.modes.${mode}`)}
-              </button>
-            ))}
-          </div>
-          {slider('pressure', t('editor.ai.params.pressure'), 1)}
-        </>
+        <div className={row}>
+          {(['push', 'pinch', 'expand', 'twirl'] as const).map((mode) => (
+            <button
+              key={mode}
+              className={button}
+              aria-pressed={(params.liquifyMode ?? 'push') === mode}
+              onClick={() => patch({ liquifyMode: mode })}
+            >
+              {t(`editor.ai.liquify.modes.${mode}`)}
+            </button>
+          ))}
+        </div>
       )}
-      {type === Mask.Retouch && slider('intensity', t('editor.ai.params.intensity'), 1)}
-      {type === Mask.Flow && slider('flow', t('editor.masks.params.flow'))}
-      {(type === Mask.MatchBrush || range) && slider('tolerance', t('editor.masks.params.tolerance'), 1)}
-      {range && slider('grow', t('editor.masks.params.grow'), -100)}
-      {range && slider('feather', t('editor.masks.params.feather'))}
-      {linear && slider('range', t('editor.masks.params.feather'), 1, edge)}
       {pen && (
         <button
           className={button}
@@ -573,15 +599,6 @@ export function ManualComponent(
           {t('editor.masks.pen.deletePoint')}
         </button>
       )}
-      {(shape || pen) && slider('feather', t('editor.masks.params.feather'), 0, 100, 100)}
-      {shape && (
-        <>
-          {slider(type === Mask.Radial ? 'radiusX' : 'width', t('editor.crop.custom.wTooltip'), 1, 2 * edge)}
-          {slider(type === Mask.Radial ? 'radiusY' : 'height', t('editor.crop.custom.hTooltip'), 1, 2 * edge)}
-          {slider('rotation', t('editor.crop.rotationHeading'), -180, 180)}
-        </>
-      )}
-      {type === Mask.Rectangle && slider('roundness', t('editor.masks.params.roundness'), 0, 100, 100)}
     </>
   );
 }

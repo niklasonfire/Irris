@@ -127,7 +127,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   const opened = await bounds(preview);
   await button('Zoom In').tap();
   const zoomed = await bounds(preview);
-  if (viewport.height > viewport.width) assert.equal(zoomed.y, opened.y);
+  assert.equal(zoomed.y + zoomed.height / 2, opened.y + opened.height / 2);
   assert.equal(zoomed.width, opened.width * 2);
   await button('Reset Zoom').tap();
   assert.deepEqual(await bounds(preview), opened);
@@ -158,18 +158,23 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   const confirmed = await bounds(image);
   const startup = await page.evaluate(() => window.startupFrames);
   for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, editing, confirmed })) {
-    // The viewer's object-contain box can be wider than the photo on short screens.
-    assert.ok(Math.abs(rect.x + rect.width / 2 - viewport.width / 2) < 1, phase);
-    assert.deepEqual({ y: rect.y, height: rect.height }, expected, phase);
+    assert.ok(Math.abs(rect.x + rect.width / 2 - (expected.centerX ?? viewport.width / 2)) < 0.5, phase);
+    assert.ok(Math.abs(rect.y - expected.y) < 0.5, phase + ' top ' + rect.y);
+    assert.ok(Math.abs(rect.height - expected.height) < 0.5, phase);
+    assert.ok(Math.abs(rect.width - expected.height * 4 / 3) < 0.5, phase);
   }
 }
 
 test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
-  await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 106, height: 270 });
+  await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 190.9, height: 270 });
 });
 
 test('a height-limited photo keeps its size when opening Auto Adjust and confirming', async (t) => {
   await checkPhotoPosition(t, { width: 720, height: 360 }, {}, { y: 72, height: 160 });
+});
+
+test('a wide photo keeps clear of the landscape panel before and after the editor opens', async (t) => {
+  await checkPhotoPosition(t, { width: 700, height: 500 }, {}, { y: 72, height: 300, centerX: 269 });
 });
 
 test('the viewer and editor reduce the top inset equally on a short screen', async (t) => {

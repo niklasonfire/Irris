@@ -28,6 +28,9 @@ export type Stroke = (x: number, y: number, phase: 'move' | 'finish' | 'cancel')
 
 export interface ToolProps {
   stage: HTMLDivElement | null;
+  // Portal targets let a mounted panel keep its local state when the drawer closes.
+  primary: HTMLDivElement | null;
+  toolbar: HTMLDivElement | null;
   startStroke: (event: React.PointerEvent, stroke: Stroke) => void;
   path: string;
   image: MobileImage;
@@ -57,6 +60,7 @@ export interface MobileTool {
   Icon: LucideIcon;
   parameters?: Parameter[] | ((image: MobileImage, base: Adjustments) => Parameter[]);
   compact?: boolean;
+  visual?: boolean;
   uncropped?: boolean;
   requiresAi?: boolean;
   historyKind?: 'snapshot' | 'paste';

@@ -126,7 +126,7 @@ async function openLight(t, viewport, photo, scale) {
   return { page, button, editor, slider, image, ready };
 }
 
-test('Light keeps the photo above its controls and preserves the top edge on cancel', async (t) => {
+test('Light keeps the photo centred when opening options, comparing and cancelling', async (t) => {
   const { page, button, editor, slider, image } = await openLight(
     t,
     { width: 320, height: 640 },
@@ -145,6 +145,8 @@ test('Light keeps the photo above its controls and preserves the top edge on can
   assert.equal(2 * photo.x + photo.width, 320);
   assert.equal(photo.height, photo.width * 2);
   await button('Options').click();
+  await settle();
+  assert.deepEqual(await image.boundingBox(), photo);
   await editor.getByRole('switch').last().click();
   await button('Options').click();
   await settle();
@@ -180,7 +182,8 @@ test('vertical swipes follow the finger and horizontal swipes edit only the high
   );
   const photo = await image.boundingBox();
   const header = await editor.locator('header').boundingBox();
-  assert.ok(photo.y - header.y - header.height >= 12 && photo.y - header.y - header.height <= 28);
+  const dock = await page.locator('.editor-controls').boundingBox();
+  assert.ok(Math.abs(photo.y - header.y - header.height - (dock.y - photo.y - photo.height)) < 0.5);
   assert.equal(photo.width, 360);
   const cdp = await page.context().newCDPSession(page);
   // Start below the photo so the spare stage is exercised too.
@@ -259,16 +262,19 @@ test('vertical swipes follow the finger and horizontal swipes edit only the high
   await up();
 });
 
-test('all tool icons and labels fit three aligned columns at large text and open the named module', async (t) => {
+test('all tool icons fit the responsive grid and switching tools keeps the photo in place at large text', async (t) => {
   const { page, button } = await openTools(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.5);
   const grid = page.getByRole('dialog', { name: 'Tools' }).getByRole('button').filter({ hasText: /./ });
-  for (const [width, height] of [
-    [320, 640],
-    [640, 320],
-    [1024, 760],
+  for (const [width, height, columns] of [
+    [320, 640, 3],
+    [640, 320, 4],
+    [1024, 760, 7],
   ]) {
     await page.setViewportSize({ width, height });
     await grid.first().waitFor();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const photo = page.locator('.editor-area img').first();
+    const position = await photo.boundingBox();
     const tools = await grid.evaluateAll((buttons) =>
       buttons.map((button) => {
         const { x, y, width, height } = button.getBoundingClientRect();
@@ -287,8 +293,8 @@ test('all tool icons and labels fit three aligned columns at large text and open
     assert.ok(tools.length >= 31);
     assert.ok(tools.some((tool) => tool.name === 'Crop & Transform'));
     for (const [i, tool] of tools.entries()) {
-      assert.equal(tool.x, tools[i % 3].x, tool.name);
-      assert.equal(tool.y, tools[i - (i % 3)].y, tool.name);
+      assert.equal(tool.x, tools[i % columns].x, tool.name);
+      assert.equal(tool.y, tools[i - (i % columns)].y, tool.name);
       assert.equal(tool.offset, tools[0].offset, tool.name);
       assert.ok(
         !tool.overflow && tool.x >= 0 && tool.x + tool.width <= width && tool.width >= 48 && tool.height >= 48,
@@ -297,6 +303,7 @@ test('all tool icons and labels fit three aligned columns at large text and open
       await button(tool.name).click();
       const title = tool.name === 'Exposure' ? 'Light' : tool.name;
       await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      assert.deepEqual(await photo.boundingBox(), position, tool.name + ' at ' + width);
       await button('Cancel').click();
       await button('Tools').click();
     }
@@ -423,7 +430,7 @@ async function visiblePart(locator) {
   );
 }
 
-test('the full Color Grading wheel and Curves graph remain reachable in the tool panel', async (t) => {
+test('the wheel and graph are fully visible without scrolling or covering the photo', async (t) => {
   const { page, button } = await openTools(t, { width: 640, height: 320 }, { width: 450, height: 300 }, 1.25);
   for (const [tool, selector] of [
     ['Color Grading', '.w-color-wheel'],
@@ -431,14 +438,127 @@ test('the full Color Grading wheel and Curves graph remain reachable in the tool
   ]) {
     await button(tool).click();
     const control = page.locator(selector).first();
-    for (const [width, height] of [[640, 320], [533, 320], [424, 820]]) {
+    for (const [width, height] of [[640, 320], [533, 320], [320, 480], [424, 820]]) {
       await page.setViewportSize({ width, height });
-      await control.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.ok((await visiblePart(control)).fraction > 0.99, tool + ' at ' + width);
+      const box = await control.boundingBox();
+      assert.ok(box.width >= 120 && box.height >= 120, tool + ' at ' + width);
+      const photo = await page.locator('.editor-area img').first().boundingBox();
+      assert.ok(photo.y + photo.height <= box.y || photo.x + photo.width <= box.x);
+      assert.ok(box.y + box.height <= (await button('Confirm').boundingBox()).y);
     }
     await button('Cancel').click();
     await button('Tools').click();
   }
+});
+
+async function swipe(page, x, y, dx, dy) {
+  const session = await page.context().newCDPSession(page);
+  for (let i = 0; i <= 8; i++) {
+    await session.send('Input.dispatchTouchEvent', {
+      type: i ? 'touchMove' : 'touchStart',
+      touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }],
+    });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await session.detach();
+  // Chromium suppresses a tap immediately after a synthetic fling.
+  await page.waitForTimeout(500);
+}
+
+test('dragging the wheel and the curve changes only the instrument under the finger', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 740 }, { width: 300, height: 450 }, 1);
+  await button('Color Grading').tap();
+  const hue = page.getByRole('slider', { name: 'Hue' });
+  assert.equal(await hue.getAttribute('aria-valuenow'), '0');
+  const wheel = await page.locator('.w-color-wheel').first().boundingBox();
+  await swipe(page, wheel.x + wheel.width / 2, wheel.y + wheel.height / 2, 0, -48);
+  assert.ok(Number(await hue.getAttribute('aria-valuenow')) > 0);
+  await button('Shadows').tap();
+  assert.equal(await hue.getAttribute('aria-valuenow'), '0');
+  await button('Cancel').tap();
+  await button('Tools').tap();
+  await button('Curves').tap();
+  const graph = page.locator('svg[viewBox="0 0 255 255"]');
+  const points = graph.locator('circle');
+  const box = await graph.boundingBox();
+  await swipe(page, box.x + box.width / 2, box.y + box.height / 2, 10, -24);
+  assert.equal(await points.count(), 3);
+  assert.ok(Number(await points.nth(1).getAttribute('cy')) < 100);
+  await page.getByRole('combobox').first().selectOption('parametric');
+  assert.equal(await graph.locator('line').count(), 3);
+  assert.equal(await points.count(), 0);
+});
+
+test('scrolling advanced options leaves the photo, ruler and actions in place on a short phone', async (t) => {
+  const { page, button, image, slider, ready } = await openLight(
+    t, { width: 320, height: 480 }, { width: 300, height: 600 }, 1.25,
+  );
+  const original = await image.boundingBox();
+  await button('Options').tap();
+  const panel = page.locator('.editor-panel');
+  await panel.waitFor();
+  const box = await panel.boundingBox();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await ready();
+  const photo = await image.boundingBox();
+  assert.deepEqual(photo, original);
+  const ruler = await slider.boundingBox();
+  const confirm = await button('Confirm').boundingBox();
+  assert.ok(photo.y + photo.height <= box.y);
+  assert.ok(ruler.y >= box.y + box.height);
+  await swipe(page, 160, box.y + box.height - 8, 0, -100);
+  await page.waitForFunction(() => document.querySelector('.editor-panel').scrollTop > 0);
+  assert.deepEqual(await image.boundingBox(), photo);
+  assert.deepEqual(await slider.boundingBox(), ruler);
+  assert.deepEqual(await button('Confirm').boundingBox(), confirm);
+  await swipe(page, ruler.x + 40, ruler.y + 24, 80, 0);
+  assert.equal(await slider.getAttribute('aria-valuenow'), '1');
+  await button('Options').tap();
+  await panel.waitFor({ state: 'hidden' });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await ready();
+  assert.deepEqual(await image.boundingBox(), original);
+});
+
+test('tool search resets between visits and brush controls work with the drawer closed', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 720 }, { width: 300, height: 450 }, 1);
+  const preview = page.locator('.editor-area img').first();
+  const bounds = await preview.boundingBox();
+  assert.ok(bounds.y + bounds.height <= (await page.getByRole('dialog', { name: 'Tools' }).boundingBox()).y);
+  assert.equal(await page.locator('.editor-studio + .sheet-backdrop img').count(), 0);
+  const search = page.getByRole('searchbox');
+  await search.fill('nothing matches');
+  await page.getByText('No Results Found').waitFor();
+  await search.fill(' MaSK ');
+  assert.deepEqual(await toolNames(page), ['Masks']);
+  await button('Masks').tap();
+  assert.deepEqual(await preview.boundingBox(), bounds);
+  await button('Brush').tap();
+  const size = page.getByRole('slider', { name: 'Brush Size' });
+  await size.waitFor();
+  assert.deepEqual(await preview.boundingBox(), bounds);
+  const brushBox = await size.boundingBox();
+  await button('Options').tap();
+  await page.locator('.editor-panel').waitFor({ state: 'hidden' });
+  assert.deepEqual(await size.boundingBox(), brushBox);
+  assert.deepEqual(await preview.boundingBox(), bounds);
+  await size.press('ArrowRight');
+  assert.equal(await size.inputValue(), '37');
+  await page.getByRole('combobox', { name: 'Brush Size' }).selectOption({ label: 'Brush Feather' });
+  await page.getByRole('slider', { name: 'Brush Feather' }).waitFor();
+  const photo = await page.locator('.editor-area img').first().boundingBox();
+  await swipe(page, photo.x + 40, photo.y + 48, 60, 60);
+  await button('Undo').tap();
+  await page.getByRole('button', { name: 'Undo', disabled: true }).waitFor();
+  await button('Options').tap();
+  await page.locator('.editor-panel').waitFor();
+  assert.ok(await page.getByRole('slider', { name: 'Brush Feather' }).isVisible());
+  await button('Cancel').tap();
+  await button('Tools').tap();
+  assert.equal(await search.inputValue(), '');
+  assert.deepEqual(await toolNames(page), desktopTools);
 });
 
 test('Auto in Light limits its edits to basic corrections while global Auto can adjust color', async (t) => {
@@ -627,6 +747,10 @@ test('custom tool order survives touch drag, reload and mode switches', async (t
     await button('Confirm').click();
     assert.deepEqual(await toolNames(page), mode === 'Custom' ? expected : desktopTools);
   }
+  await button('Close').click();
+  assert.deepEqual(await page.locator('.editor-shortcuts button').allTextContents(), expected.slice(0, 4));
+  await button('Exposure').tap();
+  await page.getByRole('slider', { name: 'Exposure' }).waitFor();
 });
 
 test('tool order supports keyboard moves and resets only on confirmation', async (t) => {

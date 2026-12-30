@@ -69,6 +69,15 @@
     "queue": {
       "saved": "バージョンを端末に保存しました。Immich へのアップロード待ちです。"
     },
+    "rating": {
+      "rate": "評価",
+      "clear": "評価を削除",
+      "review": "選別",
+      "auto": "自動で次へ",
+      "failed": "評価を同期できませんでした",
+      "notOwned": "評価できるのは自分の写真だけです。",
+      "mixed": "複数の評価"
+    },
     "savedPreviewUnavailable": "編集を保存しました。Immich のプレビューを表示できません。",
     "remoteUnavailable": "写真を表示できません。Immich への接続を確認してください。",
     "search": "検索",

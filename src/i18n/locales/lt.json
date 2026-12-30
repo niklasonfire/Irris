@@ -69,6 +69,15 @@
     "queue": {
       "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."
     },
+    "rating": {
+      "rate": "Įvertinti",
+      "clear": "Pašalinti įvertinimą",
+      "review": "Peržiūrėti",
+      "auto": "Automatiškai pirmyn",
+      "failed": "Nepavyko sinchronizuoti įvertinimo",
+      "notOwned": "Galite vertinti tik savo nuotraukas.",
+      "mixed": "Skirtingi įvertinimai"
+    },
     "savedPreviewUnavailable": "Pakeitimai išsaugoti. „Immich“ peržiūra nepasiekiama.",
     "remoteUnavailable": "Nuotrauka nepasiekiama. Patikrinkite ryšį su „Immich“.",
     "search": "Paieška",

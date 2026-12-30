@@ -69,6 +69,15 @@
     "queue": {
       "saved": "Versie lokaal opgeslagen en in de wachtrij voor upload naar Immich."
     },
+    "rating": {
+      "rate": "Waarderen",
+      "clear": "Waardering verwijderen",
+      "review": "Beoordelen",
+      "auto": "Automatisch verder",
+      "failed": "Waardering synchroniseren mislukt",
+      "notOwned": "Je kunt alleen je eigen foto’s waarderen.",
+      "mixed": "Verschillende waarderingen"
+    },
     "savedPreviewUnavailable": "Bewerking opgeslagen. Het Immich-voorbeeld is niet beschikbaar.",
     "remoteUnavailable": "Foto niet beschikbaar. Controleer de verbinding met Immich.",
     "search": "Zoeken",

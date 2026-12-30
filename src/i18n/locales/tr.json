@@ -69,6 +69,15 @@
     "queue": {
       "saved": "Sürüm cihaza kaydedildi ve Immich’e yüklenmeyi bekliyor."
     },
+    "rating": {
+      "rate": "Puanla",
+      "clear": "Puanı kaldır",
+      "review": "İncele",
+      "auto": "Otomatik ilerle",
+      "failed": "Puan eşitlenemedi",
+      "notOwned": "Yalnızca kendi fotoğraflarınızı puanlayabilirsiniz.",
+      "mixed": "Farklı puanlar"
+    },
     "savedPreviewUnavailable": "Düzenleme kaydedildi. Immich önizlemesi kullanılamıyor.",
     "remoteUnavailable": "Fotoğraf kullanılamıyor. Immich bağlantınızı kontrol edin.",
     "search": "Arama",

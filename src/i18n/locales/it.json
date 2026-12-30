@@ -69,6 +69,15 @@
     "queue": {
       "saved": "Versione salvata sul dispositivo, in attesa di caricamento su Immich."
     },
+    "rating": {
+      "rate": "Valuta",
+      "clear": "Rimuovi valutazione",
+      "review": "Rivedi",
+      "auto": "Avanza automaticamente",
+      "failed": "Impossibile sincronizzare la valutazione",
+      "notOwned": "Puoi valutare solo le tue foto.",
+      "mixed": "Valutazioni diverse"
+    },
     "savedPreviewUnavailable": "Modifiche salvate. Anteprima di Immich non disponibile.",
     "remoteUnavailable": "Foto non disponibile. Controlla la connessione a Immich.",
     "search": "Cerca",

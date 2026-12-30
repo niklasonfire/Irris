@@ -31,6 +31,7 @@ export function useImmichSelection(items: GalleryItem[]) {
   const all = available.length === photos.length;
   return {
     selecting,
+    available,
     start: available.length > 0 && (
       <button
         className="mode-button ms-auto flex max-w-[55%] items-center gap-1 [overflow-wrap:anywhere]"

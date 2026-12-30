@@ -69,6 +69,15 @@
     "queue": {
       "saved": "版本已儲存在裝置上，等待上傳至 Immich。"
     },
+    "rating": {
+      "rate": "評分",
+      "clear": "移除評分",
+      "review": "篩選",
+      "auto": "自動前進",
+      "failed": "無法同步評分",
+      "notOwned": "只能為自己的相片評分。",
+      "mixed": "評分不同"
+    },
     "savedPreviewUnavailable": "已儲存編輯。無法顯示 Immich 預覽。",
     "remoteUnavailable": "相片無法使用。請檢查與 Immich 的連線。",
     "search": "搜尋",

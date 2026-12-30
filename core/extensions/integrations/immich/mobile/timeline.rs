@@ -99,7 +99,7 @@ pub(super) fn cached_page(
 static SCAN: Mutex<()> = Mutex::const_new(());
 
 async fn timeline_page(online: &super::Connection, page: u32) -> Result<Page, &'static str> {
-    let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline"});
+    let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline","withExif":true});
     let (assets, more) = online
         .client
         .search_page(&query, page, PAGE_SIZE)
@@ -187,9 +187,10 @@ pub async fn mobile_immich_scan(
 
 async fn search_photos(
     online: &super::Connection,
-    query: serde_json::Value,
+    mut query: serde_json::Value,
     page: u32,
 ) -> Result<Page, String> {
+    query["withExif"] = json!(true);
     let (assets, more) = online.client.search_page(&query, page, PAGE_SIZE).await?;
     let items = assets
         .into_iter()

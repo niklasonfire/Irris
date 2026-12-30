@@ -1,5 +1,7 @@
 import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
+import { RatingControls, RatingFeedback, Stars, type Review } from './ImmichRating';
+import { useRatings, type Rating, type Ratings } from './useRatings';
 import { useFavorites } from './useFavorites';
 import {
   Cloud,
@@ -7,13 +9,16 @@ import {
   CloudDownload,
   CloudOff,
   Ellipsis,
+  Flag,
+  Star,
+  RotateCcw,
   Heart,
   HeartOff,
   LoaderCircle,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Photo } from './ImmichThumbnail';
 
@@ -26,6 +31,7 @@ type Props = {
 } & ({ photos: Photo[] } | ViewerActions);
 
 interface ViewerActions {
+  review: Review;
   photo: Photo;
   loadingStack: boolean;
   stack: boolean;
@@ -50,6 +56,16 @@ interface Action {
 }
 
 export function ImmichActions(props: Props) {
+  if ('photos' in props) return <SelectionActions key={props.scope} {...props} />;
+  return <ActionBar {...props} rating={props.review.rating} />;
+}
+
+function SelectionActions(props: Props & { photos: Photo[] }) {
+  const rating = useRatings(props.scope, props.photos, !!props.offline);
+  return <ActionBar {...props} rating={rating} />;
+}
+
+function ActionBar(props: Props & { rating: Ratings }) {
   const { t } = useTranslation();
   const selection = 'photos' in props ? props.photos : undefined;
   const viewer = 'photo' in props ? props : undefined;
@@ -60,6 +76,28 @@ export function ImmichActions(props: Props) {
   const setMore = viewer?.setMore ?? setSelectionMore;
   const favorite = useFavorites(props.scope, photos, !!props.offline);
   const albums = useAlbumActions(props.scope, photos, !!props.offline, !!selection, props.albumId);
+  const { rating } = props;
+  const review = viewer?.review;
+  const advance = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    if (review?.active && review.auto && !viewer?.loadingStack && !more) advance.current = review.advance;
+    return () => {
+      advance.current = undefined;
+    };
+  });
+  async function rate(value: Rating) {
+    setRatingMenu(false);
+    const auto = review?.active && review.auto && value !== 0;
+    if ((await rating.rate(value)) && auto) advance.current?.();
+  }
+  const [ratingMenu, setRatingMenu] = useState(false);
+  const reject: Action = {
+    icon: Flag,
+    label: t('library.duplicates.reject'),
+    disabled: viewer?.loadingStack || rating.disabled,
+    pressed: rating.value === -1,
+    run: () => void rate(rating.value === -1 ? 0 : -1),
+  };
   const actions: Action[] = [
     { slot: 4, disabled: viewer?.loadingStack, ...albums.picker },
     {
@@ -71,6 +109,16 @@ export function ImmichActions(props: Props) {
       disabled: viewer?.loadingStack || favorite.disabled,
       run: favorite.toggle,
     },
+    {
+      slot: review?.active ? undefined : 2,
+      icon: Star,
+      label: t('mobile.rating.rate'),
+      disabled: viewer?.loadingStack || rating.disabled,
+      pressed: (rating.value ?? 0) > 0,
+      expanded: ratingMenu,
+      run: () => setRatingMenu(true),
+    },
+    { ...reject, slot: selection ? 3 : review?.active ? 2 : undefined },
   ];
   if (viewer) {
     const { loadingStack, pinStatus, changePin, stack, edit } = viewer;
@@ -117,6 +165,7 @@ export function ImmichActions(props: Props) {
         <p className="text-center text-sm text-muted">{t('mobile.selection.mixed')}</p>
       )}
       <ActionNotices selection={!!selection}>
+        <RatingFeedback selection={!!selection} rating={rating} />
         {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
           <ActionFeedback
             message={
@@ -135,7 +184,30 @@ export function ImmichActions(props: Props) {
         {albums.feedback}
       </ActionNotices>
       {albums.dialog}
-      {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
+      {viewer && (
+        <RatingControls photo={viewer.photo} review={viewer.review} rate={rate}>
+          {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
+        </RatingControls>
+      )}
+      {ratingMenu && (
+        <ActionMenu
+          name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
+          title={t('mobile.rating.rate')}
+          close={() => setRatingMenu(false)}
+        >
+          <Stars rating={rating} rate={rate} />
+          <ActionButton action={reject} close={() => setRatingMenu(false)} />
+          <ActionButton
+            action={{
+              icon: RotateCcw,
+              label: t('mobile.rating.clear'),
+              disabled: rating.disabled,
+              run: () => void rating.rate(0),
+            }}
+            close={() => setRatingMenu(false)}
+          />
+        </ActionMenu>
+      )}
       <div className="bottom-bar immich-shortcuts">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />

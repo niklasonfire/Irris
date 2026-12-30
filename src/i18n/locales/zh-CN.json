@@ -69,6 +69,15 @@
     "queue": {
       "saved": "版本已保存在本机，等待上传到 Immich。"
     },
+    "rating": {
+      "rate": "评分",
+      "clear": "移除评分",
+      "review": "筛选",
+      "auto": "自动前进",
+      "failed": "无法同步评分",
+      "notOwned": "只能为自己的照片评分。",
+      "mixed": "评分不同"
+    },
     "savedPreviewUnavailable": "编辑已保存。Immich 预览不可用。",
     "remoteUnavailable": "照片不可用。请检查与 Immich 的连接。",
     "search": "搜索",

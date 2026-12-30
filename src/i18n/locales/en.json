@@ -70,6 +70,15 @@
     "queue": {
       "saved": "Version saved locally and queued for upload to Immich."
     },
+    "rating": {
+      "rate": "Rate",
+      "clear": "Remove rating",
+      "review": "Review",
+      "auto": "Auto-advance",
+      "failed": "Could not sync rating",
+      "notOwned": "You can only rate your own photos.",
+      "mixed": "Mixed ratings"
+    },
     "savedPreviewUnavailable": "Edit saved. The Immich preview is unavailable.",
     "remoteUnavailable": "Photo unavailable. Check your connection to Immich.",
     "search": "Search",

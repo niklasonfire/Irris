@@ -1,5 +1,6 @@
 use super::{
-    super::client::Album, STORAGE, active_session, connection, is_asset_id, request_error, timeline,
+    super::client::Album, STORAGE, action_error, active_session, connection, is_asset_id,
+    request_error, timeline,
 };
 use reqwest::Method;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -123,14 +124,6 @@ struct Change {
     id: String,
     success: bool,
     error: Option<String>,
-}
-
-fn action_error(error: String) -> &'static str {
-    let unreachable = error.starts_with("Immich is not reachable");
-    match request_error(error) {
-        "offline" if !unreachable => "changed",
-        reason => reason,
-    }
 }
 
 #[tauri::command]

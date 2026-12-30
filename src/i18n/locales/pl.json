@@ -69,6 +69,15 @@
     "queue": {
       "saved": "Wersja zapisana na urządzeniu oczekuje na przesłanie do Immich."
     },
+    "rating": {
+      "rate": "Oceń",
+      "clear": "Usuń ocenę",
+      "review": "Przeglądaj",
+      "auto": "Automatycznie dalej",
+      "failed": "Nie udało się zsynchronizować oceny",
+      "notOwned": "Możesz oceniać tylko własne zdjęcia.",
+      "mixed": "Różne oceny"
+    },
     "savedPreviewUnavailable": "Zapisano zmiany. Podgląd z Immich jest niedostępny.",
     "remoteUnavailable": "Zdjęcie niedostępne. Sprawdź połączenie z Immich.",
     "search": "Szukaj",

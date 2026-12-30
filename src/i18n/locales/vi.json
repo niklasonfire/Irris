@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Hiệu ứng tải",
+      "progress": "Chỉ tiến độ",
+      "focus": "Lấy nét"
+    },
     "actions": {
       "favorite": "Yêu thích",
       "edit": "Chỉnh sửa",

@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Įkėlimo animacija",
+      "progress": "Tik eiga",
+      "focus": "Fokusavimas"
+    },
     "actions": {
       "favorite": "Mėgstama",
       "edit": "Redaguoti",

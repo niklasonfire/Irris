@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "loadingAnimation": {
+      "title": "Yükleme animasyonu",
+      "progress": "Yalnızca ilerleme",
+      "focus": "Odak"
+    },
     "actions": {
       "favorite": "Favori",
       "edit": "Düzenle",

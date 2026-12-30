@@ -19,6 +19,7 @@ export interface GalleryItem {
   local?: ImageFile;
   remote?: Photo;
   memberOnly?: boolean;
+  uncertainMatch?: boolean;
 }
 
 // A stack member is selectable for local actions, but cannot stand in for its cover.
@@ -74,6 +75,12 @@ export function mergeGallery(
   const items = new Map<string, GalleryItem>();
   const byChecksum = new Map<string, GalleryItem>();
   const originals = new Set<string>();
+  const ambiguous = new Set<string>();
+  function match(hash: string, item: GalleryItem) {
+    const previous = byChecksum.get(hash);
+    if (previous && previous !== item) ambiguous.add(hash);
+    byChecksum.set(hash, item);
+  }
   const confirmed = new Set(cached);
   for (const stack of new Set(stacks.values())) {
     for (const hash of stack.checksums ?? []) confirmed.add(hash);
@@ -82,7 +89,10 @@ export function mergeGallery(
     const stack = stacks.get(photo.id);
     // Keep the first matching asset in timeline or search order. Stacks have independent edits.
     if (!stack && photo.checksum) {
-      if (originals.has(photo.checksum)) continue;
+      if (originals.has(photo.checksum)) {
+        if (byChecksum.get(photo.checksum)?.key !== photo.id) ambiguous.add(photo.checksum);
+        continue;
+      }
       originals.add(photo.checksum);
     }
     const remote = stack?.cover ?? photo;
@@ -91,9 +101,9 @@ export function mergeGallery(
       item = { key: remote.id, cloud: true, remote, fileCreatedAt: remote.fileCreatedAt };
       items.set(remote.id, item);
     }
-    for (const hash of stack?.checksums ?? []) byChecksum.set(hash, item);
-    if (photo.checksum) byChecksum.set(photo.checksum, item);
-    if (remote.checksum) byChecksum.set(remote.checksum, item);
+    for (const hash of stack?.checksums ?? []) match(hash, item);
+    if (photo.checksum) match(photo.checksum, item);
+    if (remote.checksum) match(remote.checksum, item);
   }
   // Keep independent sidecars and virtual edits addressable, even for byte-identical originals.
   const captures = captureMatches(devices, items, stacks);
@@ -119,6 +129,8 @@ export function mergeGallery(
       if (!hit.local || hit.remote?.checksum === checksum) {
         hit.local = local;
         hit.memberOnly = !!exact && hit.remote?.checksum !== checksum;
+        // A provisional camera match or duplicate original can identify a tile without identifying a write target.
+        hit.uncertainMatch = !hit.memberOnly && (!checksum || ambiguous.has(checksum));
       }
       continue;
     }

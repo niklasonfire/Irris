@@ -5,6 +5,11 @@
 Issues and specs live in GitHub Issues at niklasonfire/Irris.
 See `docs/agents/issue-tracker.md`.
 
+When implementing tickets, delegate each ticket to a subagent using the
+`implement` skill. Give it the applicable approved UI references and
+dependencies. Integrate and check the combined result, including shared
+interactions across screens. Delegation does not replace visual approval.
+
 ### Triage labels
 
 Use the five standard Matt Pocock triage labels.

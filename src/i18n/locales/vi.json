@@ -84,6 +84,7 @@
       "tools": "Công cụ"
     },
     "sync": {
+      "pending": "Đang chờ đồng bộ",
       "conflict": "Xung đột chỉnh sửa. Đã lưu cả hai phiên bản và tạm dừng đồng bộ ảnh này."
     },
     "toolOrder": {

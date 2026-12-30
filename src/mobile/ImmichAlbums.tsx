@@ -129,20 +129,25 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
         </div>
       </div>
       {selected && (
-        <div className="flex h-full flex-col">
-          <LibraryHeader title={selected.albumName} onBack={() => onSelect()} />
-          <OfflineAlbum
-            key={selected.id}
-            scope={scope}
-            album={selected}
-            saved={saved.get(selected.id)}
-            offline={offline}
-            refresh={refresh}
-          />
-          <div className="min-h-0 flex-1">
-            <ImmichLibrary key={selected.id} timeline={timeline} albumId={selected.id} />
-          </div>
-        </div>
+        <ImmichLibrary
+          key={selected.id}
+          timeline={timeline}
+          albumId={selected.id}
+          header={(select) => (
+            <>
+              <LibraryHeader title={selected.albumName} onBack={() => onSelect()}>
+                {select}
+              </LibraryHeader>
+              <OfflineAlbum
+                scope={scope}
+                album={selected}
+                saved={saved.get(selected.id)}
+                offline={offline}
+                refresh={refresh}
+              />
+            </>
+          )}
+        />
       )}
     </>
   );

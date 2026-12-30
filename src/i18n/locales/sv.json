@@ -84,6 +84,7 @@
       "tools": "Verktyg"
     },
     "sync": {
+      "pending": "Väntar på synkronisering",
       "conflict": "Motstridiga ändringar. Båda versionerna har sparats. Synkroniseringen av fotot är pausad."
     },
     "toolOrder": {

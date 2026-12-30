@@ -34,14 +34,20 @@ placement directly. The percentages and breakpoints below are Irris choices.
 | Gesture resources describe directional adjustments. [Snapseed help](https://support.google.com/snapseed/answer/6155517?hl=de) covers comparing the original and navigating a zoomed photo. | Preserve swipe, pinch and hold gestures. Allow panning on each axis only when the zoomed photo exceeds the available space. |
 | Resources include a 48 dp edit button and separate preview insets. | Preserve Irris's 48 CSS pixel touch targets and system insets. In landscape, move extra options beside the photo. |
 
-## One frame across views
+## Centre the photo in the available space
 
-The local viewer, Immich preview, download, editor startup and active tools
-share a single layout rule. After system insets and two 56 px bars, reserve
-22% of viewport height for portrait controls, clamped to 160–208 CSS pixels.
-In landscape, reserve 56 px and leave room for the side panel. Centre the
-photo vertically and keep it horizontally centred up to the panel edge.
-Use the same bounds when comparing the original and when resetting zoom.
+The local and Immich viewers centre the fitted photo between the header
+and visible actions, after system insets. A download keeps the viewer
+frame. The editor fits the image again when its controls appear. From
+editor startup through tool changes, reserve 22% of viewport height for
+portrait controls, clamped to 160–208 CSS pixels. In landscape, reserve
+56 px and leave room for the side panel. Centre the photo vertically above
+the controls and horizontally up to the panel edge. Use the same bounds
+when comparing the original and when resetting zoom.
+
+Swiping can start in empty space around the photo, on its title or in
+unused tool space. Buttons, the bottom bar, scrollable panels, the ruler
+and drawing surfaces keep their own interactions.
 
 An options list may use the empty space below a fitted photo, leaving a
 12 px gap. Changes to tool content never resize the image area. Rotation,

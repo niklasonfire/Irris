@@ -154,9 +154,23 @@ pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profi
 
 pub use timeline::Photo;
 
+impl Connection {
+    fn photo(&self, item: Asset) -> Photo {
+        // Only offer an offline change for an asset known to be ours.
+        let favorite = item
+            .is_favorite
+            .filter(|_| item.owner_id == self.user_id.as_ref());
+        Photo {
+            favorite,
+            ..Photo::from(item)
+        }
+    }
+}
+
 impl From<Asset> for Photo {
     fn from(item: Asset) -> Self {
         Self {
+            favorite: None,
             checksum: gallery::checksum(&item),
             id: item.id,
             original_file_name: item.original_file_name,
@@ -296,7 +310,13 @@ async fn connect(
     let scope = blake3::hash(format!("{}\0{}", server_url, user.id).as_bytes())
         .to_hex()
         .to_string();
-    let page = timeline::first_page(app, client, &scope).await?;
+    let online = Connection {
+        client: client.clone(),
+        user_id: user.id.into(),
+        // Immich added PATCH for asset updates in v3.
+        patch_assets: version.0 >= 3,
+    };
+    let page = timeline::first_page(app, &online, &scope).await?;
     Ok((
         Account {
             scope,
@@ -304,12 +324,7 @@ async fn connect(
             user_name: user.name,
         },
         page,
-        Connection {
-            client: client.clone(),
-            user_id: user.id.into(),
-            // Immich added PATCH for asset updates in v3.
-            patch_assets: version.0 >= 3,
-        },
+        online,
     ))
 }
 
@@ -356,7 +371,7 @@ pub async fn mobile_immich_favorite(
         }
         asset.is_favorite.ok_or("changed")
     };
-    // Never infer a favorite from the timeline cache or a different stack member.
+    // Recheck ownership, availability and the current value on every replay.
     let action_error = |error: String| {
         let unreachable = error.starts_with("Immich is not reachable");
         match request_error(error) {
@@ -369,6 +384,9 @@ pub async fn mobile_immich_favorite(
     let Some(value) = favorite.filter(|value| *value != current) else {
         return Ok(current);
     };
+    if !connection(&scope)?.is_some_and(|session| Arc::ptr_eq(&session.client, &online.client)) {
+        return Err("offline");
+    }
     status(
         online
             .client

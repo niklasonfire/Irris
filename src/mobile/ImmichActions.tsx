@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { useFavorites } from './useFavorites';
 import {
   Album,
   Cloud,
@@ -13,17 +13,21 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlbumPicker, usePhotoAlbums } from './AlbumPicker';
 import type { Photo } from './ImmichThumbnail';
 
 export type PinStatus = string[] | null | 'loading' | 'unavailable';
 
-interface Props {
+type Props = {
   scope: string;
-  photo: Photo;
   offline?: boolean;
+  albumId?: string;
+} & ({ photos: Photo[] } | ViewerActions);
+
+interface ViewerActions {
+  photo: Photo;
   loadingStack: boolean;
   stack: boolean;
   edit?: () => void;
@@ -41,128 +45,30 @@ interface Action {
   accessibleName?: string;
   disabled?: boolean;
   busy?: boolean;
-  pressed?: boolean;
+  pressed?: boolean | 'mixed';
   expanded?: boolean;
   run: () => void;
 }
 
-interface Favorite {
-  value?: boolean;
-  busy?: boolean;
-  error?: string;
-  changed?: boolean;
-}
-
-// Reopening an asset while its PATCH is outstanding must not overtake that write.
-const writes = new Map<string, Promise<boolean>>();
-
-function favoriteError(reason: unknown) {
-  switch (reason) {
-    case 'unauthorized':
-    case 'forbidden':
-      return `mobile.connection.${reason}` as const;
-    case 'not-owned':
-      return 'mobile.actions.notOwned';
-    case 'offline':
-      return 'mobile.disconnected';
-    default:
-      return 'mobile.actions.failed';
-  }
-}
-
-function useFavorite(scope: string, assetId: string, offline: boolean) {
+export function ImmichActions(props: Props) {
   const { t } = useTranslation();
-  const key = JSON.stringify([scope, assetId]);
-  const [state, setState] = useState<Favorite>({ busy: true });
-  const [revision, refresh] = useState(0);
-  const sequence = useRef(0);
-
-  useEffect(() => {
-    if (offline) return;
-    const request = ++sequence.current;
-    setState({ busy: true });
-    async function read() {
-      await writes.get(key)?.catch(() => undefined);
-      if (request !== sequence.current) return;
-      try {
-        const value = await invoke<boolean>('mobile_immich_favorite', { scope, assetId });
-        if (typeof value !== 'boolean') throw new Error();
-        if (request === sequence.current) setState({ value });
-      } catch (reason) {
-        if (request === sequence.current) setState({ error: t(favoriteError(reason)) });
-      }
-    }
-    void read();
-    return () => {
-      sequence.current++;
-    };
-  }, [scope, assetId, key, offline, revision, t]);
-
-  async function toggle() {
-    if (offline || state.value === undefined || state.busy || state.error || writes.has(key)) return;
-    const request = ++sequence.current;
-    const favorite = !state.value;
-    setState({ value: state.value, busy: true });
-    const write = invoke<boolean>('mobile_immich_favorite', { scope, assetId, favorite });
-    writes.set(key, write);
-    try {
-      const value = await write;
-      if (request !== sequence.current) return;
-      if (value !== favorite) throw new Error();
-      setState({ value, changed: true });
-    } catch (reason) {
-      if (request !== sequence.current) return;
-      const denied = reason === 'forbidden' || reason === 'unauthorized';
-      // A lost response may follow a successful write. Don't claim a value in that case.
-      setState({ value: denied ? state.value : undefined, error: t(favoriteError(reason)) });
-    } finally {
-      writes.delete(key);
-    }
-  }
-
-  useEffect(() => {
-    if (!state.changed) return;
-    const timer = window.setTimeout(() => setState({ value: state.value }), 5000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-
-  return { state: offline ? {} : state, toggle, retry: () => refresh((version) => version + 1) };
-}
-
-export function ImmichActions({
-  scope,
-  photo,
-  offline,
-  stack,
-  loadingStack,
-  edit,
-  pinStatus,
-  changePin,
-  more,
-  setMore,
-}: Props) {
-  const { t } = useTranslation();
-  const { state: favorite, toggle, retry } = useFavorite(scope, photo.id, !!offline);
-  const pinLoading = pinStatus === 'loading';
-  const unavailable = pinStatus === 'unavailable';
-  const pinned = Array.isArray(pinStatus);
-  const membership = usePhotoAlbums(scope, photo.id, !!offline);
+  const selection = 'photos' in props ? props.photos : undefined;
+  const viewer = 'photo' in props ? props : undefined;
+  const photo = viewer?.photo;
+  const photos = useMemo(() => selection ?? [photo!], [selection, photo]);
+  const [selectionMore, setSelectionMore] = useState(false);
+  const more = viewer?.more ?? selectionMore;
+  const setMore = viewer?.setMore ?? setSelectionMore;
+  const favorite = useFavorites(props.scope, photos, !!props.offline);
+  const membership = usePhotoAlbums(props.scope, photos[0].id, !!props.offline);
   const [picker, setPicker] = useState(false);
   const actions: Action[] = [
-    {
-      slot: 1,
-      label: t('mobile.actions.favorite'),
-      icon: offline || (favorite.error && favorite.value === undefined) ? HeartOff : Heart,
-      pressed: favorite.value,
-      busy: favorite.busy,
-      disabled: loadingStack || !!offline || !!favorite.error || favorite.value === undefined,
-      run: toggle,
-    },
     {
       slot: 4,
       icon: Album,
       label: t('immich.export.album'),
-      disabled: loadingStack,
+      disabled: viewer?.loadingStack || !!selection,
+      busy: membership.busy,
       expanded: more && picker,
       run: () => {
         setPicker(true);
@@ -170,17 +76,21 @@ export function ImmichActions({
       },
     },
     {
-      slot: 5,
-      icon: Ellipsis,
-      label: t('mobile.actions.more'),
-      disabled: loadingStack,
-      expanded: more && !picker,
-      run: () => {
-        setPicker(false);
-        setMore(true);
-      },
+      slot: 1,
+      label: t('mobile.actions.favorite'),
+      icon: favorite.disabled && !favorite.busy ? HeartOff : Heart,
+      pressed: favorite.pressed,
+      busy: favorite.busy,
+      disabled: viewer?.loadingStack || favorite.disabled,
+      run: favorite.toggle,
     },
-    {
+  ];
+  if (viewer) {
+    const { loadingStack, pinStatus, changePin, stack, edit } = viewer;
+    const pinLoading = pinStatus === 'loading';
+    const unavailable = pinStatus === 'unavailable';
+    const pinned = Array.isArray(pinStatus);
+    actions.push({
       icon: pinLoading ? Cloud : unavailable ? CloudOff : pinned ? CloudCheck : CloudDownload,
       label: pinLoading
         ? t('immich.settings.working')
@@ -191,53 +101,126 @@ export function ImmichActions({
       disabled: unavailable,
       pressed: pinLoading || unavailable ? undefined : pinned,
       run: () => changePin(pinned ? 'unpin' : 'plan'),
-    },
-  ];
-  if (edit)
+    });
+    if (edit)
+      actions.push({
+        slot: 3,
+        icon: SlidersHorizontal,
+        label: t('mobile.actions.edit'),
+        accessibleName: t(stack ? 'mobile.versions.edit' : 'contextMenus.editor.editImage'),
+        disabled: loadingStack,
+        run: edit,
+      });
+  }
+  const menu = actions.filter((action) => !action.slot);
+  if (menu.length)
     actions.push({
-      slot: 3,
-      icon: SlidersHorizontal,
-      label: t('mobile.actions.edit'),
-      accessibleName: t(stack ? 'mobile.versions.edit' : 'contextMenus.editor.editImage'),
-      disabled: loadingStack,
-      run: edit,
+      slot: 5,
+      icon: Ellipsis,
+      label: t('mobile.actions.more'),
+      disabled: viewer?.loadingStack,
+      expanded: more && !picker,
+      run: () => {
+        setPicker(false);
+        setMore(true);
+      },
     });
   const shortcuts = actions.filter((action) => action.slot).sort((a, b) => a.slot! - b.slot!);
   return (
     <>
-      {(favorite.changed || favorite.error) && (
-        <div
-          role={favorite.error ? 'alert' : 'status'}
-          className="action-feedback absolute inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-20 mx-auto flex w-fit items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere]"
-        >
-          {favorite.error ?? t(favorite.value ? 'mobile.actions.added' : 'mobile.actions.removed')}
-          <button className="max-w-[48%] shrink-0 px-1 font-semibold" onClick={favorite.changed ? toggle : retry}>
-            {t(favorite.changed ? 'library.filterExit.undo' : 'ui.errors.retry')}
-          </button>
-        </div>
+      {selection && favorite.pressed === 'mixed' && (
+        <p className="text-center text-sm text-muted">{t('mobile.selection.mixed')}</p>
       )}
-      {membership.notice && <div role={membership.notice.error ? 'alert' : 'status'}>{membership.notice.message}</div>}
-      {membership.context && <span className="truncate text-sm text-muted">{membership.context}</span>}
+      {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
+        <ActionFeedback
+          selection={!!selection}
+          message={
+            favorite.error
+              ? t(favorite.error)
+              : favorite.pending
+                ? t('mobile.sync.pending', { defaultValue: t('immich.sync.offline') })
+                : t(favorite.changed ? 'mobile.actions.added' : 'mobile.actions.removed')
+          }
+          error={!!favorite.error}
+          failed={selection && favorite.failed}
+          retry={favorite.error ? favorite.retry : undefined}
+          undo={favorite.changed !== undefined ? favorite.undo : undefined}
+        />
+      )}
+      {membership.notice && <ActionFeedback selection={!!selection} {...membership.notice} />}
+      {viewer && membership.context && <span className="truncate text-sm text-muted">{membership.context}</span>}
       <div className="bottom-bar grid w-full auto-cols-fr grid-flow-col px-2">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />
         ))}
       </div>
-      {more && picker && (
-        <ActionMenu title={t('mobile.album.select')} name={photo.originalFileName} close={() => setMore(false)}>
-          <AlbumPicker close={() => setMore(false)} scope={scope} offline={!!offline} membership={membership} />
-        </ActionMenu>
-      )}
-      {more && !picker && (
-        <ActionMenu name={photo.originalFileName} close={() => setMore(false)}>
-          {actions
-            .filter((action) => !action.slot)
-            .map((action) => (
-              <ActionButton key={action.label} action={action} close={() => setMore(false)} />
-            ))}
+      {more && (
+        <ActionMenu
+          title={picker ? t('mobile.album.select') : undefined}
+          name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
+          close={() => setMore(false)}
+        >
+          {picker ? (
+            <AlbumPicker
+              close={() => setMore(false)}
+              scope={props.scope}
+              offline={!!props.offline}
+              membership={membership}
+            />
+          ) : (
+            menu.map((action) => <ActionButton key={action.label} action={action} close={() => setMore(false)} />)
+          )}
         </ActionMenu>
       )}
     </>
+  );
+}
+
+interface Feedback {
+  selection?: boolean;
+  message: string;
+  error?: boolean;
+  failed?: Photo[];
+  undo?: () => void;
+  retry?: () => void;
+}
+
+export function ActionFeedback({ selection, message, error, failed, undo, retry }: Feedback) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role={error ? 'alert' : 'status'}
+      className={
+        'action-feedback mx-auto flex w-fit max-w-full items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere]' +
+        (selection
+          ? ' max-h-[28dvh] shrink-0 overflow-y-auto'
+          : ' absolute inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-20')
+      }
+    >
+      <span className="min-w-0">
+        {message}
+        {!!failed?.length && (
+          <span className="block truncate">
+            {failed[0].originalFileName}
+            {failed.length > 1 && ' +' + (failed.length - 1)}
+          </span>
+        )}
+      </span>
+      {(retry || undo) && (
+        <div className="flex max-w-[48%] shrink-0 flex-wrap justify-end gap-x-2 font-semibold">
+          {retry && (
+            <button className="px-1" onClick={retry}>
+              {t('ui.errors.retry')}
+            </button>
+          )}
+          {undo && (
+            <button className="px-1" onClick={undo}>
+              {t('library.filterExit.undo')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -266,14 +249,14 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
         aria-hidden
         size={20}
         className={action.busy ? 'shrink-0 animate-spin' : 'shrink-0'}
-        fill={action.pressed && action.slot ? 'currentColor' : 'none'}
+        fill={action.pressed === true && action.slot ? 'currentColor' : 'none'}
       />
       <span>{action.label}</span>
     </button>
   );
 }
 
-function ActionMenu({
+export function ActionMenu({
   title,
   name,
   close,
@@ -289,7 +272,16 @@ function ActionMenu({
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    return () => element.close();
+    function back(event: Event) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
+    }
+    window.addEventListener('mobile-back', back, true);
+    return () => {
+      element.close();
+      window.removeEventListener('mobile-back', back, true);
+    };
   }, []);
   return (
     <dialog

@@ -73,6 +73,12 @@
     "savedPreviewUnavailable": "Edit saved. The Immich preview is unavailable.",
     "remoteUnavailable": "Photo unavailable. Check your connection to Immich.",
     "search": "Search",
+    "selection": {
+      "select": "Select Immich photos",
+      "count": "{{number}} selected",
+      "hint": "Tap photos to select them.",
+      "mixed": "Mixed favorites"
+    },
     "storage": {
       "exportPair": "Export photo and .rrdata",
       "importPair": "Import with {{name}}.rrdata",
@@ -85,6 +91,7 @@
       "tools": "Tools"
     },
     "sync": {
+      "pending": "Pending sync",
       "conflict": "Conflicting edits. Both versions are saved. Sync is paused for this photo."
     },
     "toolOrder": {

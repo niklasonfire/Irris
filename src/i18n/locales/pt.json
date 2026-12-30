@@ -84,6 +84,7 @@
       "tools": "Ferramentas"
     },
     "sync": {
+      "pending": "Aguardando sincronização",
       "conflict": "Conflito de edições. As duas versões foram salvas. A sincronização desta foto está pausada."
     },
     "toolOrder": {

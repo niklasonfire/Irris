@@ -9,16 +9,7 @@ import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
 import { ImmichActions, type PinStatus } from './ImmichActions';
 import { Layers, ArrowLeft, LoaderCircle, Info, X, ZoomIn, ZoomOut } from 'lucide-react';
-import {
-  useEffectEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type CSSProperties,
-  type PointerEvent,
-} from 'react';
+import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
@@ -47,6 +38,7 @@ export interface LocalPreview {
 }
 
 interface ViewerProps {
+  albumId?: string;
   adjacent: (id: string, step: number) => GalleryItem | undefined;
   selectedPath?: string | null;
   offline?: boolean;
@@ -59,6 +51,7 @@ interface ViewerProps {
 }
 
 export function ImmichViewer({
+  albumId,
   adjacent,
   selectedPath,
   offline,
@@ -94,6 +87,7 @@ export function ImmichViewer({
       {children(select)}
       {photo && (
         <PhotoView
+          albumId={albumId}
           key={JSON.stringify([scope, photo.id, photo.version])}
           scope={scope}
           offline={offline}
@@ -257,6 +251,7 @@ function useDecodedImage(src: string | null | undefined) {
 }
 
 interface PhotoViewProps {
+  albumId?: string;
   offline?: boolean;
   candidate?: LocalPreview;
   localPreview?: ViewerProps['localPreview'];
@@ -329,7 +324,8 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
     return () => window.removeEventListener('resize', reset);
   }, []);
   function down(event: PointerEvent) {
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    area.current!.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, event);
     start.current = pointers.current.size === 1 && view.scale === 1 ? event : null;
   }
@@ -385,9 +381,8 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
       setView(view.scale === 1 ? limitPreviewPan(rect, image, { ...fitView, scale: 2 }) : fitView);
     },
     imageStyle: {
-      '--zoom': view.scale,
       transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-    } as CSSProperties,
+    },
   };
 }
 
@@ -401,6 +396,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  albumId,
   offline,
   candidate,
   savedFrame,
@@ -703,7 +699,11 @@ function PhotoView({
           </div>
         )}
       </div>
-      <div inert={!!original || !!choices || !!plan || progress !== undefined} className="viewer-header">
+      <div
+        inert={!!original || !!choices || !!plan || progress !== undefined}
+        className="viewer-header"
+        onPointerDown={handlers.onPointerDown}
+      >
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
@@ -890,6 +890,7 @@ function PhotoView({
                 </p>
               )}
               <ImmichActions
+                albumId={albumId}
                 scope={scope}
                 photo={photo}
                 offline={offline}

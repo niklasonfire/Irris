@@ -84,6 +84,7 @@
       "tools": "Gereedschap"
     },
     "sync": {
+      "pending": "Wacht op synchronisatie",
       "conflict": "Conflicterende bewerkingen. Beide versies zijn bewaard. Synchronisatie voor deze foto is gepauzeerd."
     },
     "toolOrder": {

@@ -269,7 +269,7 @@ export default function MobileEditor(props: MobileEditorProps) {
               <X />
             </button>
           </div>
-          <div className="viewer-area">
+          <div className="viewer-area editor-loading">
             {preview && (
               <img
                 className="viewer-image"
@@ -665,7 +665,12 @@ function Studio({
         aria-hidden={!!sheet}
         className="editor-studio relative isolate flex min-h-0 flex-1 flex-col"
       >
-        <header className="screen-header gap-0">
+        <header
+          className="screen-header touch-none gap-0"
+          onPointerDown={(event) => {
+            if (event.target instanceof Element && !event.target.closest('button')) start(event);
+          }}
+        >
           {tool ? (
             <>
               <h2 className="mx-2 flex-1 truncate">{t(light ? 'mobile.editor.light' : tool.label)}</h2>
@@ -752,7 +757,13 @@ function Studio({
             />
           </div>
         )}
-        <div className="editor-workspace">
+        <div
+          className="editor-workspace"
+          onPointerDown={(event) => {
+            // The empty dock and landscape gutter share the photo's pointer capture.
+            if (event.target === event.currentTarget) start(event);
+          }}
+        >
           <div
             ref={area}
             className="editor-area relative grid touch-none place-items-center overflow-hidden"

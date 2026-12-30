@@ -467,6 +467,23 @@ async function swipe(page, x, y, dx, dy) {
   await page.waitForTimeout(500);
 }
 
+test('editor gestures also start in the empty dock and beside the landscape preview', async (t) => {
+  const { page, editor, slider, button } = await openLight(
+    t,
+    { width: 360, height: 720 },
+    { width: 450, height: 300 },
+    1,
+  );
+  const readout = await button('Exposure').boundingBox();
+  await swipe(page, 180, readout.y - 12, 0, -88);
+  assert.equal(await editor.getByRole('slider', { name: 'Highlights' }).count(), 1);
+  await swipe(page, 180, readout.y - 12, 0, 88);
+  assert.equal(await editor.getByRole('slider', { name: 'Exposure' }).count(), 1);
+  await page.setViewportSize({ width: 780, height: 360 });
+  await swipe(page, 730, 165, -100, 0);
+  assert.ok(Number(await slider.getAttribute('aria-valuenow')) < 0);
+});
+
 test('dragging the wheel and the curve changes only the instrument under the finger', async (t) => {
   const { page, button } = await openTools(t, { width: 360, height: 740 }, { width: 300, height: 450 }, 1);
   await button('Color Grading').tap();

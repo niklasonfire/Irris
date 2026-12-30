@@ -37,12 +37,13 @@ function installBackend(offline = false) {
         case 'mobile_immich_connect':
           window.connects++;
           return {
-            items,
-            scope: 'photos',
+            items: items.map((photo) => ({ ...photo, favorite: window.cachedFavorite })),
+            scope: window.testScope ?? 'photos',
             more: false,
             userName: 'test',
             version: '1',
-            offline: offline && !window.reconnected,
+            offline: !!window.unreachable || (offline && !window.reconnected),
+            connectionError: window.connectionError,
           };
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
@@ -54,12 +55,14 @@ function installBackend(offline = false) {
           if (favorite === undefined && window.readError) throw window.readError;
           if (favorite !== undefined) {
             if (window.writeError) throw window.writeError;
+            if (window.failures?.[assetId]) throw window.failures[assetId];
             if (window.delayWrite)
               await new Promise((resolve) => {
                 window.finishFavorite = resolve;
               });
             if (favorite) window.favorites.add(assetId);
             else window.favorites.delete(assetId);
+            if (window.loseResponse) throw 'offline';
           }
           return window.favorites.has(assetId);
         }
@@ -178,7 +181,15 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   await button('Tools').waitFor();
   const confirmed = await bounds(image);
   const startup = await page.evaluate(() => window.startupFrames);
-  for (const [phase, rect] of Object.entries({ opened, downloading, loading, ...startup, ready, editing, confirmed })) {
+  // The viewer uses all space between its bars. Only editing reserves a tool dock.
+  const top = (insets.top ?? 0) + 56;
+  const bottom = viewport.height - (insets.bottom ?? 0) - 56;
+  const height = Math.min(viewport.width * 0.75, bottom - top - 32);
+  assert.ok(Math.abs(opened.y + opened.height / 2 - (top + bottom) / 2) < 0.5);
+  assert.ok(Math.abs(opened.x + opened.width / 2 - viewport.width / 2) < 0.5);
+  assert.ok(Math.abs(opened.height - height) < 0.5);
+  assert.deepEqual(downloading, opened);
+  for (const [phase, rect] of Object.entries({ loading, ...startup, ready, editing, confirmed })) {
     assert.ok(Math.abs(rect.x + rect.width / 2 - (expected.centerX ?? viewport.width / 2)) < 0.5, phase);
     assert.ok(Math.abs(rect.y - expected.y) < 0.5, phase + ' top ' + rect.y);
     assert.ok(Math.abs(rect.height - expected.height) < 0.5, phase);
@@ -186,7 +197,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   }
 }
 
-test('a photo stays at the tool position during download, editor startup and editing', async (t) => {
+test('download keeps the centred viewer frame and editor startup uses the tool frame', async (t) => {
   await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 190.9, height: 270 });
 });
 
@@ -194,11 +205,11 @@ test('a height-limited photo keeps its size when opening Auto Adjust and confirm
   await checkPhotoPosition(t, { width: 720, height: 360 }, {}, { y: 72, height: 160 });
 });
 
-test('a wide photo keeps clear of the landscape panel before and after the editor opens', async (t) => {
+test('a wide photo uses the full viewer and leaves room for the landscape panel when editing', async (t) => {
   await checkPhotoPosition(t, { width: 700, height: 500 }, {}, { y: 72, height: 300, centerX: 269 });
 });
 
-test('the viewer and editor reduce the top inset equally on a short screen', async (t) => {
+test('the viewer and editor centre in their own free space on a short screen', async (t) => {
   await checkPhotoPosition(t, { width: 640, height: 280 }, {}, { y: 70, height: 84 });
 });
 
@@ -309,6 +320,36 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
   for (const frame of frames) assert.deepEqual(frame, { ...rect, more: true });
   await menu.getByRole('button', { pressed: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions), [['mobile_immich_unpin', 'b']]);
+});
+
+test('the viewer centres the photo in the free space and accepts swipes next to either toolbar', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: 48 } });
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'b.jpg' }).tap();
+  const viewer = page.getByRole('dialog');
+  const photo = viewer.getByAltText('b.jpg');
+  await photo.evaluate((img) => img.decode());
+  const header = await viewer.locator('.viewer-header').boundingBox();
+  const bar = await viewer.locator('.bottom-bar').boundingBox();
+  const bounds = await photo.boundingBox();
+  assert.ok(Math.abs(bounds.y * 2 + bounds.height - (header.y + header.height + bar.y)) < 1);
+  async function swipe(x, y, dx, next) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await viewer.getByAltText(next).evaluate((img) => img.decode());
+  }
+  await swipe(250, bar.y - 8, -110, 'c.jpg');
+  await swipe(110, header.y + header.height + 8, 110, 'b.jpg');
+  await swipe(178, header.y + 24, -98, 'c.jpg');
+  await page.setViewportSize({ width: 800, height: 360 });
+  await swipe(640, 150, 100, 'b.jpg');
 });
 
 test('offline viewer warms both adjacent previews after the current photo and reuses them in both directions', async (t) => {
@@ -602,7 +643,7 @@ test('favorite writes stay on their version, including during a rapid reopen', a
   assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['y']);
 });
 
-test('missing permissions and uncertain writes never report a successful change', async (t) => {
+test('missing permissions never report a successful change', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, false, () => {
     window.writeError = 'forbidden';
   });
@@ -611,14 +652,6 @@ test('missing permissions and uncertain writes never report a successful change'
   await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
   assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'false');
   assert(await button('Favorite').isDisabled());
-  await button('Close').click();
-  await page.evaluate(() => {
-    window.writeError = 'offline';
-  });
-  await button('b.jpg').click();
-  await button('Favorite').click();
-  await dialog.getByRole('alert').filter({ hasText: 'No connection' }).waitFor();
-  assert.equal(await button('Favorite').getAttribute('aria-pressed'), null);
   await button('Close').click();
   await page.evaluate(() => {
     window.readError = 'forbidden';
@@ -645,7 +678,144 @@ test('missing permissions and uncertain writes never report a successful change'
   await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
 });
 
-test('offline viewer neither reads nor changes favorites', async (t) => {
+test('undo after a lost response restores the original favorite on Immich', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false);
+  await page.evaluate(() => {
+    window.loseResponse = true;
+    window.unreachable = true;
+  });
+  await dialog.getByRole('button', { name: 'Favorite' }).click();
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await pending.waitFor();
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false }).waitFor();
+  await pending.waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['b']);
+  await page.evaluate(() => {
+    window.loseResponse = false;
+    window.unreachable = false;
+    window.dispatchEvent(new Event('online'));
+  });
+  await dialog.getByRole('status').filter({ hasText: 'Removed from favorites' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), []);
+});
+
+test('offline favorite survives a restart and syncs when Immich reconnects', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+  });
+  const favorite = (pressed) => dialog.getByRole('button', { name: 'Favorite', pressed });
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await favorite(false).click();
+  await favorite(true).waitFor();
+  await pending.waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
+  await favorite(true).waitFor();
+  await pending.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await dialog.getByRole('status').filter({ hasText: 'Added to favorites' }).waitFor();
+  await pending.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['b']);
+});
+
+test('undo and repeated offline taps cancel an unsent change without overwriting a newer server value', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = true;
+  });
+  const favorite = (pressed) => dialog.getByRole('button', { name: 'Favorite', pressed });
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await favorite(true).click();
+  await pending.waitFor();
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  await favorite(true).waitFor();
+  await pending.waitFor({ state: 'detached' });
+  await favorite(true).click();
+  await favorite(false).click();
+  await pending.waitFor({ state: 'detached' });
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await favorite(false).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls.filter(([, , value]) => value !== null)), []);
+});
+
+test('a different account cannot see or replay pending changes for the same asset ID', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.testScope = sessionStorage.getItem('test-account') ?? 'photos';
+    window.reconnected = !!sessionStorage.getItem('test-account');
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Favorite').click();
+  await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+  await page.evaluate(() => sessionStorage.setItem('test-account', 'other'));
+  await page.reload();
+  await button('b.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['other', 'b', null]]);
+  await page.evaluate(() => sessionStorage.setItem('test-account', 'photos'));
+  await page.reload();
+  // Sync must run with the viewer closed too.
+  await page.waitForFunction(() => window.favorites.has('b'));
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['photos', 'b', true]]);
+  await button('b.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+});
+
+test('removed photos and revoked permissions are reported once and do not block later favorites', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.failures = { a: 'changed', b: 'forbidden' };
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  for (const id of ['b', 'a', 'c']) {
+    if (id !== 'b') await button(id + '.jpg').click();
+    await button('Favorite').click();
+    await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+    await button('Close').click();
+  }
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.favorites.has('c'));
+  for (const [id, error] of [
+    ['a', 'Could not sync'],
+    ['b', 'permissions'],
+  ]) {
+    await button(id + '.jpg').click();
+    await dialog.getByRole('alert').filter({ hasText: error }).waitFor();
+    assert(await button('Favorite').isDisabled());
+    await button('Close').click();
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await button('c.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['c']);
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls.filter(([, , value]) => value !== null)), [
+    ['photos', 'a', true],
+    ['photos', 'b', true],
+    ['photos', 'c', true],
+  ]);
+});
+
+test('a cached timeline cannot authorize a favorite after Immich rejected the key', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = true;
+    window.connectionError = 'forbidden';
+  });
+  await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  assert(await dialog.getByRole('button', { name: 'Favorite' }).isDisabled());
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);
+});
+
+test('offline viewer without a known favorite state neither reads nor changes favorites', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, true);
   assert(await dialog.getByRole('button', { name: 'Favorite' }).isDisabled());
   assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);

@@ -84,6 +84,7 @@
       "tools": "Įrankiai"
     },
     "sync": {
+      "pending": "Laukiama sinchronizavimo",
       "conflict": "Pakeitimų konfliktas. Abi versijos išsaugotos. Šios nuotraukos sinchronizavimas pristabdytas."
     },
     "toolOrder": {

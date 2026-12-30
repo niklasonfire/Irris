@@ -1,5 +1,5 @@
 use super::super::client::People;
-use super::{ImmichClient, STORAGE, active_session, request_error, save::Saved};
+use super::{STORAGE, active_session, connection, request_error, save::Saved};
 use chrono::{Months, NaiveDate};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
@@ -98,9 +98,10 @@ pub(super) fn cached_page(
 
 static SCAN: Mutex<()> = Mutex::const_new(());
 
-async fn timeline_page(client: &ImmichClient, page: u32) -> Result<Page, &'static str> {
+async fn timeline_page(online: &super::Connection, page: u32) -> Result<Page, &'static str> {
     let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline"});
-    let (assets, more) = client
+    let (assets, more) = online
+        .client
         .search_page(&query, page, PAGE_SIZE)
         .await
         .map_err(request_error)?;
@@ -114,17 +115,17 @@ async fn timeline_page(client: &ImmichClient, page: u32) -> Result<Page, &'stati
                 && !asset.is_trashed
                 && asset.visibility.as_deref().is_none_or(|v| v == "timeline")
         })
-        .map(Photo::from)
+        .map(|asset| online.photo(asset))
         .collect();
     Ok(Page { items, more })
 }
 
 pub(super) async fn first_page(
     app: &AppHandle,
-    client: &ImmichClient,
+    online: &super::Connection,
     scope: &str,
 ) -> Result<Page, &'static str> {
-    let result = timeline_page(client, 1).await?;
+    let result = timeline_page(online, 1).await?;
     let _guard = SCAN.lock().await;
     let mut db = index(app)?;
     if scan::next(&db, scope)? == 1 {
@@ -144,9 +145,10 @@ pub async fn mobile_immich_scan(
     retry: Option<bool>,
 ) -> Result<bool, &'static str> {
     let _guard = SCAN.lock().await;
-    let client = active_session(&scope)?.ok_or("offline")?;
+    let online = connection(&scope)?.ok_or("offline")?;
+    let client = &online.client;
     let current = || {
-        if active_session(&scope)?.is_some_and(|session| Arc::ptr_eq(&session, &client)) {
+        if active_session(&scope)?.is_some_and(|session| Arc::ptr_eq(&session, client)) {
             Ok(())
         } else {
             Err("unauthorized")
@@ -158,7 +160,7 @@ pub async fn mobile_immich_scan(
     }
     let page = scan::next(&db, &scope)?;
     if page != 0 {
-        let result = timeline_page(&client, page).await?;
+        let result = timeline_page(&online, page).await?;
         current()?;
         scan::record(&mut db, &scope, page, &result.items, result.more)?;
         return Ok(true);
@@ -184,15 +186,15 @@ pub async fn mobile_immich_scan(
 }
 
 async fn search_photos(
-    client: &ImmichClient,
+    online: &super::Connection,
     query: serde_json::Value,
     page: u32,
 ) -> Result<Page, String> {
-    let (assets, more) = client.search_page(&query, page, PAGE_SIZE).await?;
+    let (assets, more) = online.client.search_page(&query, page, PAGE_SIZE).await?;
     let items = assets
         .into_iter()
         .filter(|item| !item.is_trashed && item.kind == "IMAGE")
-        .map(Photo::from)
+        .map(|asset| online.photo(asset))
         .collect::<Vec<_>>();
     Ok(Page { items, more })
 }
@@ -243,13 +245,13 @@ pub async fn mobile_immich_page(
         return Err("invalid");
     }
     if let Some(search) = search {
-        let client = active_session(&scope)?.ok_or("offline")?;
+        let online = connection(&scope)?.ok_or("offline")?;
         let query = match search {
             Search::Person(id) => json!({"type":"IMAGE","personIds":[id],"order":"desc"}),
             Search::City(city) => json!({"type":"IMAGE","city":city,"order":"desc"}),
             Search::Smart(query) => json!({"type":"IMAGE","query":query}),
         };
-        let result = search_photos(&client, query, page)
+        let result = search_photos(&online, query, page)
             .await
             .map_err(search_error);
         active_session(&scope)?;
@@ -263,8 +265,8 @@ pub async fn mobile_immich_page(
             Ok::<_, &'static str>(format!("{next}T00:00:00.000Z"))
         })
         .transpose()?;
-    let result = match (active_session(&scope)?, album_id) {
-        (client, Some(album)) => {
+    let result = match (connection(&scope)?, album_id) {
+        (online, Some(album)) => {
             let cached = || {
                 scan::cached_photos(
                     &index(&app_handle)?,
@@ -275,9 +277,9 @@ pub async fn mobile_immich_page(
                     "SELECT photo FROM offline_album_members WHERE scope=? AND album=? ORDER BY position LIMIT ? OFFSET ?",
                 )
             };
-            if let Some(client) = client {
+            if let Some(online) = online {
                 let query = json!({"type": "IMAGE", "order": "desc", "albumIds": [album]});
-                search_photos(&client, query, page)
+                search_photos(&online, query, page)
                     .await
                     .map_err(request_error)
                     .or_else(|reason| {

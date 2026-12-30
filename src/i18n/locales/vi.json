@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Hiệu ứng tải",
       "progress": "Chỉ tiến độ",
-      "focus": "Lấy nét"
+      "focus": "Lấy nét",
+      "islands": "Đảo điểm ảnh"
     },
     "actions": {
       "favorite": "Yêu thích",

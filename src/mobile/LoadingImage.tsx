@@ -1,14 +1,15 @@
 import { setPreviewAspect } from './editorPreview';
+import PixelIslands from './PixelIslands';
 import { ScanEye } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const preference = 'irris.loadingAnimation';
-const animations = ['progress', 'focus'] as const;
+const animations = ['progress', 'focus', 'islands'] as const;
 
 export function loadingAnimation() {
   const saved = localStorage.getItem(preference);
-  return animations.find((value) => value === saved) ?? 'progress';
+  return animations.find((value) => value === saved) ?? 'islands';
 }
 
 export function LoadingAnimationSettings() {
@@ -47,15 +48,34 @@ interface LoadingImageProps {
   progress?: number | null;
 }
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function subscribeMotion(listener: () => void) {
+  reducedMotion.addEventListener('change', listener);
+  return () => reducedMotion.removeEventListener('change', listener);
+}
+
 export default function LoadingImage({ mode, preview, progress }: LoadingImageProps) {
-  const blur = mode === 'focus' && progress !== undefined ? 11 * (1 - (progress ?? 0) / 100) : 0;
+  const [image, setImage] = useState<HTMLImageElement>();
+  const reduced = useSyncExternalStore(subscribeMotion, () => reducedMotion.matches);
+  const animate = !reduced && progress !== undefined && progress !== 100;
+  const blur = animate && mode === 'focus' ? (11 / 960) * (1 - (progress ?? 0) / 100) : 0;
   return (
-    <img
-      className="viewer-image"
-      src={preview}
-      alt=""
-      style={blur > 0 ? { filter: `blur(${blur}px)`, clipPath: 'inset(0)' } : undefined}
-      onLoad={({ currentTarget }) => setPreviewAspect(currentTarget)}
-    />
+    <>
+      <img
+        key={preview}
+        className="viewer-image"
+        src={preview}
+        alt=""
+        style={blur > 0 ? { filter: `blur(calc(var(--fit-width) * ${blur}))`, clipPath: 'inset(0)' } : undefined}
+        onLoad={({ currentTarget }) => {
+          setPreviewAspect(currentTarget);
+          setImage(currentTarget);
+        }}
+      />
+      {animate && mode === 'islands' && image?.getAttribute('src') === preview && (
+        <PixelIslands image={image} progress={progress} />
+      )}
+    </>
   );
 }

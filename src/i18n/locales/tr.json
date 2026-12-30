@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Yükleme animasyonu",
       "progress": "Yalnızca ilerleme",
-      "focus": "Odak"
+      "focus": "Odak",
+      "islands": "Piksel adaları"
     },
     "actions": {
       "favorite": "Favori",

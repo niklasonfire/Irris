@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Įkėlimo animacija",
       "progress": "Tik eiga",
-      "focus": "Fokusavimas"
+      "focus": "Fokusavimas",
+      "islands": "Pikselių salos"
     },
     "actions": {
       "favorite": "Mėgstama",

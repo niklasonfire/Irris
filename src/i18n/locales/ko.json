@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "로딩 애니메이션",
       "progress": "진행률만 표시",
-      "focus": "초점"
+      "focus": "초점",
+      "islands": "픽셀 섬"
     },
     "actions": {
       "favorite": "즐겨찾기",

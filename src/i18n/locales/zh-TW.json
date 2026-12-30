@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "載入動畫",
       "progress": "僅顯示進度",
-      "focus": "對焦"
+      "focus": "對焦",
+      "islands": "像素島"
     },
     "actions": {
       "favorite": "收藏",

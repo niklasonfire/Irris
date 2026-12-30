@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "حركة التحميل",
       "progress": "التقدم فقط",
-      "focus": "التركيز"
+      "focus": "التركيز",
+      "islands": "جزر البكسل"
     },
     "actions": {
       "favorite": "مفضلة",

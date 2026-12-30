@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Animacja ładowania",
       "progress": "Tylko postęp",
-      "focus": "Wyostrzanie"
+      "focus": "Wyostrzanie",
+      "islands": "Wyspy pikseli"
     },
     "actions": {
       "favorite": "Ulubione",

@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Laadanimatie",
       "progress": "Alleen voortgang",
-      "focus": "Scherpstellen"
+      "focus": "Scherpstellen",
+      "islands": "Pixeleilanden"
     },
     "actions": {
       "favorite": "Favoriet",

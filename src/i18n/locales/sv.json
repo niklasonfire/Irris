@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Motstridiga ändringar. Båda versionerna har sparats. Synkroniseringen av fotot är pausad."
     },
+    "toolOrder": {
+      "title": "Verktygsordning",
+      "thematic": "Efter tema",
+      "custom": "Anpassad",
+      "up": "Flytta upp",
+      "down": "Flytta ned",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Appuppdateringar",
       "download": "Hämta uppdatering",

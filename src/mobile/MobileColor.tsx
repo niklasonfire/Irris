@@ -19,7 +19,6 @@ import {
 } from '@rapidraw/utils/hslMixer';
 import { activate, enabled, slider, type MobileTool, type Parameter, type ToolProps } from './MobileTools';
 import { chip, row, ToolSwitch } from './ToolControls';
-import { curveTool } from './MobileCurves';
 
 function parameter(
   label: Parameter['label'],
@@ -416,20 +415,20 @@ function Monochrome({ draft, setDraft, setParameters }: ToolProps) {
 }
 
 export const colorTools: MobileTool[] = [
-  curveTool,
-  colorTool('adjustments.color.colorMixer', Rainbow, Mixer, mixer('reds')),
-  colorTool('adjustments.color.colorGrading', Blend, Grading, grading('global')),
   {
     label: 'adjustments.color.monochrome.blackWhite',
     Icon: Contrast,
     Panel: Monochrome,
     parameters: (_, a) => (monochromeEnabled(a) ? monoParameters('filter') : []),
   },
+  colorTool('adjustments.color.colorGrading', Blend, Grading, grading('global')),
+  colorTool('adjustments.color.colorMixer', Rainbow, Mixer, mixer('reds')),
   colorTool('adjustments.color.calibration.title', Pipette, Calibration, calibration('red')),
-  {
-    label: 'adjustments.details.negativeConversion',
-    Icon: Film,
-    Panel: Negative,
-    parameters: (_, a) => (negativeEnabled(a) ? weights : []),
-  },
 ];
+
+export const negativeTool: MobileTool = {
+  label: 'adjustments.details.negativeConversion',
+  Icon: Film,
+  Panel: Negative,
+  parameters: (_, a) => (negativeEnabled(a) ? weights : []),
+};

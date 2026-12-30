@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "편집 내용이 충돌합니다. 두 버전을 모두 저장하고 이 사진의 동기화를 일시 중지했습니다."
     },
+    "toolOrder": {
+      "title": "도구 순서",
+      "thematic": "주제별",
+      "custom": "사용자 지정",
+      "up": "위로 이동",
+      "down": "아래로 이동",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "앱 업데이트",
       "download": "업데이트 다운로드",

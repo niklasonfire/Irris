@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 // Only replace Android IPC. The real gallery, editor, tools and gesture handlers run in the browser.
-function installBackend({ width, height }) {
+function installBackend({ width, height, aiProvider }) {
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -23,7 +23,7 @@ function installBackend({ width, height }) {
         case 'list_images_recursive':
           return [{ path: '/photos/sample.NEF', modified: 1760000000 }];
         case 'load_settings':
-          return { language: 'en' };
+          return { language: 'en', aiProvider };
         case 'mobile_document_status':
           return false;
         case 'load_metadata':
@@ -523,4 +523,152 @@ test('the landscape side panel leaves exposure swipe sensitivity unchanged', asy
   await page.mouse.move(ruler.x + 243, ruler.y + 24);
   await page.mouse.up();
   assert.equal(await slider.getAttribute('aria-valuenow'), '1');
+});
+
+const desktopTools = [
+  'Auto Adjust',
+  'Exposure',
+  'Curves',
+  'White Balance',
+  'Vibrance',
+  'Black & White',
+  'Color Grading',
+  'Color Mixer',
+  'Color Calibration',
+  'Sharpening',
+  'Presence',
+  'Noise Reduction',
+  'Enhance',
+  'Chromatic Aberration',
+  'Negative Conversion',
+  'Creative',
+  'Lens Blur',
+  'Relight',
+  'Fog',
+  'LUT',
+  'Vignette',
+  'Motion Blur',
+  'Pixelate',
+  'Grain',
+  'Crop & Transform',
+  'Straighten Tool',
+  'Guided Perspective',
+  'Transform',
+  'Lens Correction',
+  'Masks',
+  'Retouch',
+];
+
+async function toolNames(page) {
+  const grid = page.getByRole('dialog', { name: 'Tools' }).getByRole('button').filter({ hasText: /./ });
+  await grid.first().waitFor();
+  return grid.allTextContents();
+}
+
+test('tool order follows the RapidRAW desktop panels by default', async (t) => {
+  const { page } = await openTools(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1);
+  assert.deepEqual(await toolNames(page), desktopTools);
+});
+
+test('thematic tool order groups every tool once and keeps corrections together after reload', async (t) => {
+  const { page, button } = await openTools(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.5);
+  await button('Tool order').click();
+  await button('Thematic').click();
+  await button('Confirm').click();
+  await button('Tool order').waitFor();
+  await page.reload();
+  await button('sample.NEF').click();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  assert.deepEqual(await page.getByRole('heading', { level: 3 }).allTextContents(), [
+    'Light',
+    'Color',
+    'Corrections',
+    'Details',
+    'Effects',
+  ]);
+  assert.deepEqual((await toolNames(page)).sort(), [...desktopTools].sort());
+  const corrections = page.getByRole('region', { name: 'Corrections' });
+  assert.equal(await corrections.getByRole('button', { name: 'Crop & Transform' }).count(), 1);
+  await corrections.getByRole('button', { name: 'Lens Correction' }).click();
+  await page.getByRole('heading', { name: 'Lens Correction' }).waitFor();
+});
+
+test('custom tool order survives touch drag, reload and mode switches', async (t) => {
+  const { page, button } = await openTools(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1);
+  await button('Tool order').click();
+  await button('Custom').click();
+  const rows = page.getByRole('listitem');
+  const first = await rows.first().boundingBox();
+  const third = await rows.nth(2).boundingBox();
+  const session = await page.context().newCDPSession(page);
+  const x = first.x + 24;
+  const y = first.y + first.height / 2;
+  for (let i = 0; i <= 8; i++) {
+    await session.send('Input.dispatchTouchEvent', {
+      type: i ? 'touchMove' : 'touchStart',
+      touchPoints: [{ x, y: y + ((third.y - first.y) * i) / 8 }],
+    });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await button('Confirm').click();
+  const expected = ['Exposure', 'Curves', 'Auto Adjust', ...desktopTools.slice(3)];
+  assert.deepEqual(await toolNames(page), expected);
+  await page.reload();
+  await button('sample.NEF').click();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  assert.deepEqual(await toolNames(page), expected);
+  for (const mode of ['RapidRAW', 'Custom']) {
+    await button('Tool order').click();
+    await button(mode).click();
+    await button('Confirm').click();
+    assert.deepEqual(await toolNames(page), mode === 'Custom' ? expected : desktopTools);
+  }
+});
+
+test('tool order supports keyboard moves and resets only on confirmation', async (t) => {
+  const { page, button } = await openTools(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.5);
+  await button('Tool order').click();
+  await button('Custom').click();
+  const up = button('Move up Exposure');
+  assert.equal(await up.count(), 1);
+  await up.press('Enter');
+  await button('Confirm').click();
+  const moved = ['Exposure', 'Auto Adjust', ...desktopTools.slice(2)];
+  assert.deepEqual(await toolNames(page), moved);
+  for (const action of ['Close', 'Confirm']) {
+    await button('Tool order').click();
+    await button('Reset to Default').click();
+    await page.getByRole('dialog', { name: 'Tool order' }).getByRole('button', { name: action }).click();
+    assert.deepEqual(await toolNames(page), action === 'Close' ? moved : desktopTools);
+  }
+  await button('Tool order').click();
+  await button('Custom').click();
+  await button('Confirm').click();
+  assert.deepEqual(await toolNames(page), desktopTools);
+});
+
+test('tool order shows only available tools in all modes with AI disabled', async (t) => {
+  const { page, button } = await openTools(
+    t,
+    { width: 320, height: 640 },
+    { width: 450, height: 300, aiProvider: 'ai-free' },
+    1.5,
+  );
+  const hidden = ['Enhance', 'Lens Blur', 'Relight', 'Fog'];
+  const available = desktopTools.filter((name) => !hidden.includes(name));
+  assert.deepEqual(await toolNames(page), available);
+  await button('Tool order').click();
+  await button('Thematic').click();
+  await button('Confirm').click();
+  assert.deepEqual((await toolNames(page)).sort(), [...available].sort());
+  await button('Tool order').click();
+  await button('Custom').click();
+  assert.equal(await page.getByRole('listitem').count(), available.length);
+  await button('Move down Noise Reduction').click();
+  await button('Confirm').click();
+  const names = await toolNames(page);
+  assert.deepEqual(names.slice(11, 13), ['Chromatic Aberration', 'Noise Reduction']);
+  assert.deepEqual(names.sort(), [...available].sort());
 });

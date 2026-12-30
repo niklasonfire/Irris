@@ -1,0 +1,253 @@
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  useDraggable,
+  useDroppable,
+  pointerWithin,
+} from '@dnd-kit/core';
+import { ArrowUp, ArrowDown, Check, GripVertical, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { saveOrder, savedOrder } from './toolPreferences';
+import { useTranslation } from 'react-i18next';
+import { tools, themes, type MobileTool } from './MobileTools';
+
+const modes = ['rapidraw', 'thematic', 'custom'] as const;
+type Mode = (typeof modes)[number];
+
+interface Order {
+  mode: Mode;
+  custom: MobileTool[];
+}
+
+async function readOrder(): Promise<Order> {
+  try {
+    const saved = await savedOrder();
+    const mode = modes.find((mode) => mode === saved?.mode) ?? 'rapidraw';
+    // Translation keys identify tools across languages. Ignore retired keys and append new tools.
+    const labels = Array.isArray(saved?.custom) ? saved.custom : [];
+    const byLabel = new Map<string, MobileTool>(tools.map((tool) => [tool.label, tool]));
+    const custom = [...new Set([...labels, ...byLabel.keys()])].flatMap((label) => byLabel.get(label) ?? []);
+    return { mode, custom };
+  } catch {
+    return { mode: 'rapidraw', custom: tools };
+  }
+}
+
+export function useToolOrder() {
+  const [order, setOrder] = useState<Order>();
+  useEffect(() => {
+    let active = true;
+    void readOrder().then((saved) => {
+      if (active) setOrder(saved);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return [order, setOrder] as const;
+}
+
+function visible(tools: readonly MobileTool[], free: boolean) {
+  return tools.filter((item) => !free || !item.requiresAi);
+}
+
+export function ToolGrid({
+  order,
+  free,
+  openTool,
+}: {
+  order: Order;
+  free: boolean;
+  openTool: (tool: MobileTool) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { mode, custom } = order;
+  const groups = mode === 'thematic' ? themes : [{ title: null, tools: mode === 'custom' ? custom : tools }];
+  return (
+    <div lang={i18n.language}>
+      {groups.map((group) => (
+        <section key={group.title} aria-label={group.title ? t(group.title) : undefined}>
+          {group.title && (
+            <h3 className="mx-4 mt-4 mb-2 border-b border-line pb-2 text-sm font-medium text-muted">
+              {t(group.title)}
+            </h3>
+          )}
+          <div className="grid grid-cols-3 gap-y-4">
+            {visible(group.tools, free).map((item) => (
+              <button
+                key={item.label}
+                className="flex min-h-touch flex-col items-center gap-2 px-1 py-2 text-center text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-control"
+                onClick={() => openTool(item)}
+              >
+                <item.Icon size={24} />
+                <span className="max-w-full">{t(item.label)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function ToolOrder({
+  order,
+  free,
+  onSave,
+  setSaving,
+}: {
+  order: Order;
+  free: boolean;
+  onSave: (order: Order) => void;
+  setSaving: (saving: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [{ mode, custom }, setOrder] = useState(order);
+  const [error, setError] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const rows = visible(custom, free);
+  function move(from: MobileTool, to: MobileTool) {
+    const next = [...custom];
+    next.splice(custom.indexOf(from), 1);
+    next.splice(custom.indexOf(to), 0, from);
+    setOrder({ mode, custom: next });
+    setAnnouncement(t(from.label) + ' ' + (rows.indexOf(to) + 1) + ' / ' + rows.length);
+  }
+  return (
+    <form
+      id="tool-order"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        try {
+          await saveOrder({ mode, custom: custom.map((tool) => tool.label) });
+          onSave({ mode, custom });
+        } catch {
+          setError(true);
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      {error && (
+        <p role="alert" className="sticky top-0 z-10 bg-sheet p-3 text-error">
+          {t('mobile.editor.saveFailed')}
+        </p>
+      )}
+      {modes.map((option) => (
+        <button
+          type="button"
+          key={option}
+          className="flex w-full items-center justify-between gap-2 px-4 py-2 text-start [overflow-wrap:anywhere] aria-pressed:bg-control active:bg-line"
+          aria-pressed={option === mode}
+          onClick={() => setOrder({ mode: option, custom })}
+        >
+          {t(`mobile.toolOrder.${option}`)}
+          {option === mode && <Check size={20} className="shrink-0" />}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 px-4 py-2 text-start text-sm text-muted [overflow-wrap:anywhere] active:bg-line"
+        onClick={() => setOrder({ mode: 'rapidraw', custom: tools })}
+      >
+        <RotateCcw size={16} className="shrink-0" />
+        {t('editor.adjustments.actions.resetPanelLayout')}
+      </button>
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
+      {mode === 'custom' && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          accessibility={{
+            screenReaderInstructions: { draggable: '' },
+            announcements: {
+              onDragStart: () => undefined,
+              onDragOver: () => undefined,
+              onDragEnd: () => undefined,
+              onDragCancel: () => undefined,
+            },
+          }}
+          onDragEnd={({ active, over }) => {
+            const from = rows.find((item) => item.label === active.id);
+            const to = rows.find((item) => item.label === over?.id);
+            if (from && to && from !== to) move(from, to);
+          }}
+        >
+          <ol className="mt-2 border-t border-line">
+            {rows.map((tool, index) => (
+              <ToolRow key={tool.label} tool={tool} previous={rows[index - 1]} next={rows[index + 1]} move={move} />
+            ))}
+          </ol>
+        </DndContext>
+      )}
+    </form>
+  );
+}
+
+function ToolRow({
+  tool,
+  previous,
+  next,
+  move,
+}: {
+  tool: MobileTool;
+  previous?: MobileTool;
+  next?: MobileTool;
+  move: (from: MobileTool, to: MobileTool) => void;
+}) {
+  const { t } = useTranslation();
+  const id = tool.label;
+  const drag = useDraggable({ id });
+  const drop = useDroppable({ id });
+  return (
+    <li
+      ref={drop.setNodeRef}
+      className="border-b border-line"
+      style={drop.isOver ? { background: 'var(--color-line)' } : undefined}
+    >
+      <div
+        ref={drag.setNodeRef}
+        className="flex items-center"
+        style={
+          drag.transform
+            ? {
+                transform: `translateY(${drag.transform.y}px)`,
+                position: 'relative',
+                zIndex: 1,
+                background: 'var(--color-control)',
+              }
+            : undefined
+        }
+      >
+        <span aria-hidden="true" className="icon-button cursor-grab touch-none text-muted" {...drag.listeners}>
+          <GripVertical size={20} />
+        </span>
+        <span className="flex-1 py-2 text-sm [overflow-wrap:anywhere]">{t(tool.label)}</span>
+        <button
+          type="button"
+          className="icon-button aria-disabled:text-disabled active:bg-line"
+          aria-label={t('mobile.toolOrder.up') + ' ' + t(tool.label)}
+          aria-disabled={!previous}
+          onClick={() => previous && move(tool, previous)}
+        >
+          <ArrowUp size={18} />
+        </button>
+        <button
+          type="button"
+          className="icon-button aria-disabled:text-disabled active:bg-line"
+          aria-label={t('mobile.toolOrder.down') + ' ' + t(tool.label)}
+          aria-disabled={!next}
+          onClick={() => next && move(tool, next)}
+        >
+          <ArrowDown size={18} />
+        </button>
+      </div>
+    </li>
+  );
+}

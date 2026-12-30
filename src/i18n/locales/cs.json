@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Konflikt úprav. Obě verze jsou uložené a synchronizace této fotografie je pozastavena."
     },
+    "toolOrder": {
+      "title": "Pořadí nástrojů",
+      "thematic": "Podle tématu",
+      "custom": "Vlastní",
+      "up": "Posunout nahoru",
+      "down": "Posunout dolů",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Aktualizace aplikace",
       "download": "Stáhnout aktualizaci",

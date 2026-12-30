@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Pakeitimų konfliktas. Abi versijos išsaugotos. Šios nuotraukos sinchronizavimas pristabdytas."
     },
+    "toolOrder": {
+      "title": "Įrankių tvarka",
+      "thematic": "Pagal temą",
+      "custom": "Pasirinktinė",
+      "up": "Perkelti aukštyn",
+      "down": "Perkelti žemyn",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Programėlės naujiniai",
       "download": "Atsisiųsti naujinį",

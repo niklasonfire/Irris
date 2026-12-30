@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "編集が競合しています。両方のバージョンを保存し、この写真の同期を一時停止しました。"
     },
+    "toolOrder": {
+      "title": "ツールの順序",
+      "thematic": "テーマ別",
+      "custom": "カスタム",
+      "up": "上へ移動",
+      "down": "下へ移動",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "アプリの更新",
       "download": "更新をダウンロード",

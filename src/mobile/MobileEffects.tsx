@@ -1,3 +1,4 @@
+import { lutTool } from './MobileResources';
 import { mobileError } from './MobileDiagnostics';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -290,14 +291,33 @@ export { Motion as MaskMotion };
 
 export const effectTools: MobileTool[] = [
   {
-    label: 'adjustments.effects.grain',
-    Icon: SprayCan,
+    label: 'adjustments.effects.creative',
+    Icon: Sparkles,
     parameters: [
-      slider(Effect.GrainAmount, amount, 0, 100),
-      slider(Effect.GrainSize, 'adjustments.effects.size', 0, 100),
-      slider(Effect.GrainRoughness, 'adjustments.effects.roughness', 0, 100),
-    ].map(enabled('grain')),
+      slider(CreativeAdjustment.GlowAmount, 'adjustments.effects.glow', 0, 100),
+      slider(CreativeAdjustment.HalationAmount, 'adjustments.effects.halation', 0, 100),
+      slider(CreativeAdjustment.FlareAmount, 'adjustments.effects.lightFlares', 0, 100),
+    ].map(enabled('creative')),
   },
+  {
+    requiresAi: true,
+    label: spatial.lensBlur.label,
+    Icon: Aperture,
+    Panel: (props) => <SpatialPanel props={props} id="lensBlur" />,
+  },
+  {
+    requiresAi: true,
+    label: spatial.relight.label,
+    Icon: Lamp,
+    Panel: (props) => <SpatialPanel props={props} id="relight" />,
+  },
+  {
+    requiresAi: true,
+    label: spatial.fog.label,
+    Icon: CloudFog,
+    Panel: (props) => <SpatialPanel props={props} id="fog" />,
+  },
+  lutTool,
   {
     label: 'adjustments.effects.vignette',
     Icon: Blend,
@@ -309,38 +329,20 @@ export const effectTools: MobileTool[] = [
       slider(Effect.VignetteFeather, 'adjustments.effects.feather', 0, 100),
     ].map(enabled('vignette')),
   },
-  {
-    label: 'adjustments.effects.creative',
-    Icon: Sparkles,
-    parameters: [
-      slider(CreativeAdjustment.GlowAmount, 'adjustments.effects.glow', 0, 100),
-      slider(CreativeAdjustment.HalationAmount, 'adjustments.effects.halation', 0, 100),
-      slider(CreativeAdjustment.FlareAmount, 'adjustments.effects.lightFlares', 0, 100),
-    ].map(enabled('creative')),
-  },
+  { label: 'adjustments.effects.motionBlur', Icon: Wind, Panel: (props) => <Motion props={props} /> },
   {
     label: 'adjustments.effects.pixelate',
     Icon: Grid2X2,
     parameters: [enabled('pixelate')(slider(Effect.PixelateAmount, amount, 0, 100))],
   },
-  { label: 'adjustments.effects.motionBlur', Icon: Wind, Panel: (props) => <Motion props={props} /> },
   {
-    requiresAi: true,
-    label: spatial.lensBlur.label,
-    Icon: Aperture,
-    Panel: (props) => <SpatialPanel props={props} id="lensBlur" />,
-  },
-  {
-    requiresAi: true,
-    label: spatial.fog.label,
-    Icon: CloudFog,
-    Panel: (props) => <SpatialPanel props={props} id="fog" />,
-  },
-  {
-    requiresAi: true,
-    label: spatial.relight.label,
-    Icon: Lamp,
-    Panel: (props) => <SpatialPanel props={props} id="relight" />,
+    label: 'adjustments.effects.grain',
+    Icon: SprayCan,
+    parameters: [
+      slider(Effect.GrainAmount, amount, 0, 100),
+      slider(Effect.GrainSize, 'adjustments.effects.size', 0, 100),
+      slider(Effect.GrainRoughness, 'adjustments.effects.roughness', 0, 100),
+    ].map(enabled('grain')),
   },
 ];
 

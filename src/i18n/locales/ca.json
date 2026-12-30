@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Conflicte d’edició. S’han conservat les dues versions i s’ha aturat la sincronització d’aquesta foto."
     },
+    "toolOrder": {
+      "title": "Ordre de les eines",
+      "thematic": "Temàtic",
+      "custom": "Personalitzat",
+      "up": "Mou amunt",
+      "down": "Mou avall",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Actualitzacions de l’aplicació",
       "download": "Baixa l’actualització",

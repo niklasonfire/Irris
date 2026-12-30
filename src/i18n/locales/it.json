@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Modifiche in conflitto. Entrambe le versioni sono salvate. Sincronizzazione sospesa per questa foto."
     },
+    "toolOrder": {
+      "title": "Ordine degli strumenti",
+      "thematic": "Tematico",
+      "custom": "Personalizzato",
+      "up": "Sposta su",
+      "down": "Sposta giù",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Aggiornamenti app",
       "download": "Scarica aggiornamento",

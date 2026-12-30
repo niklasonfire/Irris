@@ -394,7 +394,11 @@ export const exposureTool: MobileTool = {
 };
 
 export const lightTools: MobileTool[] = [
+  { label: 'contextMenus.editor.autoAdjust', Icon: WandSparkles, Panel: Auto },
   exposureTool,
+];
+
+export const balanceTools: MobileTool[] = [
   {
     label: 'adjustments.color.whiteBalance',
     Icon: Thermometer,
@@ -410,7 +414,6 @@ export const lightTools: MobileTool[] = [
       slider(ColorAdjustment.Saturation, 'adjustments.color.saturation', -100, 100),
     ].map(enabled('colorPresence')),
   },
-  { label: 'contextMenus.editor.autoAdjust', Icon: WandSparkles, Panel: Auto },
 ];
 
 // Light has its own draft history. Only confirmed edits enter the photo history.

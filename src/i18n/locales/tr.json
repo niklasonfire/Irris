@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Düzenlemeler çakışıyor. Her iki sürüm kaydedildi. Bu fotoğrafın eşitlemesi duraklatıldı."
     },
+    "toolOrder": {
+      "title": "Araç sırası",
+      "thematic": "Temaya göre",
+      "custom": "Özel",
+      "up": "Yukarı taşı",
+      "down": "Aşağı taşı",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Uygulama güncellemeleri",
       "download": "Güncellemeyi indir",

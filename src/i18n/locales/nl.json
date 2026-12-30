@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Conflicterende bewerkingen. Beide versies zijn bewaard. Synchronisatie voor deze foto is gepauzeerd."
     },
+    "toolOrder": {
+      "title": "Gereedschapsvolgorde",
+      "thematic": "Thematisch",
+      "custom": "Aangepast",
+      "up": "Omhoog",
+      "down": "Omlaag",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "App-updates",
       "download": "Update downloaden",

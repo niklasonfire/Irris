@@ -71,6 +71,14 @@
     "sync": {
       "conflict": "Bearbeitungskonflikt. Beide Fassungen sind gesichert. Der Abgleich für dieses Foto pausiert."
     },
+    "toolOrder": {
+      "title": "Werkzeuge sortieren",
+      "thematic": "Thematisch",
+      "custom": "Benutzerdefiniert",
+      "up": "Nach oben",
+      "down": "Nach unten",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "App-Updates",
       "download": "Update herunterladen",

@@ -2,15 +2,15 @@ import { detailTools } from './MobileDetails';
 import { retouchTool } from './MobileRetouch';
 import { effectTools } from './MobileEffects';
 import { maskTool } from './MobileMasks';
-import { lutTool } from './MobileResources';
+import { curveTool } from './MobileCurves';
 import type { ComponentType, Dispatch, SetStateAction } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { ParseKeys } from 'i18next';
 import { getActiveTools, type Adjustments } from '@rapidraw/utils/adjustments';
 import type { WhiteBalance } from '@rapidraw/utils/whiteBalance';
 import { geometryTools } from './MobileGeometry';
-import { colorTools } from './MobileColor';
-import { lightTools } from './MobileLight';
+import { colorTools, negativeTool } from './MobileColor';
+import { balanceTools, lightTools } from './MobileLight';
 
 export { exposureTool, AutoLight, LightHistory, looks } from './MobileLight';
 export { useDetailPreview } from './MobileDetails';
@@ -83,13 +83,24 @@ export function enabled(id: string) {
   });
 }
 
+// Desktop panel order, with the separate mobile tools beside their desktop controls.
 export const tools: MobileTool[] = [
   ...lightTools,
-  ...geometryTools,
+  curveTool,
+  ...balanceTools,
   ...colorTools,
   ...detailTools,
-  lutTool,
+  negativeTool,
   ...effectTools,
+  ...geometryTools,
   maskTool,
   retouchTool,
 ];
+
+export const themes = [
+  { title: 'mobile.editor.light', tools: [...lightTools, curveTool] },
+  { title: 'editor.adjustments.sections.color', tools: [...balanceTools, ...colorTools, negativeTool] },
+  { title: 'modals.lensCorrection.corrections', tools: [...geometryTools, maskTool, retouchTool] },
+  { title: 'editor.adjustments.sections.details', tools: detailTools },
+  { title: 'editor.adjustments.sections.effects', tools: effectTools },
+] as const;

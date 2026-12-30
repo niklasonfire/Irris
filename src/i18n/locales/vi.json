@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "Xung đột chỉnh sửa. Đã lưu cả hai phiên bản và tạm dừng đồng bộ ảnh này."
     },
+    "toolOrder": {
+      "title": "Thứ tự công cụ",
+      "thematic": "Theo chủ đề",
+      "custom": "Tùy chỉnh",
+      "up": "Di chuyển lên",
+      "down": "Di chuyển xuống",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "Cập nhật ứng dụng",
       "download": "Tải bản cập nhật",

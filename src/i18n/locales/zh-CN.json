@@ -70,6 +70,14 @@
     "sync": {
       "conflict": "编辑冲突。两个版本均已保存，这张照片的同步已暂停。"
     },
+    "toolOrder": {
+      "title": "工具顺序",
+      "thematic": "按主题",
+      "custom": "自定义",
+      "up": "上移",
+      "down": "下移",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "应用更新",
       "download": "下载更新",

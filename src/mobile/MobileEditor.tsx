@@ -1,3 +1,4 @@
+import { ToolGrid, ToolOrder, useToolOrder } from './MobileToolOrder';
 import { digits, fitPreview, fitView, limitPreviewPan, parseValue, steppedValue } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
@@ -9,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   ChartNoAxesCombined,
   ArrowLeft,
+  ArrowDownUp,
   Check,
   ChevronsUpDown,
   Columns2,
@@ -50,7 +52,6 @@ import {
   AutoLight,
   LightHistory,
   looks,
-  tools,
   useDetailPreview,
   type MobileTool,
   type MobileImage,
@@ -286,7 +287,7 @@ const position = (p: Parameter, value: number) => {
   return (100 * (scale(value) - scale(p.min))) / (scale(p.max) - scale(p.min));
 };
 type Point = { x: number; y: number };
-type Sheet = 'tools' | 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
+type Sheet = 'order' | 'tools' | 'history' | 'snapshots' | 'export' | 'parameters' | 'value' | 'gestures';
 type Gesture = Point & {
   ruler?: boolean;
   stroke?: Stroke;
@@ -308,13 +309,14 @@ function Studio({
   onSave,
   ...actions
 }: MobileEditorProps & { session: Session }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { image } = session;
   const [steps, setSteps] = useState(session.steps);
   const [cursor, setCursor] = useState(steps.length - 1);
   const base = steps[cursor].state!;
   const [draft, setDraft] = useState(base);
   const resources = useResources(path, base);
+  const [order, setOrder] = useToolOrder();
   const free = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [tool, setTool] = useState<MobileTool>();
   const [selectedIndex, setIndex] = useState(0);
@@ -441,7 +443,7 @@ function Studio({
     if (saving) return;
     stop();
     setSaveFailed(false);
-    if (sheet) setSheet(sheet === 'snapshots' ? 'history' : undefined);
+    if (sheet) setSheet(sheet === 'snapshots' ? 'history' : sheet === 'order' ? 'tools' : undefined);
     else if (tool) {
       setParameters([]);
       setPending(false);
@@ -629,6 +631,7 @@ function Studio({
   ] as const;
   const titles = {
     tools: 'mobile.studio.tools',
+    order: 'mobile.toolOrder.title',
     history: 'editor.toolbar.history',
     snapshots: 'editor.snapshots.title',
     export: 'export.title',
@@ -919,7 +922,21 @@ function Studio({
             className="mx-auto flex max-h-[85%] w-full max-w-xl flex-col rounded-t-sheet bg-sheet p-3 shadow-xl"
           >
             <header className="flex items-center justify-between gap-2 ps-4 font-medium">
-              <h2>{t(titles[sheet])}</h2>
+              <h2 className="me-auto [overflow-wrap:anywhere]">{t(titles[sheet])}</h2>
+              {sheet === 'tools' && order && (
+                <button
+                  className={iconButton}
+                  aria-label={t('mobile.toolOrder.title')}
+                  onClick={() => setSheet('order')}
+                >
+                  <ArrowDownUp />
+                </button>
+              )}
+              {sheet === 'order' && !saving && (
+                <button className={iconButton} form="tool-order" aria-label={t('modals.confirm.confirm')}>
+                  <Check />
+                </button>
+              )}
               {saving ? (
                 <LoaderCircle className="m-3 animate-spin" />
               ) : (
@@ -928,7 +945,7 @@ function Studio({
                 </button>
               )}
             </header>
-            <div inert={saving} className="overflow-y-auto">
+            <div key={sheet} inert={saving} className="overflow-y-auto">
               {sheet === 'gestures' && <p className="p-4">{t('mobile.editor.tips')}</p>}
               {sheet === 'value' && param && (
                 <PrecisionEntry
@@ -940,21 +957,22 @@ function Studio({
                   }}
                 />
               )}
-              {sheet === 'tools' && (
-                <div lang={i18n.language} className="grid grid-cols-3 gap-y-4">
-                  {tools
-                    .filter((item) => !free || !item.requiresAi)
-                    .map((item) => (
-                      <button
-                        key={item.label}
-                        className="flex min-h-touch flex-col items-center gap-2 px-1 py-2 text-center text-xs text-balance hyphens-auto [overflow-wrap:anywhere] active:bg-control"
-                        onClick={() => openTool(item)}
-                      >
-                        <item.Icon size={24} />
-                        <span className="max-w-full">{t(item.label)}</span>
-                      </button>
-                    ))}
-                </div>
+              {sheet === 'tools' &&
+                (order ? (
+                  <ToolGrid order={order} free={free} openTool={openTool} />
+                ) : (
+                  <LoaderCircle className="mx-auto animate-spin" />
+                ))}
+              {sheet === 'order' && order && (
+                <ToolOrder
+                  order={order}
+                  free={free}
+                  setSaving={setSaving}
+                  onSave={(next) => {
+                    setOrder(next);
+                    setSheet('tools');
+                  }}
+                />
               )}
               {(sheet === 'history' || sheet === 'snapshots') && (
                 <MobileHistory

@@ -71,6 +71,14 @@
     "sync": {
       "conflict": "Conflicting edits. Both versions are saved. Sync is paused for this photo."
     },
+    "toolOrder": {
+      "title": "Tool order",
+      "thematic": "Thematic",
+      "custom": "Custom",
+      "up": "Move up",
+      "down": "Move down",
+      "rapidraw": "RapidRAW"
+    },
     "updates": {
       "title": "App updates",
       "download": "Download update",

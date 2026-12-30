@@ -14,7 +14,13 @@
       "incomplete": "Neúplné",
       "resume": "Pokračovat",
       "storage": "Uložení selhalo. Zkontrolujte volné místo.",
-      "unpin": "Odepnout album"
+      "unpin": "Odepnout album",
+      "select": "Vybrat alba",
+      "create": "Vytvořit a přidat",
+      "remove": "Odebrat z alba „{{name}}“",
+      "added": "Přidáno do alba „{{name}}“",
+      "removed": "Odebráno z alba „{{name}}“",
+      "failed": "Album se nepodařilo aktualizovat"
     },
     "compare": {
       "choose": "Vyberte aktuální verzi. Druhá se uloží jako snímek.",

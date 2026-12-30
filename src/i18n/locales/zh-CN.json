@@ -14,7 +14,13 @@
       "incomplete": "未完成",
       "resume": "继续",
       "storage": "保存失败。请检查可用空间。",
-      "unpin": "取消固定相册"
+      "unpin": "取消固定相册",
+      "select": "选择相册",
+      "create": "创建并添加",
+      "remove": "从“{{name}}”中移除",
+      "added": "已添加到“{{name}}”",
+      "removed": "已从“{{name}}”移除",
+      "failed": "无法更新相册"
     },
     "compare": {
       "choose": "选择当前编辑版本。另一版本将保留为快照。",

@@ -14,7 +14,13 @@
       "incomplete": "Chưa hoàn tất",
       "resume": "Tiếp tục",
       "storage": "Không thể lưu. Hãy kiểm tra dung lượng trống.",
-      "unpin": "Bỏ ghim album"
+      "unpin": "Bỏ ghim album",
+      "select": "Chọn album",
+      "create": "Tạo và thêm",
+      "remove": "Xóa khỏi “{{name}}”",
+      "added": "Đã thêm vào “{{name}}”",
+      "removed": "Đã xóa khỏi “{{name}}”",
+      "failed": "Không thể cập nhật album"
     },
     "compare": {
       "choose": "Chọn bản chỉnh sửa hiện tại. Bản kia sẽ được giữ dưới dạng ảnh chụp nhanh.",

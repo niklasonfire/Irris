@@ -14,7 +14,13 @@
       "incomplete": "Nebaigta",
       "resume": "Tęsti",
       "storage": "Nepavyko išsaugoti. Patikrinkite laisvą vietą.",
-      "unpin": "Atsegti albumą"
+      "unpin": "Atsegti albumą",
+      "select": "Pasirinkti albumus",
+      "create": "Sukurti ir pridėti",
+      "remove": "Pašalinti iš albumo „{{name}}“",
+      "added": "Pridėta prie albumo „{{name}}“",
+      "removed": "Pašalinta iš albumo „{{name}}“",
+      "failed": "Nepavyko atnaujinti albumo"
     },
     "compare": {
       "choose": "Pasirinkite dabartinę versiją. Kita bus išsaugota kaip momentinė kopija.",

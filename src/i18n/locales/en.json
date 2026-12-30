@@ -14,7 +14,13 @@
       "incomplete": "Incomplete",
       "resume": "Resume",
       "storage": "Could not save. Check free space.",
-      "unpin": "Unpin album"
+      "unpin": "Unpin album",
+      "select": "Select albums",
+      "create": "Create and add",
+      "remove": "Remove from “{{name}}”",
+      "added": "Added to “{{name}}”",
+      "removed": "Removed from “{{name}}”",
+      "failed": "Could not update album"
     },
     "compare": {
       "choose": "Choose the current edit. The other will be kept as a snapshot.",

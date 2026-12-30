@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
+  Album,
   Cloud,
   CloudCheck,
   CloudDownload,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlbumPicker, usePhotoAlbums } from './AlbumPicker';
 import type { Photo } from './ImmichThumbnail';
 
 export type PinStatus = string[] | null | 'loading' | 'unavailable';
@@ -144,6 +146,8 @@ export function ImmichActions({
   const pinLoading = pinStatus === 'loading';
   const unavailable = pinStatus === 'unavailable';
   const pinned = Array.isArray(pinStatus);
+  const membership = usePhotoAlbums(scope, photo.id, !!offline);
+  const [picker, setPicker] = useState(false);
   const actions: Action[] = [
     {
       slot: 1,
@@ -155,12 +159,26 @@ export function ImmichActions({
       run: toggle,
     },
     {
+      slot: 4,
+      icon: Album,
+      label: t('immich.export.album'),
+      disabled: loadingStack,
+      expanded: more && picker,
+      run: () => {
+        setPicker(true);
+        setMore(true);
+      },
+    },
+    {
       slot: 5,
       icon: Ellipsis,
       label: t('mobile.actions.more'),
       disabled: loadingStack,
-      expanded: more,
-      run: () => setMore(true),
+      expanded: more && !picker,
+      run: () => {
+        setPicker(false);
+        setMore(true);
+      },
     },
     {
       icon: pinLoading ? Cloud : unavailable ? CloudOff : pinned ? CloudCheck : CloudDownload,
@@ -198,12 +216,19 @@ export function ImmichActions({
           </button>
         </div>
       )}
+      {membership.notice && <div role={membership.notice.error ? 'alert' : 'status'}>{membership.notice.message}</div>}
+      {membership.context && <span className="truncate text-sm text-muted">{membership.context}</span>}
       <div className="bottom-bar grid w-full auto-cols-fr grid-flow-col px-2">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />
         ))}
       </div>
-      {more && (
+      {more && picker && (
+        <ActionMenu title={t('mobile.album.select')} name={photo.originalFileName} close={() => setMore(false)}>
+          <AlbumPicker close={() => setMore(false)} scope={scope} offline={!!offline} membership={membership} />
+        </ActionMenu>
+      )}
+      {more && !picker && (
         <ActionMenu name={photo.originalFileName} close={() => setMore(false)}>
           {actions
             .filter((action) => !action.slot)
@@ -248,7 +273,17 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
   );
 }
 
-function ActionMenu({ name, close, children }: { name: string; close: () => void; children: React.ReactNode }) {
+function ActionMenu({
+  title,
+  name,
+  close,
+  children,
+}: {
+  title?: string;
+  name: string;
+  close: () => void;
+  children: React.ReactNode;
+}) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -259,7 +294,7 @@ function ActionMenu({ name, close, children }: { name: string; close: () => void
   return (
     <dialog
       ref={dialog}
-      aria-label={t('mobile.actions.title')}
+      aria-label={title ?? t('mobile.actions.title')}
       className="safe-area fixed inset-0 size-full max-h-none max-w-none items-end justify-center bg-black/50 text-ink open:flex"
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
@@ -272,7 +307,7 @@ function ActionMenu({ name, close, children }: { name: string; close: () => void
     >
       <div className="sheet-panel overflow-y-auto text-start">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg [overflow-wrap:anywhere]">{t('mobile.actions.title')}</h2>
+          <h2 className="text-lg [overflow-wrap:anywhere]">{title ?? t('mobile.actions.title')}</h2>
           <button className="icon-button" aria-label={t('modals.culling.close')} onClick={close}>
             <X size={20} />
           </button>

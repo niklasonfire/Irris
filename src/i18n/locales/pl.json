@@ -14,7 +14,13 @@
       "incomplete": "Niekompletne",
       "resume": "Wznów",
       "storage": "Nie udało się zapisać. Sprawdź wolne miejsce.",
-      "unpin": "Odepnij album"
+      "unpin": "Odepnij album",
+      "select": "Wybierz albumy",
+      "create": "Utwórz i dodaj",
+      "remove": "Usuń z albumu „{{name}}”",
+      "added": "Dodano do albumu „{{name}}”",
+      "removed": "Usunięto z albumu „{{name}}”",
+      "failed": "Nie udało się zaktualizować albumu"
     },
     "compare": {
       "choose": "Wybierz bieżącą wersję. Druga zostanie zachowana jako migawka.",

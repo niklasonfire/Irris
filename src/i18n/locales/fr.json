@@ -14,7 +14,13 @@
       "incomplete": "Incomplet",
       "resume": "Reprendre",
       "storage": "Échec de l’enregistrement. Vérifiez l’espace libre.",
-      "unpin": "Désépingler l’album"
+      "unpin": "Désépingler l’album",
+      "select": "Sélectionner des albums",
+      "create": "Créer et ajouter",
+      "remove": "Retirer de « {{name}} »",
+      "added": "Ajout à « {{name}} » effectué",
+      "removed": "Retrait de « {{name}} » effectué",
+      "failed": "Échec de la mise à jour de l’album"
     },
     "compare": {
       "choose": "Choisissez la version actuelle. L’autre sera conservée comme instantané.",

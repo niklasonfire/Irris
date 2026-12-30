@@ -14,7 +14,13 @@
       "incomplete": "Ofullständigt",
       "resume": "Fortsätt",
       "storage": "Kunde inte spara. Kontrollera ledigt utrymme.",
-      "unpin": "Lossa album"
+      "unpin": "Lossa album",
+      "select": "Välj album",
+      "create": "Skapa och lägg till",
+      "remove": "Ta bort från ”{{name}}”",
+      "added": "Tillagt i ”{{name}}”",
+      "removed": "Borttaget från ”{{name}}”",
+      "failed": "Det gick inte att uppdatera albumet"
     },
     "compare": {
       "choose": "Välj aktuell redigering. Den andra sparas som en ögonblicksbild.",

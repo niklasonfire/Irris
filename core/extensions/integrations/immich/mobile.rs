@@ -16,6 +16,7 @@ use std::{
 use tauri::{AppHandle, ipc::Response};
 use tokio::sync::{Mutex, Semaphore, oneshot};
 
+pub mod albums;
 pub mod edits;
 pub mod gallery;
 pub mod idle;

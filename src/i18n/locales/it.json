@@ -14,7 +14,13 @@
       "incomplete": "Incompleto",
       "resume": "Riprendi",
       "storage": "Salvataggio non riuscito. Controlla lo spazio libero.",
-      "unpin": "Rimuovi album dai preferiti offline"
+      "unpin": "Rimuovi album dai preferiti offline",
+      "select": "Seleziona album",
+      "create": "Crea e aggiungi",
+      "remove": "Rimuovi da «{{name}}»",
+      "added": "Aggiunta a «{{name}}» completata",
+      "removed": "Rimozione da «{{name}}» completata",
+      "failed": "Impossibile aggiornare l’album"
     },
     "compare": {
       "choose": "Scegli la versione corrente. L’altra verrà salvata come istantanea.",

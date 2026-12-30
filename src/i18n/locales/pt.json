@@ -14,7 +14,13 @@
       "incomplete": "Incompleto",
       "resume": "Retomar",
       "storage": "Não foi possível salvar. Verifique o espaço livre.",
-      "unpin": "Desafixar álbum"
+      "unpin": "Desafixar álbum",
+      "select": "Selecionar álbuns",
+      "create": "Criar e adicionar",
+      "remove": "Remover de “{{name}}”",
+      "added": "Adicionado a “{{name}}”",
+      "removed": "Removido de “{{name}}”",
+      "failed": "Não foi possível atualizar o álbum"
     },
     "compare": {
       "choose": "Escolha a versão atual. A outra será salva como instantâneo.",

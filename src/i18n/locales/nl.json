@@ -14,7 +14,13 @@
       "incomplete": "Onvolledig",
       "resume": "Hervatten",
       "storage": "Opslaan mislukt. Controleer de vrije ruimte.",
-      "unpin": "Album losmaken"
+      "unpin": "Album losmaken",
+      "select": "Albums selecteren",
+      "create": "Maken en toevoegen",
+      "remove": "Uit ‘{{name}}’ verwijderen",
+      "added": "Toegevoegd aan ‘{{name}}’",
+      "removed": "Verwijderd uit ‘{{name}}’",
+      "failed": "Album bijwerken mislukt"
     },
     "compare": {
       "choose": "Kies de huidige bewerking. De andere blijft als momentopname bewaard.",

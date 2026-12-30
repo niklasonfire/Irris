@@ -14,7 +14,13 @@
       "incomplete": "未完成",
       "resume": "繼續",
       "storage": "儲存失敗。請檢查可用空間。",
-      "unpin": "取消釘選相簿"
+      "unpin": "取消釘選相簿",
+      "select": "選擇相簿",
+      "create": "建立並加入",
+      "remove": "從「{{name}}」移除",
+      "added": "已加入「{{name}}」",
+      "removed": "已從「{{name}}」移除",
+      "failed": "無法更新相簿"
     },
     "compare": {
       "choose": "選擇目前的編輯版本。另一版本將保留為快照。",

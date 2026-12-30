@@ -83,6 +83,24 @@ index 2545f4e8..005587ab 100644
          let http = builder()
              .read_timeout(READ_TIMEOUT)
              .build()
+@@ -182,7 +224,7 @@ impl ImmichClient {
+         })
+     }
+ 
+-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
++    pub(super) fn request(&self, method: Method, path: &str) -> RequestBuilder {
+         self.request_on(&self.http, method, path)
+     }
+ 
+@@ -213,7 +255,7 @@ impl ImmichClient {
+         ))
+     }
+ 
+-    async fn json<T: DeserializeOwned>(
++    pub(super) async fn json<T: DeserializeOwned>(
+         &self,
+         builder: RequestBuilder,
+         what: &str,
 @@ -246,6 +288,41 @@
              "asset",
          )

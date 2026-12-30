@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useState, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Photo } from './ImmichThumbnail';
 
 // A large selection shouldn't start an unbounded number of requests.
@@ -8,6 +8,49 @@ export async function forEachPhoto<T>(photos: T[], work: (photo: T) => Promise<v
     for (const photo of queue) await work(photo);
   }
   await Promise.all(Array.from({ length: Math.min(4, photos.length) }, worker));
+}
+
+// Preserve loaded values when a selection grows. Refresh only after a completed
+// write so a reconnect cannot replace local feedback with an older read.
+export function usePhotoValues<Status>(
+  scope: string,
+  photos: Photo[],
+  offline: boolean,
+  revision: number,
+  read: (photo: Photo) => Promise<Status>,
+) {
+  const [values, setValues] = useState(new Map<string, Status>());
+  const [writing, setWriting] = useState(false);
+  const load = useEffectEvent(read);
+  const [source, setSource] = useState({ scope, offline, revision });
+  if (!writing && (source.scope !== scope || source.offline !== offline || source.revision !== revision)) {
+    setSource({ scope, offline, revision });
+    setValues(new Map());
+  }
+
+  useEffect(() => {
+    if (writing) return;
+    let active = true;
+    const missing = photos.filter(({ id }) => !values.has(id));
+    if (!missing.length && photos.length === values.size) return;
+    const next = new Map<string, Status>();
+    for (const { id } of photos) {
+      const current = values.get(id);
+      if (current !== undefined) next.set(id, current);
+    }
+    void forEachPhoto(missing, async (photo) => {
+      await Promise.resolve();
+      if (active) next.set(photo.id, await load(photo));
+    }).then(() => {
+      if (active) setValues(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [scope, photos, offline, values, writing]);
+
+  const busy = writing || photos.some(({ id }) => !values.has(id));
+  return { values, setValues, writing, setWriting, busy };
 }
 
 const store = 'changes';

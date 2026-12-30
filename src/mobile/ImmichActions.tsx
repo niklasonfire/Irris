@@ -107,6 +107,12 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const favorite = useFavorites(props.scope, photos, !!props.offline);
   const albums = useAlbumActions(props.scope, photos, !!props.offline, !!selection, props.albumId);
   const { rating } = props;
+  const sharedError =
+    favorite.error &&
+    favorite.error === rating.error &&
+    favorite.failed.length === rating.failed.length &&
+    favorite.failed.every((photo, index) => rating.failed[index].id === photo.id);
+
   const review = viewer?.review;
   const advance = useRef<() => void>(undefined);
   useLayoutEffect(() => {
@@ -215,7 +221,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {selection && rating.mixed && <p className="text-center text-sm text-muted">{t('mobile.rating.mixed')}</p>}
       <ActionNotices selection={!!selection}>
         {!selection && <ArchiveFeedback />}
-        <RatingFeedback selection={!!selection} rating={rating} />
+        {!sharedError && <RatingFeedback selection={!!selection} rating={rating} />}
         {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
           <ActionFeedback
             message={
@@ -227,7 +233,14 @@ function ActionBar(props: Props & { rating: Ratings }) {
             }
             error={!!favorite.error}
             failed={selection && favorite.failed}
-            retry={favorite.error ? favorite.retry : undefined}
+            retry={
+              favorite.error
+                ? () => {
+                    if (sharedError) rating.retry();
+                    void favorite.retry();
+                  }
+                : undefined
+            }
             undo={favorite.changed !== undefined ? favorite.undo : undefined}
           />
         )}

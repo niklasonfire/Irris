@@ -47,6 +47,8 @@ function installBackend({ names, offline, denied, failures = {}, stack, archived
           return stack ? [{ cover: server[0], members: names }] : [];
         case 'mobile_immich_stack':
           return { photos: server.filter((p) => !p.trashed), snapshots: [] };
+        case 'mobile_immich_rating':
+          return 0;
         case 'mobile_immich_favorite':
           return false;
         case 'mobile_immich_archive': {

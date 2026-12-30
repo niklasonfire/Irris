@@ -80,6 +80,8 @@ function installBackend() {
         }
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
+        case 'mobile_immich_rating':
+          return 0;
         case 'mobile_immich_favorite':
           return args.favorite ?? false;
         case 'mobile_immich_thumbnail':
@@ -121,8 +123,19 @@ test('the viewer shows album membership, including read-only albums, before and 
   await picker.waitFor();
   assert.equal(await button('Travel').getAttribute('aria-pressed'), 'true');
   assert.equal(await button('Prints').getAttribute('aria-pressed'), 'false');
-  assert.equal(await button('Archive').getAttribute('aria-pressed'), 'true');
-  assert(await button('Archive').isDisabled());
+  assert.equal(
+    await page
+      .getByRole('dialog', { name: 'Select albums' })
+      .getByRole('button', { name: 'Archive', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
+  assert(
+    await page
+      .getByRole('dialog', { name: 'Select albums' })
+      .getByRole('button', { name: 'Archive', exact: true })
+      .isDisabled(),
+  );
   await page.evaluate(() => window.__handleAndroidBack());
   await picker.waitFor({ state: 'detached' });
   assert(await viewer.isVisible());
@@ -202,7 +215,13 @@ test('More removes only the open album membership and refreshes the open grid an
   await button('lake.jpg').tap();
   await button('Album').tap();
   assert.equal(await button('Travel').getAttribute('aria-pressed'), 'false');
-  assert.equal(await button('Archive').getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    await page
+      .getByRole('dialog', { name: 'Select albums' })
+      .getByRole('button', { name: 'Archive', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
 });
 
 test('two album changes made offline survive restart and refresh the pinned album on reconnect', async (t) => {

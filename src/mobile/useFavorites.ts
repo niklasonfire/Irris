@@ -1,5 +1,5 @@
-import { forEachPhoto } from './immichMutations';
-import { useEffect, useState } from 'react';
+import { forEachPhoto, usePhotoValues } from './immichMutations';
+import { useEffect } from 'react';
 import { readFavorite, writeFavorite, useFavoriteRevision, type Favorite } from './immichFavorites';
 import type { Photo } from './ImmichThumbnail';
 
@@ -23,42 +23,20 @@ function favoriteError(reason: unknown) {
 }
 
 export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
-  const [values, setValues] = useState(new Map<string, Status>());
-  const [writing, setWriting] = useState(false);
   const revision = useFavoriteRevision(scope);
-  const [source, setSource] = useState({ offline, revision });
-  if (!writing && (source.offline !== offline || source.revision !== revision)) {
-    setSource({ offline, revision });
-    setValues(new Map());
-  }
-
-  useEffect(() => {
-    if (writing) return;
-    let active = true;
-    const missing = photos.filter(({ id }) => !values.has(id));
-    if (!missing.length && photos.length === values.size) return;
-    const next = new Map<string, Status>();
-    for (const { id } of photos) {
-      const current = values.get(id);
-      if (current) next.set(id, current);
-    }
-    void forEachPhoto(missing, async ({ id, favorite }) => {
-      await Promise.resolve();
-      if (!active) return;
+  const { values, setValues, setWriting, busy } = usePhotoValues<Status>(
+    scope,
+    photos,
+    offline,
+    revision,
+    async ({ id, favorite }) => {
       try {
-        next.set(id, await readFavorite(scope, id, offline, favorite));
+        return await readFavorite(scope, id, offline, favorite);
       } catch (reason) {
-        next.set(id, offline && reason === 'offline' ? {} : { error: favoriteError(reason) });
+        return offline && reason === 'offline' ? {} : { error: favoriteError(reason) };
       }
-    }).then(() => {
-      if (active) setValues(next);
-    });
-    return () => {
-      active = false;
-    };
-  }, [scope, photos, offline, values, writing]);
-
-  const busy = writing || photos.some(({ id }) => !values.has(id));
+    },
+  );
   const eligible = photos.filter(({ id }) => values.get(id)?.value !== undefined && !values.get(id)?.error);
   const known = (eligible.length ? eligible : photos)
     .map(({ id }) => values.get(id)?.value)

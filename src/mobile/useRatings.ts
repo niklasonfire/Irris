@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
-import { createImmichMutation, forEachPhoto, type MutationState } from './immichMutations';
+import { createImmichMutation, forEachPhoto, usePhotoValues, type MutationState } from './immichMutations';
 import type { Photo } from './ImmichThumbnail';
 
 // The queue reserves undefined for a read. Zero means explicitly unrated.
@@ -43,48 +43,27 @@ function ratingError(reason: unknown) {
 }
 
 export function useRatings(scope: string, photos: Photo[], offline: boolean) {
-  const [values, setValues] = useState(new Map<string, Status>());
-  const [writing, setWriting] = useState(false);
   const [retryable, setRetryable] = useState<Change[]>([]);
   const [undoable, setUndoable] = useState<Saved[]>([]);
   const revision = ratings.useRevision(scope);
-  const [source, setSource] = useState({ offline, revision });
-  if (!writing && (source.offline !== offline || source.revision !== revision)) {
-    setSource({ offline, revision });
-    setValues(new Map());
-  }
-
+  const { values, setValues, writing, setWriting, busy } = usePhotoValues<Status>(
+    scope,
+    photos,
+    offline,
+    revision,
+    async ({ id, rating }) => {
+      try {
+        return await ratings.read(scope, id, offline, isRating(rating) ? rating : undefined);
+      } catch (reason) {
+        return offline && reason === 'offline' ? {} : { error: ratingError(reason) };
+      }
+    },
+  );
   useEffect(() => {
     if (!undoable.length || retryable.length) return;
     const timer = window.setTimeout(() => setUndoable([]), 5000);
     return () => window.clearTimeout(timer);
   }, [undoable, retryable]);
-
-  useEffect(() => {
-    if (writing) return;
-    let active = true;
-    const missing = photos.filter(({ id }) => !values.has(id));
-    if (!missing.length && photos.length === values.size) return;
-    const next = new Map<string, Status>();
-    for (const { id } of photos) {
-      const current = values.get(id);
-      if (current) next.set(id, current);
-    }
-    void forEachPhoto(missing, async ({ id, rating }) => {
-      await Promise.resolve();
-      if (!active) return;
-      try {
-        next.set(id, await ratings.read(scope, id, offline, isRating(rating) ? rating : undefined));
-      } catch (reason) {
-        next.set(id, offline && reason === 'offline' ? {} : { error: ratingError(reason) });
-      }
-    }).then(() => {
-      if (active) setValues(next);
-    });
-    return () => {
-      active = false;
-    };
-  }, [scope, photos, offline, values, writing]);
 
   // Show the failed writes first so Retry always names its actual target.
   const selected = new Set(photos.map(({ id }) => id));
@@ -97,7 +76,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
   const mixed = eligible.some(({ before }) => before !== eligible[0].before);
   const mixedRejection = mixed && eligible.some(({ before }) => before === -1);
   const value = mixed ? undefined : eligible[0]?.before;
-  const disabled = !eligible.length || writing || photos.some(({ id }) => !values.has(id));
+  const disabled = !eligible.length || busy;
 
   async function apply(changes: Change[], mode: 'rate' | 'undo' | 'retry') {
     if (writing || !changes.length) return false;

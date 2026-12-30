@@ -593,7 +593,7 @@
       grid-template-columns: minmax(168px, 1fr) clamp(240px, 42vw, 260px) minmax(auto, 1fr);
     }
 
-    .review-context {
+    .review-controls .review-context {
       display: contents;
     }
 

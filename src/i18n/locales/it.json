@@ -78,6 +78,7 @@
       "tools": "Strumenti"
     },
     "sync": {
+      "pending": "In attesa di sincronizzazione",
       "conflict": "Modifiche in conflitto. Entrambe le versioni sono salvate. Sincronizzazione sospesa per questa foto."
     },
     "toolOrder": {

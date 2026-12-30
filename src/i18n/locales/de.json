@@ -85,6 +85,7 @@
       "tools": "Tools"
     },
     "sync": {
+      "pending": "Abgleich ausstehend",
       "conflict": "Bearbeitungskonflikt. Beide Fassungen sind gesichert. Der Abgleich für dieses Foto pausiert."
     },
     "toolOrder": {

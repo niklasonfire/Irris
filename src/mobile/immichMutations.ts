@@ -1,0 +1,242 @@
+import { useLayoutEffect, useSyncExternalStore } from 'react';
+
+const store = 'changes';
+let database: Promise<IDBDatabase> | undefined;
+function open() {
+  return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('irris-immich', 1);
+    request.onupgradeneeded = () => {
+      const changes = request.result.createObjectStore(store, { keyPath: ['scope', 'action', 'assetId', 'target'] });
+      changes.createIndex('status', ['scope', 'action', 'status']);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }));
+}
+
+async function lookup<T>(select: (changes: IDBObjectStore) => IDBRequest<T>) {
+  const db = await open();
+  return new Promise<T>((resolve, reject) => {
+    const request = select(db.transaction(store).objectStore(store));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+interface Key {
+  scope: string;
+  action: string;
+  assetId: string;
+  target: string;
+}
+
+type Pending<T> = Key & { status: 'pending'; value: T; previous?: T };
+type Change<T> =
+  | Pending<T>
+  | (Key &
+      ({ status: 'confirmed'; value: T; synced?: number } | { status: 'rejected'; error: string; unseen?: boolean }));
+
+async function save<T>(change: Change<T>) {
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+  tx.objectStore(store).put(change);
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const syncActions = new Set<(scope: string) => Promise<void>>();
+const refreshActions = new Set<(scope: string) => void>();
+let denied: string | undefined;
+let connected: string | undefined;
+
+export function useImmichSync(timeline?: { scope: string; offline: boolean; connectionError?: string | null }) {
+  const { scope, offline, connectionError } = timeline ?? {};
+  useLayoutEffect(() => {
+    const error = connectionError === 'forbidden' || connectionError === 'unauthorized' ? connectionError : undefined;
+    if (denied !== error) {
+      denied = error;
+      if (scope) for (const refresh of refreshActions) refresh(scope);
+    }
+    if (!scope || offline || denied) return;
+    connected = scope;
+    const resume = () => {
+      for (const sync of syncActions) void sync(scope).catch(() => {});
+    };
+    resume();
+    window.addEventListener('immich-resume', resume);
+    return () => {
+      connected = undefined;
+      window.removeEventListener('immich-resume', resume);
+    };
+  }, [scope, offline, connectionError]);
+}
+
+export interface MutationState<T> {
+  value: T;
+  pending?: boolean;
+  changed?: boolean;
+}
+
+interface Options<T> {
+  action: string;
+  request: (scope: string, assetId: string, value?: T, target?: string) => Promise<T>;
+  valid: (value: unknown) => value is T;
+}
+
+export function createImmichMutation<T extends number | boolean>({ action, request, valid }: Options<T>) {
+  const operations = new Map<string, Promise<unknown>>();
+  const reads = new Map<string, Promise<MutationState<T>>>();
+  const listeners = new Set<() => void>();
+  const revisions = new Map<string, number>();
+
+  // A read on reopen and a reconnect must not overtake an outstanding write.
+  function run<R>(
+    scope: string,
+    assetId: string,
+    target: string,
+    task: (current: Change<T> | undefined) => Promise<R>,
+  ) {
+    const key = [scope, action, assetId, target];
+    const id = JSON.stringify(key);
+    const previous = operations.get(id);
+    const result = (async () => {
+      await previous?.catch(() => {});
+      const current = await lookup<Change<T> | undefined>((changes) => changes.get(key));
+      return task(current);
+    })().finally(() => {
+      if (operations.get(id) === result) operations.delete(id);
+    });
+    operations.set(id, result);
+    return result;
+  }
+
+  function disconnected(scope: string, reason: unknown) {
+    if (connected !== scope) return true;
+    if (reason !== 'offline') return false;
+    window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+    return true;
+  }
+
+  async function send(change: Pending<T>, background = false): Promise<MutationState<T>> {
+    const { scope, assetId, value, target } = change;
+    // After an attempt, a lost response may hide a successful write. Undo must
+    // then sync its target too, even if it matches the last confirmed state.
+    const key = { scope, assetId, action, target };
+    if (change.previous !== undefined) await save({ ...change, previous: undefined });
+    try {
+      const result = await request(scope, assetId, value, target);
+      if (result !== value) throw 'changed';
+    } catch (reason) {
+      if (disconnected(scope, reason)) return { value, pending: true, changed: true };
+      await save({ ...key, status: 'rejected', error: String(reason), unseen: background });
+      throw reason;
+    }
+    await save({ ...key, value, status: 'confirmed', synced: background ? Date.now() : undefined });
+    return { value, changed: true };
+  }
+
+  function read(scope: string, assetId: string, offline: boolean, fallback?: T | null, target = '') {
+    const key = JSON.stringify([scope, assetId, target, offline]);
+    const reading = reads.get(key);
+    if (reading) return reading;
+    const result = run<MutationState<T>>(scope, assetId, target, async (current) => {
+      if (denied) throw denied;
+      if (current?.status === 'pending') return { value: current.value, pending: true, changed: true };
+      if (current?.status === 'rejected' && (offline || current.unseen)) {
+        if (!offline) await save({ ...current, unseen: false });
+        throw current.error;
+      }
+      if (current?.status === 'confirmed' && current.synced && Date.now() - current.synced < 5000) {
+        await save({ ...current, synced: undefined });
+        return { value: current.value, changed: true };
+      }
+      const key = { scope, assetId, action, target };
+      if (offline) {
+        if (current?.status === 'confirmed') return { value: current.value };
+        if (!valid(fallback)) throw 'offline';
+        await save({ ...key, value: fallback, status: 'confirmed' });
+        return { value: fallback };
+      }
+      let value: T;
+      try {
+        value = await request(scope, assetId, undefined, target);
+        if (!valid(value)) throw 'changed';
+      } catch (reason) {
+        if (!disconnected(scope, reason)) await save({ ...key, status: 'rejected', error: String(reason) });
+        throw reason;
+      }
+      await save({ ...key, value, status: 'confirmed' });
+      return { value };
+    }).finally(() => reads.delete(key));
+    reads.set(key, result);
+    return result;
+  }
+
+  function write(scope: string, assetId: string, value: T, offline: boolean, target = '', knownValue?: T) {
+    return run<MutationState<T>>(scope, assetId, target, async (current) => {
+      if (denied) throw denied;
+      if (!valid(value)) throw 'changed';
+      const confirmed = knownValue ?? (current?.status === 'confirmed' ? current.value : undefined);
+      const previous = current?.status === 'pending' ? current.previous : confirmed;
+      const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending' };
+      if (current?.status === 'pending' && previous === value) {
+        await save({ ...change, status: 'confirmed' });
+        return { value, changed: true };
+      }
+      if (offline || scope !== connected) {
+        await save({ ...change, previous });
+        if (scope === connected) void sync(scope).catch(() => {});
+        return { value, pending: true, changed: true };
+      }
+      await save(change);
+      return send(change);
+    });
+  }
+
+  async function pending(scope: string, assetId: string) {
+    const prefix = [scope, action, assetId];
+    const records = await lookup<Change<T>[]>((changes) => changes.getAll(IDBKeyRange.bound(prefix, [...prefix, []])));
+    const pending = new Map<string, T>();
+    const errors = new Map<string, string>();
+    for (const record of records) {
+      if (record.status === 'pending') pending.set(record.target, record.value);
+      if (record.status === 'rejected') errors.set(record.target, record.error);
+    }
+    return { pending, errors };
+  }
+
+  async function sync(scope: string) {
+    const queued = await lookup<Pending<T>[]>((changes) => changes.index('status').getAll([scope, action, 'pending']));
+    if (!queued.length) return;
+    for (const { assetId, target } of queued) {
+      if (scope !== connected) return;
+      const result = await run(scope, assetId, target, async (change) => {
+        if (scope !== connected || change?.status !== 'pending') return;
+        // A denied or deleted asset must not block other changes.
+        return send(change, true).catch(() => undefined);
+      });
+      if (result?.pending) break;
+    }
+    refresh(scope);
+  }
+
+  function refresh(scope: string) {
+    revisions.set(scope, (revisions.get(scope) ?? 0) + 1);
+    listeners.forEach((notify) => notify());
+  }
+
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    return () => listeners.delete(notify);
+  }
+
+  function useRevision(scope: string) {
+    return useSyncExternalStore(subscribe, () => revisions.get(scope) ?? 0);
+  }
+
+  syncActions.add(sync);
+  refreshActions.add(refresh);
+  return { read, write, pending, sync, useRevision };
+}

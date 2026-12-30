@@ -37,12 +37,13 @@ function installBackend(offline = false) {
         case 'mobile_immich_connect':
           window.connects++;
           return {
-            items,
-            scope: 'photos',
+            items: items.map((photo) => ({ ...photo, favorite: window.cachedFavorite })),
+            scope: window.testScope ?? 'photos',
             more: false,
             userName: 'test',
             version: '1',
-            offline: offline && !window.reconnected,
+            offline: !!window.unreachable || (offline && !window.reconnected),
+            connectionError: window.connectionError,
           };
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
@@ -54,12 +55,14 @@ function installBackend(offline = false) {
           if (favorite === undefined && window.readError) throw window.readError;
           if (favorite !== undefined) {
             if (window.writeError) throw window.writeError;
+            if (window.failures?.[assetId]) throw window.failures[assetId];
             if (window.delayWrite)
               await new Promise((resolve) => {
                 window.finishFavorite = resolve;
               });
             if (favorite) window.favorites.add(assetId);
             else window.favorites.delete(assetId);
+            if (window.loseResponse) throw 'offline';
           }
           return window.favorites.has(assetId);
         }
@@ -640,7 +643,7 @@ test('favorite writes stay on their version, including during a rapid reopen', a
   assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['y']);
 });
 
-test('missing permissions and uncertain writes never report a successful change', async (t) => {
+test('missing permissions never report a successful change', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, false, () => {
     window.writeError = 'forbidden';
   });
@@ -649,14 +652,6 @@ test('missing permissions and uncertain writes never report a successful change'
   await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
   assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'false');
   assert(await button('Favorite').isDisabled());
-  await button('Close').click();
-  await page.evaluate(() => {
-    window.writeError = 'offline';
-  });
-  await button('b.jpg').click();
-  await button('Favorite').click();
-  await dialog.getByRole('alert').filter({ hasText: 'No connection' }).waitFor();
-  assert.equal(await button('Favorite').getAttribute('aria-pressed'), null);
   await button('Close').click();
   await page.evaluate(() => {
     window.readError = 'forbidden';
@@ -683,7 +678,144 @@ test('missing permissions and uncertain writes never report a successful change'
   await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
 });
 
-test('offline viewer neither reads nor changes favorites', async (t) => {
+test('undo after a lost response restores the original favorite on Immich', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false);
+  await page.evaluate(() => {
+    window.loseResponse = true;
+    window.unreachable = true;
+  });
+  await dialog.getByRole('button', { name: 'Favorite' }).click();
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await pending.waitFor();
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false }).waitFor();
+  await pending.waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['b']);
+  await page.evaluate(() => {
+    window.loseResponse = false;
+    window.unreachable = false;
+    window.dispatchEvent(new Event('online'));
+  });
+  await dialog.getByRole('status').filter({ hasText: 'Removed from favorites' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), []);
+});
+
+test('offline favorite survives a restart and syncs when Immich reconnects', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+  });
+  const favorite = (pressed) => dialog.getByRole('button', { name: 'Favorite', pressed });
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await favorite(false).click();
+  await favorite(true).waitFor();
+  await pending.waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
+  await favorite(true).waitFor();
+  await pending.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await dialog.getByRole('status').filter({ hasText: 'Added to favorites' }).waitFor();
+  await pending.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['b']);
+});
+
+test('undo and repeated offline taps cancel an unsent change without overwriting a newer server value', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = true;
+  });
+  const favorite = (pressed) => dialog.getByRole('button', { name: 'Favorite', pressed });
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await favorite(true).click();
+  await pending.waitFor();
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  await favorite(true).waitFor();
+  await pending.waitFor({ state: 'detached' });
+  await favorite(true).click();
+  await favorite(false).click();
+  await pending.waitFor({ state: 'detached' });
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await favorite(false).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls.filter(([, , value]) => value !== null)), []);
+});
+
+test('a different account cannot see or replay pending changes for the same asset ID', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.testScope = sessionStorage.getItem('test-account') ?? 'photos';
+    window.reconnected = !!sessionStorage.getItem('test-account');
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Favorite').click();
+  await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+  await page.evaluate(() => sessionStorage.setItem('test-account', 'other'));
+  await page.reload();
+  await button('b.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['other', 'b', null]]);
+  await page.evaluate(() => sessionStorage.setItem('test-account', 'photos'));
+  await page.reload();
+  // Sync must run with the viewer closed too.
+  await page.waitForFunction(() => window.favorites.has('b'));
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['photos', 'b', true]]);
+  await button('b.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+});
+
+test('removed photos and revoked permissions are reported once and do not block later favorites', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.failures = { a: 'changed', b: 'forbidden' };
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  for (const id of ['b', 'a', 'c']) {
+    if (id !== 'b') await button(id + '.jpg').click();
+    await button('Favorite').click();
+    await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+    await button('Close').click();
+  }
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.favorites.has('c'));
+  for (const [id, error] of [
+    ['a', 'Could not sync'],
+    ['b', 'permissions'],
+  ]) {
+    await button(id + '.jpg').click();
+    await dialog.getByRole('alert').filter({ hasText: error }).waitFor();
+    assert(await button('Favorite').isDisabled());
+    await button('Close').click();
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await button('c.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['c']);
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls.filter(([, , value]) => value !== null)), [
+    ['photos', 'a', true],
+    ['photos', 'b', true],
+    ['photos', 'c', true],
+  ]);
+});
+
+test('a cached timeline cannot authorize a favorite after Immich rejected the key', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = true;
+    window.connectionError = 'forbidden';
+  });
+  await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  assert(await dialog.getByRole('button', { name: 'Favorite' }).isDisabled());
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);
+});
+
+test('offline viewer without a known favorite state neither reads nor changes favorites', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, true);
   assert(await dialog.getByRole('button', { name: 'Favorite' }).isDisabled());
   assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);

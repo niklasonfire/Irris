@@ -78,6 +78,7 @@
       "tools": "工具"
     },
     "sync": {
+      "pending": "等待同步",
       "conflict": "编辑冲突。两个版本均已保存，这张照片的同步已暂停。"
     },
     "toolOrder": {

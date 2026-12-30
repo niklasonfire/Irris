@@ -78,6 +78,7 @@
       "tools": "Nástroje"
     },
     "sync": {
+      "pending": "Čeká na synchronizaci",
       "conflict": "Konflikt úprav. Obě verze jsou uložené a synchronizace této fotografie je pozastavena."
     },
     "toolOrder": {

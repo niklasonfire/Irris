@@ -78,6 +78,7 @@
       "tools": "工具"
     },
     "sync": {
+      "pending": "等待同步",
       "conflict": "編輯衝突。兩個版本皆已儲存，這張相片的同步已暫停。"
     },
     "toolOrder": {

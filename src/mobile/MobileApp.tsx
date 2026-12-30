@@ -1,3 +1,4 @@
+import { SelectionMode } from './ImmichSelection';
 import { useMobileUpdates } from './MobileUpdates';
 import { MobileAiSettings } from './MobileModels';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
@@ -27,6 +28,7 @@ type Tab = (typeof tabs)[number]['id'];
 export default function MobileApp() {
   const { t, i18n } = useTranslation();
   const updates = useMobileUpdates();
+  const [selecting, setSelecting] = useState(false);
   const [tab, setTab] = useState<Tab>('photos');
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -276,7 +278,7 @@ export default function MobileApp() {
 
   return (
     <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
-      <header className="screen-header ps-gutter">
+      <header hidden={selecting} className="screen-header ps-gutter">
         <img src={irrisIcon} className="size-8" alt="" />
         <h1 className="me-auto">{productName}</h1>
         {updates.notice && !profile && !selected && (
@@ -301,32 +303,34 @@ export default function MobileApp() {
           <CircleUserRound />
         </button>
       </header>
-      <ImmichStacks timeline={timeline}>
-        <section hidden={profile || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
-          <LocalLibrary
-            timeline={timeline}
-            active={!profile && tab === 'photos'}
-            localTarget={timeline && { scope: timeline.scope, published }}
-            selected={selected}
-            onSelect={setSelected}
-          />
-        </section>
-        {timeline && (
-          <>
-            <section key={`albums-${timeline.scope}`} hidden={profile || tab !== 'albums'} className="min-h-0 flex-1">
-              <ImmichAlbums
-                timeline={timeline}
-                albumId={albumId}
-                onSelect={setAlbumId}
-                active={!profile && tab === 'albums'}
-              />
-            </section>
-            <section key={`search-${timeline.scope}`} hidden={profile || tab !== 'search'} className="min-h-0 flex-1">
-              <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
-            </section>
-          </>
-        )}
-      </ImmichStacks>
+      <SelectionMode.Provider value={setSelecting}>
+        <ImmichStacks timeline={timeline}>
+          <section hidden={profile || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
+            <LocalLibrary
+              timeline={timeline}
+              active={!profile && tab === 'photos'}
+              localTarget={timeline && { scope: timeline.scope, published }}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </section>
+          {timeline && (
+            <>
+              <section key={`albums-${timeline.scope}`} hidden={profile || tab !== 'albums'} className="min-h-0 flex-1">
+                <ImmichAlbums
+                  timeline={timeline}
+                  albumId={albumId}
+                  onSelect={setAlbumId}
+                  active={!profile && tab === 'albums'}
+                />
+              </section>
+              <section key={`search-${timeline.scope}`} hidden={profile || tab !== 'search'} className="min-h-0 flex-1">
+                <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
+              </section>
+            </>
+          )}
+        </ImmichStacks>
+      </SelectionMode.Provider>
       {(profile || (!timeline && tab !== 'photos')) && (
         <section className="min-h-0 flex-1 overflow-y-auto">
           {busy && !profile ? (
@@ -354,7 +358,7 @@ export default function MobileApp() {
           {profile && updates.settings}
         </section>
       )}
-      <nav inert={!!selected} className="bottom-bar">
+      <nav hidden={selecting} inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

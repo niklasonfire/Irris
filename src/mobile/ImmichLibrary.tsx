@@ -1,3 +1,4 @@
+import { useImmichSelection } from './ImmichSelection';
 import type { DevicePhoto } from './DeviceAlbums';
 import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
@@ -104,7 +105,15 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
   return <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>;
 }
 
-export function LibraryHeader({ title, onBack }: { title: string; onBack: () => void }) {
+export function LibraryHeader({
+  title,
+  onBack,
+  children,
+}: {
+  title: string;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <div className="screen-header">
@@ -112,6 +121,7 @@ export function LibraryHeader({ title, onBack }: { title: string; onBack: () => 
         <ArrowLeft className="rtl:rotate-180" />
       </button>
       <h2 className="truncate">{title}</h2>
+      {children}
     </div>
   );
 }
@@ -121,7 +131,9 @@ export function ImmichLibrary({
   albumId,
   search,
   local,
+  header,
 }: {
+  header?: (select: ReactNode) => ReactNode;
   timeline?: Timeline;
   local?: {
     images?: ImageFile[];
@@ -136,7 +148,7 @@ export function ImmichLibrary({
     inert: boolean;
     open: (path: string | null) => void;
     failed: () => void;
-    toolbar: ReactNode;
+    toolbar: (select: ReactNode) => ReactNode;
     tile: (image: ImageFile) => ReactNode;
     viewer: (navigate: (step: number) => void, open: (photo?: Photo) => void, remote?: Photo) => ReactNode;
   };
@@ -368,6 +380,7 @@ export function ImmichLibrary({
     result.items,
     stacks,
   ]);
+  const selection = useImmichSelection(items);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;
@@ -457,6 +470,7 @@ export function ImmichLibrary({
     <ImmichViewer
       adjacent={adjacent}
       selectedPath={local?.selected}
+      albumId={albumId}
       offline={offline}
       localPreview={local?.preview}
       stacks={stacks}
@@ -469,9 +483,13 @@ export function ImmichLibrary({
           {local?.viewer(
             (step) => navigate(local.selected!, step, open),
             open,
-            local.selected ? items.find((item) => displayLocal(item)?.path === local.selected)?.remote : undefined,
+            local.selected
+              ? items.find((item) => !item.uncertainMatch && displayLocal(item)?.path === local.selected)?.remote
+              : undefined,
           )}
           <div inert={local?.inert} className="relative flex h-full flex-col">
+            {header && <div hidden={selection.selecting}>{header(selection.start)}</div>}
+            {selection.header}
             {timeline?.offline && (
               <div role="status" className="px-4 py-1 text-sm text-accent">
                 {t('immich.sync.offline')}
@@ -504,7 +522,7 @@ export function ImmichLibrary({
               )}
               onScroll={viewport.measure}
             >
-              {local?.toolbar}
+              {!selection.selecting && local?.toolbar(selection.start)}
               {!items.length && !result.more && (!local || local.images) && (
                 <p className="p-gutter text-muted">
                   {t(
@@ -533,23 +551,25 @@ export function ImmichLibrary({
                         const image = local?.selecting ? item.local : displayLocal(item);
                         return (
                           <div className="relative aspect-square" key={key} data-key={key} data-remote={photo?.id}>
-                            {image
-                              ? local?.tile(image)
-                              : photo && (
-                                  <button
-                                    className="block w-full"
-                                    aria-label={photo.originalFileName}
-                                    onClick={() => open(photo)}
-                                  >
-                                    <Thumbnail
-                                      defer={local?.scanning && !!photo.checksum}
-                                      offline={offline}
-                                      scope={scope}
-                                      photo={photo}
-                                      priority={viewport.priority(top, heading)}
-                                    />
-                                  </button>
-                                )}
+                            <div inert={selection.selecting} aria-hidden={selection.selecting}>
+                              {image
+                                ? local?.tile(image)
+                                : photo && (
+                                    <button
+                                      className="block w-full"
+                                      aria-label={photo.originalFileName}
+                                      onClick={() => open(photo)}
+                                    >
+                                      <Thumbnail
+                                        defer={local?.scanning && !!photo.checksum}
+                                        offline={offline}
+                                        scope={scope}
+                                        photo={photo}
+                                        priority={viewport.priority(top, heading)}
+                                      />
+                                    </button>
+                                  )}
+                            </div>
                             {cloud && (
                               <Cloud
                                 aria-label={t('immich.settings.title')}
@@ -558,7 +578,8 @@ export function ImmichLibrary({
                                 className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
                               />
                             )}
-                            {photo && !local?.selecting && stacks.has(photo.id) && (
+                            {selection.tile(item)}
+                            {photo && !selection.selecting && !local?.selecting && stacks.has(photo.id) && (
                               <button
                                 aria-label={t('mobile.versions.stack')}
                                 className="absolute end-0 top-0 icon-button"
@@ -578,6 +599,7 @@ export function ImmichLibrary({
             {busy && (
               <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
             )}
+            {selection.actions(scope, offline, albumId)}
             {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
           </div>
         </>

@@ -71,12 +71,15 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
         {category && <Directory key={category} scope={timeline.scope} category={category} onSelect={onSelect} />}
       </div>
       {selection && (
-        <div className="flex h-full flex-col">
-          <LibraryHeader title={selection.label} onBack={() => onSelect()} />
-          <div className="min-h-0 flex-1">
-            <ImmichLibrary timeline={timeline} search={selection} />
-          </div>
-        </div>
+        <ImmichLibrary
+          timeline={timeline}
+          search={selection}
+          header={(select) => (
+            <LibraryHeader title={selection.label} onBack={() => onSelect()}>
+              {select}
+            </LibraryHeader>
+          )}
+        />
       )}
     </>
   );

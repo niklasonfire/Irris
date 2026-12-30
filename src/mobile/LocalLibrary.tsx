@@ -380,7 +380,7 @@ export default function LocalLibrary({
             inert: !!selected || choosing,
             open: openLocal,
             failed: () => setFailed(true),
-            toolbar: (
+            toolbar: (selectImmich) => (
               <>
                 {importError && (
                   <p role="alert" className="text-center text-error">
@@ -428,6 +428,7 @@ export default function LocalLibrary({
                   <div className="px-gutter pb-2">
                     <div className="mb-2 flex min-h-touch items-center justify-between gap-2">
                       <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
+                      {selectImmich}
                       {!!images?.length && (
                         <button
                           aria-label={t('library.header.selectItems')}

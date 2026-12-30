@@ -2,13 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
-function installBackend({ names, offline, denied, failures = {}, stack, language = 'en' }) {
+function installBackend({ names, offline, denied, failures = {}, stack, archived = false, language = 'en' }) {
   const photos = names.map((id) => ({
     id,
     originalFileName: id + '.jpg',
     fileCreatedAt: '2026-01-01T10:00:00Z',
     version: '1',
-    archived: id === denied ? null : false,
+    archived: id === denied ? null : archived,
     favorite: false,
   }));
   window.online = !offline;
@@ -33,15 +33,16 @@ function installBackend({ names, offline, denied, failures = {}, stack, language
           };
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: server.length }];
-        case 'mobile_immich_page':
-          return {
-            items: server.filter((p) =>
-              args.collection === 'trash'
-                ? p.trashed
-                : !p.trashed && (args.albumId || args.search || !!p.archived === (args.collection === 'archive')),
-            ),
-            more: false,
-          };
+        case 'mobile_immich_page': {
+          const visible = server.filter((p) =>
+            args.collection === 'trash'
+              ? p.trashed
+              : !p.trashed && (args.albumId || args.search || !!p.archived === (args.collection === 'archive')),
+          );
+          const begin = (args.page - 1) * 48;
+          const end = begin + 48 * (args.pages ?? 1);
+          return { items: visible.slice(begin, end), more: visible.length > end };
+        }
         case 'mobile_immich_stacks':
           return stack ? [{ cover: server[0], members: names }] : [];
         case 'mobile_immich_stack':
@@ -316,3 +317,19 @@ for (const bottom of [24, 48]) {
     await button('a.jpg').waitFor();
   });
 }
+
+test('unarchiving a photo does not skip the next offset page', async (t) => {
+  const { page, button, tap } = await library(t, {
+    names: Array.from({ length: 97 }, (_, i) => 'p' + i),
+    archived: true,
+  });
+  await tap('Archive');
+  await tap('p0.jpg');
+  await tap('More');
+  await tap('Unarchive');
+  await page.getByRole('dialog', { name: 'p1.jpg' }).waitFor();
+  await tap('Close');
+  await page.mouse.move(160, 350);
+  await page.mouse.wheel(0, 8000);
+  await button('p96.jpg').waitFor();
+});

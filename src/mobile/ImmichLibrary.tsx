@@ -227,6 +227,20 @@ export function ImmichLibrary({
     };
   }, [scope, timeline, albumId, search]);
 
+  useEffect(() => {
+    if (!filtered || !result.more) return;
+    // Removing rows shifts Immich's offsets. Keep the loaded window and
+    // refill from the start when the user reaches its lower bound.
+    function moved() {
+      generation.current++;
+      setBusy(false);
+      setFailed(undefined);
+      setResult((current) => ({ ...current, page: 0 }));
+    }
+    window.addEventListener('immich-moved', moved);
+    return () => window.removeEventListener('immich-moved', moved);
+  }, [filtered, result.more]);
+
   const [refresh, setRefresh] = useState<'progress' | 'complete'>();
   useEffect(() => {
     if (filtered || !timeline) return;
@@ -309,12 +323,12 @@ export function ImmichLibrary({
           collection,
         });
         if (current !== generation.current) return;
-        const previous = page === 1 ? [] : result.items;
+        const previous = page === 1 && !filtered ? [] : result.items;
         const items = Array.from(new Map([...previous, ...next.items].map((photo) => [photo.id, photo])).values());
         // A batch of new uploads can shift a whole page of known IDs into the next page.
         // Only Immich (or the offline index) knows whether older pages still exist.
         setResult({ source: timeline, items, more: next.more, month, page });
-        if (page === 1) {
+        if (page === 1 && !previous.length) {
           pendingMonth.current = month;
         }
       } catch (reason) {
@@ -326,7 +340,7 @@ export function ImmichLibrary({
         if (current === generation.current) setBusy(false);
       }
     },
-    [scope, timeline, albumId, search, collection, result.items],
+    [scope, timeline, albumId, search, collection, result.items, filtered],
   );
 
   const [replay, setReplay] = useState<Replay>();

@@ -14,7 +14,13 @@
       "incomplete": "Unvollständig",
       "resume": "Fortsetzen",
       "storage": "Speichern fehlgeschlagen. Freien Speicher prüfen.",
-      "unpin": "Album lösen"
+      "unpin": "Album lösen",
+      "select": "Alben auswählen",
+      "create": "Erstellen und hinzufügen",
+      "remove": "Aus „{{name}}“ entfernen",
+      "added": "In „{{name}}“ aufgenommen",
+      "removed": "Aus „{{name}}“ entfernt",
+      "failed": "Album konnte nicht aktualisiert werden"
     },
     "compare": {
       "choose": "Wähle die aktuelle Fassung. Die andere bleibt als Schnappschuss erhalten.",

@@ -14,7 +14,13 @@
       "incomplete": "Eksik",
       "resume": "Sürdür",
       "storage": "Kaydedilemedi. Boş alanı kontrol edin.",
-      "unpin": "Albüm sabitlemesini kaldır"
+      "unpin": "Albüm sabitlemesini kaldır",
+      "select": "Albümleri seç",
+      "create": "Oluştur ve ekle",
+      "remove": "“{{name}}” albümünden çıkar",
+      "added": "“{{name}}” albümüne eklendi",
+      "removed": "“{{name}}” albümünden çıkarıldı",
+      "failed": "Albüm güncellenemedi"
     },
     "compare": {
       "choose": "Geçerli düzenlemeyi seçin. Diğeri anlık görüntü olarak saklanacak.",

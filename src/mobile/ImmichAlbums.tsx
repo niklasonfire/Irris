@@ -1,3 +1,4 @@
+import { useAlbumRevision } from './albumMembership';
 import { ImmichLibrary, LibraryHeader, connectionError, type ConnectionError, type Timeline } from './ImmichLibrary';
 import { OfflineAlbum, type AlbumStatus } from './OfflineAlbum';
 import { Thumbnail } from './ImmichThumbnail';
@@ -17,6 +18,7 @@ interface Props {
 export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Props) {
   const { t } = useTranslation();
   const { scope, offline } = timeline;
+  const albumRevision = useAlbumRevision(scope);
   const [remote, setRemote] = useState<ImmichAlbum[]>();
   const [saved, setSaved] = useState<Map<string, AlbumStatus>>();
   const [revision, setRevision] = useState(0);
@@ -41,9 +43,9 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
     return () => {
       current = false;
     };
-  }, [scope, revision, timeline]);
+  }, [scope, revision, timeline, albumRevision]);
   useEffect(() => {
-    if (!active || offline || remote || error) return;
+    if (!active || offline || error) return;
     let current = true;
     void invoke<ImmichAlbum[]>('mobile_immich_albums', { scope })
       .then((result) => {
@@ -57,7 +59,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
     return () => {
       current = false;
     };
-  }, [scope, active, offline, remote, error]);
+  }, [scope, active, offline, revision, error, albumRevision]);
 
   const retry = error && (
     <button

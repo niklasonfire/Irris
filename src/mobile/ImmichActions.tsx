@@ -1,3 +1,4 @@
+import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu } from './ImmichActionUI';
 import { useFavorites } from './useFavorites';
 import {
@@ -58,7 +59,9 @@ export function ImmichActions(props: Props) {
   const more = viewer?.more ?? selectionMore;
   const setMore = viewer?.setMore ?? setSelectionMore;
   const favorite = useFavorites(props.scope, photos, !!props.offline);
+  const albums = useAlbumActions(props.scope, photos, !!props.offline, !!selection, props.albumId);
   const actions: Action[] = [
+    { slot: 4, disabled: viewer?.loadingStack, ...albums.picker },
     {
       slot: 1,
       label: t('mobile.actions.favorite'),
@@ -96,6 +99,7 @@ export function ImmichActions(props: Props) {
         run: edit,
       });
   }
+  if (albums.remove) actions.push(albums.remove);
   const menu = actions.filter((action) => !action.slot);
   if (menu.length)
     actions.push({
@@ -128,6 +132,9 @@ export function ImmichActions(props: Props) {
           undo={favorite.changed !== undefined ? favorite.undo : undefined}
         />
       )}
+      {albums.feedback}
+      {albums.dialog}
+      {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
       <div className="bottom-bar immich-shortcuts">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />

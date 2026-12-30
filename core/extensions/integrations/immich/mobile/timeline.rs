@@ -1,4 +1,4 @@
-use super::super::client::{Album, People};
+use super::super::client::People;
 use super::{STORAGE, active_session, connection, request_error, save::Saved};
 use chrono::{Months, NaiveDate};
 use rusqlite::{Connection, params};
@@ -328,13 +328,4 @@ pub async fn mobile_immich_months(
     months.sort_unstable_by(|a, b| b.cmp(a));
     months.dedup();
     Ok(months)
-}
-
-#[tauri::command]
-pub async fn mobile_immich_albums(scope: String) -> Result<Vec<Album>, &'static str> {
-    let client = active_session(&scope)?.ok_or("offline")?;
-    let mut albums = client.albums().await.map_err(request_error)?;
-    active_session(&scope)?;
-    albums.sort_by_cached_key(|album| album.album_name.to_lowercase());
-    Ok(albums)
 }

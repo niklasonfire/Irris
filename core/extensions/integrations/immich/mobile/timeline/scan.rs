@@ -48,6 +48,10 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
         CREATE TABLE IF NOT EXISTS mobile_limits (
             scope TEXT PRIMARY KEY, gb INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS mobile_album_lists (
+            scope TEXT NOT NULL, asset TEXT NOT NULL, albums TEXT NOT NULL,
+            PRIMARY KEY (scope, asset)
+        );
         CREATE TABLE IF NOT EXISTS offline_albums (
             scope TEXT NOT NULL, id TEXT NOT NULL, album TEXT NOT NULL,
             PRIMARY KEY (scope, id)

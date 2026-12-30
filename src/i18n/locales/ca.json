@@ -14,7 +14,13 @@
       "incomplete": "Incomplet",
       "resume": "Continua",
       "storage": "No s’ha pogut desar. Comprova l’espai lliure.",
-      "unpin": "Desfixa l’àlbum"
+      "unpin": "Desfixa l’àlbum",
+      "select": "Selecciona els àlbums",
+      "create": "Crea i afegeix",
+      "remove": "Treu de «{{name}}»",
+      "added": "S’ha afegit a «{{name}}»",
+      "removed": "S’ha tret de «{{name}}»",
+      "failed": "No s’ha pogut actualitzar l’àlbum"
     },
     "compare": {
       "choose": "Tria la versió actual. L’altra es desarà com a instantània.",

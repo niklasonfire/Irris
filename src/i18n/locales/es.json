@@ -14,7 +14,13 @@
       "incomplete": "Incompleto",
       "resume": "Reanudar",
       "storage": "No se pudo guardar. Comprueba el espacio libre.",
-      "unpin": "Desfijar álbum"
+      "unpin": "Desfijar álbum",
+      "select": "Seleccionar álbumes",
+      "create": "Crear y añadir",
+      "remove": "Quitar de «{{name}}»",
+      "added": "Se añadió a «{{name}}»",
+      "removed": "Se quitó de «{{name}}»",
+      "failed": "No se pudo actualizar el álbum"
     },
     "compare": {
       "choose": "Elige la versión actual. La otra se guardará como instantánea.",

@@ -29,7 +29,7 @@ function installBackend() {
           return {
             scope: 'photos',
             more: false,
-            offline: true,
+            offline: !window.online,
             items: [
               ...(window.morePhotos ?? []),
               {
@@ -65,6 +65,9 @@ function installBackend() {
             ],
             snapshots: [],
           };
+        case 'mobile_immich_favorite':
+          if (args.favorite !== undefined) window.favorite = args;
+          return !!window.favorite?.favorite;
         case 'mobile_immich_open':
           window.edits.push([args.scope, args.selection.assetId]);
           return { path: '/photos/' + args.selection.assetId + '.jpg', assetId: args.selection.assetId };
@@ -448,3 +451,28 @@ for (const original of [true, false]) {
     assert.deepEqual(await page.evaluate(() => window.edits), []);
   });
 }
+
+test('favorites use the matched Immich asset, never a local path or a device id', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.addInitScript(() => {
+    window.online = true;
+    localStorage.setItem('irris-device-albums', '["a"]');
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const camera = page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' });
+  await camera.waitFor();
+  const favorite = page.getByRole('button', { name: 'Favorite', exact: true });
+  await page.getByRole('button', { name: 'edit.jpg' }).click();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await favorite.count(), 0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await camera.click();
+  await favorite.click();
+  await page.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favorite), { scope: 'photos', assetId: 'one', favorite: true });
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});

@@ -34,7 +34,14 @@ static DOWNLOADS: Semaphore = Semaphore::const_new(4);
 
 struct Session {
     scope: String,
-    client: Option<Arc<ImmichClient>>,
+    online: Option<Connection>,
+}
+
+#[derive(Clone)]
+struct Connection {
+    client: Arc<ImmichClient>,
+    user_id: Arc<str>,
+    patch_assets: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -131,7 +138,7 @@ pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profi
         let page = timeline::cached_page(&app_handle, &account.scope, None, 1).ok()?;
         *ACTIVE.write().unwrap() = Some(Session {
             scope: account.scope.clone(),
-            client: None,
+            online: None,
         });
         Some(Timeline {
             server_url: server_url.clone(),
@@ -239,14 +246,14 @@ pub async fn mobile_immich_connect(
         ImmichClient::new(&credentials.server_url, &credentials.api_key).map_err(request_error)?,
     );
     let mut connection_error = None;
-    let (account, page, client) = match connect(&app_handle, &credentials.server_url, &client).await
+    let (account, page, online) = match connect(&app_handle, &credentials.server_url, &client).await
     {
-        Ok((account, page)) => {
+        Ok((account, page, connection)) => {
             if saving || changed || credentials.account.as_ref() != Some(&account) {
                 credentials.account = Some(account.clone());
                 credentials.save()?;
             }
-            (account, page, Some(client))
+            (account, page, Some(connection))
         }
         Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring && !saving => {
             if error != "offline" {
@@ -258,10 +265,10 @@ pub async fn mobile_immich_connect(
         }
         Err(error) => return Err(error),
     };
-    let offline = client.is_none();
+    let offline = online.is_none();
     *ACTIVE.write().unwrap() = Some(Session {
         scope: account.scope.clone(),
-        client,
+        online,
     });
     Ok(Timeline {
         server_url: credentials.server_url,
@@ -276,7 +283,7 @@ async fn connect(
     app: &AppHandle,
     server_url: &str,
     client: &Arc<ImmichClient>,
-) -> Result<(Account, timeline::Page), &'static str> {
+) -> Result<(Account, timeline::Page, Connection), &'static str> {
     let version = client.version_numbers().await.map_err(request_error)?;
     if version < MIN_VERSION {
         return Err("version");
@@ -296,6 +303,12 @@ async fn connect(
             user_name: user.name,
         },
         page,
+        Connection {
+            client: client.clone(),
+            user_id: user.id.into(),
+            // Immich added PATCH for asset updates in v3.
+            patch_assets: version.0 >= 3,
+        },
     ))
 }
 
@@ -309,14 +322,59 @@ pub async fn mobile_immich_cancel(request_id: String) {
     }
 }
 
-fn active_session(scope: &str) -> Result<Option<Arc<ImmichClient>>, &'static str> {
+fn connection(scope: &str) -> Result<Option<Connection>, &'static str> {
     ACTIVE
         .read()
         .unwrap()
         .as_ref()
         .filter(|session| session.scope == scope)
-        .map(|session| session.client.clone())
+        .map(|session| session.online.clone())
         .ok_or("unauthorized")
+}
+
+fn active_session(scope: &str) -> Result<Option<Arc<ImmichClient>>, &'static str> {
+    Ok(connection(scope)?.map(|online| online.client))
+}
+
+#[tauri::command]
+pub async fn mobile_immich_favorite(
+    scope: String,
+    asset_id: String,
+    favorite: Option<bool>,
+) -> Result<bool, &'static str> {
+    if !is_asset_id(&asset_id) {
+        return Err("changed");
+    }
+    let online = connection(&scope)?.ok_or("offline")?;
+    let status = |asset: Asset| {
+        if asset.id != asset_id || asset.kind != "IMAGE" || asset.is_trashed {
+            return Err("changed");
+        }
+        if asset.owner_id != online.user_id.as_ref() {
+            return Err("not-owned");
+        }
+        asset.is_favorite.ok_or("changed")
+    };
+    // Never infer a favorite from the timeline cache or a different stack member.
+    let action_error = |error: String| {
+        let unreachable = error.starts_with("Immich is not reachable");
+        match request_error(error) {
+            "offline" if !unreachable => "changed",
+            reason => reason,
+        }
+    };
+    let asset = online.client.asset(&asset_id).await.map_err(action_error)?;
+    let current = status(asset)?;
+    let Some(value) = favorite.filter(|value| *value != current) else {
+        return Ok(current);
+    };
+    status(
+        online
+            .client
+            .set_favorite(&asset_id, value, online.patch_assets)
+            .await
+            .map_err(action_error)?,
+    )
 }
 
 #[tauri::command]

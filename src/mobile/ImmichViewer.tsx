@@ -7,20 +7,8 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
-import {
-  Layers,
-  Cloud,
-  CloudOff,
-  CloudDownload,
-  CloudCheck,
-  SlidersHorizontal,
-  ArrowLeft,
-  LoaderCircle,
-  Info,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import { ImmichActions, type PinStatus } from './ImmichActions';
+import { Layers, ArrowLeft, LoaderCircle, Info, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   useEffectEvent,
   useEffect,
@@ -499,11 +487,9 @@ function PhotoView({
   const [choices, setChoices] = useState<Choice[]>();
   // A null status means the original can be pinned. Pending and failed lookups
   // must never offer that action, even when revisiting a previously pinned photo.
-  const [pinStatus, setPinStatus] = useState<string[] | null | 'loading' | 'unavailable'>('loading');
-  const pinLoading = loadingStack || pinStatus === 'loading';
-  const unavailable = pinStatus === 'unavailable';
+  const [more, setMore] = useState(false);
+  const [pinStatus, setPinStatus] = useState<PinStatus>('loading');
   const pinned = Array.isArray(pinStatus) ? pinStatus : null;
-  const PinIcon = pinLoading ? Cloud : unavailable ? CloudOff : pinned ? CloudCheck : CloudDownload;
   const [pinRevision, refreshPin] = useState(0);
   const [planning, setPlanning] = useState(false);
   const [plan, setPlan] = useState<PinPlan>();
@@ -625,7 +611,8 @@ function PhotoView({
     else close();
   });
   function dismiss() {
-    if (loadingStack) {
+    if (more) setMore(false);
+    else if (loadingStack) {
       request.current = null;
       setLoadingStack(false);
     } else if (request.current) {
@@ -811,7 +798,7 @@ function PhotoView({
       {!original && !info && (
         <div
           className={
-            progress !== undefined || choices || plan || stack
+            progress !== undefined || choices || plan
               ? 'viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet'
               : 'viewer-actions items-center'
           }
@@ -854,79 +841,66 @@ function PhotoView({
                 {t('mobile.offline.pin')}
               </button>
             </div>
-          ) : stack ? (
-            <div className="flex w-[min(90vw,32rem)] flex-col items-center gap-2 p-2">
-              <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
-                {stack.photos.map((item) => (
-                  <button
-                    key={item.id}
-                    ref={(node) => {
-                      if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
-                    }}
-                    aria-label={item.originalFileName}
-                    aria-pressed={item.id === photo.id}
-                    className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
-                    onClick={() => selectMember(item)}
-                  >
-                    <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
-                  </button>
-                ))}
-              </div>
-              {linked ? (
-                <button className="primary-button" onClick={() => void edit(linked.sourceId, 'edit', linked)}>
-                  {t('mobile.versions.edit')}
-                </button>
-              ) : (
-                <>
-                  <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
-                  {!!stack.snapshots.length && (
-                    <details className="w-full px-3">
-                      <summary className="min-h-touch py-3 text-center text-accent">
-                        {t('editor.snapshots.title')}
-                      </summary>
-                      {stack.snapshots.map((snapshot) => (
-                        <button
-                          key={snapshot.sourceId + snapshot.snapshotId}
-                          className="block min-h-touch w-full text-start break-all"
-                          onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
-                        >
-                          {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
-                        </button>
-                      ))}
-                    </details>
-                  )}
-                </>
-              )}
-            </div>
           ) : (
             <>
+              {stack && (
+                <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">
+                  <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
+                    {stack.photos.map((item) => (
+                      <button
+                        key={item.id}
+                        ref={(node) => {
+                          if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
+                        }}
+                        aria-label={item.originalFileName}
+                        aria-pressed={item.id === photo.id}
+                        className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
+                        onClick={() => selectMember(item)}
+                      >
+                        <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
+                      </button>
+                    ))}
+                  </div>
+                  {!linked && (
+                    <>
+                      <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
+                      {!!stack.snapshots.length && (
+                        <details className="w-full px-3">
+                          <summary className="min-h-touch py-3 text-center text-accent">
+                            {t('editor.snapshots.title')}
+                          </summary>
+                          {stack.snapshots.map((snapshot) => (
+                            <button
+                              key={snapshot.sourceId + snapshot.snapshotId}
+                              className="block min-h-touch w-full text-start break-all"
+                              onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
+                            >
+                              {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
+                            </button>
+                          ))}
+                        </details>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {!!pinned?.length && (
                 <p role="alert" className="max-w-xs overflow-y-auto px-4 py-2 text-sm [overflow-wrap:anywhere]">
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
-              <div className="bottom-bar flex w-full flex-wrap justify-center px-gutter">
-                <button
-                  className={button}
-                  disabled={pinLoading || unavailable}
-                  aria-busy={pinLoading}
-                  aria-label={
-                    pinLoading
-                      ? t('immich.settings.working')
-                      : unavailable
-                        ? t('mobile.libraryFailed')
-                        : t(pinned ? 'mobile.offline.unpin' : 'mobile.offline.pin')
-                  }
-                  aria-pressed={pinLoading || unavailable ? undefined : !!pinned}
-                  onClick={() => void edit(undefined, pinned ? 'unpin' : 'plan')}
-                >
-                  <PinIcon />
-                </button>
-                <button className="primary-button" disabled={loadingStack} onClick={() => void edit()}>
-                  <SlidersHorizontal size={20} className="shrink-0" />
-                  {t('contextMenus.editor.editImage')}
-                </button>
-              </div>
+              <ImmichActions
+                scope={scope}
+                photo={photo}
+                offline={offline}
+                stack={!!stack}
+                loadingStack={loadingStack}
+                edit={stack && !linked ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
+                pinStatus={pinStatus}
+                changePin={(action) => void edit(undefined, action)}
+                more={more}
+                setMore={setMore}
+              />
             </>
           )}
         </div>

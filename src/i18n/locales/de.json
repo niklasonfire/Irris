@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favorit",
+      "edit": "Bearbeiten",
+      "more": "Mehr",
+      "title": "Weitere Aktionen",
+      "added": "Zu Favoriten hinzugefügt",
+      "removed": "Aus Favoriten entfernt",
+      "notOwned": "Du kannst nur eigene Fotos als Favorit markieren.",
+      "failed": "Favoritenstatus konnte nicht abgeglichen werden"
+    },
     "album": {
       "incomplete": "Unvollständig",
       "resume": "Fortsetzen",

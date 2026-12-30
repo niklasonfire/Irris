@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "收藏",
+      "edit": "編輯",
+      "more": "更多",
+      "title": "更多操作",
+      "added": "已加入收藏",
+      "removed": "已取消收藏",
+      "notOwned": "只能將自己的相片加入收藏。",
+      "failed": "無法同步收藏狀態"
+    },
     "album": {
       "incomplete": "未完成",
       "resume": "繼續",

@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Oblíbené",
+      "edit": "Upravit",
+      "more": "Více",
+      "title": "Další akce",
+      "added": "Přidáno do oblíbených",
+      "removed": "Odebráno z oblíbených",
+      "notOwned": "Mezi oblíbené můžete přidávat jen vlastní fotky.",
+      "failed": "Oblíbené se nepodařilo synchronizovat"
+    },
     "album": {
       "incomplete": "Neúplné",
       "resume": "Pokračovat",

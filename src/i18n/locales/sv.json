@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favorit",
+      "edit": "Redigera",
+      "more": "Mer",
+      "title": "Fler åtgärder",
+      "added": "Tillagd i favoriter",
+      "removed": "Borttagen från favoriter",
+      "notOwned": "Du kan bara favoritmarkera dina egna foton.",
+      "failed": "Kunde inte synkronisera favoritstatus"
+    },
     "album": {
       "incomplete": "Ofullständigt",
       "resume": "Fortsätt",

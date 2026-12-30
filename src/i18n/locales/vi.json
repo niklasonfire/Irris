@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Yêu thích",
+      "edit": "Chỉnh sửa",
+      "more": "Thêm",
+      "title": "Thao tác khác",
+      "added": "Đã thêm vào mục yêu thích",
+      "removed": "Đã xóa khỏi mục yêu thích",
+      "notOwned": "Bạn chỉ có thể thêm ảnh của mình vào mục yêu thích.",
+      "failed": "Không thể đồng bộ trạng thái yêu thích"
+    },
     "album": {
       "incomplete": "Chưa hoàn tất",
       "resume": "Tiếp tục",

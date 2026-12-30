@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favorite",
+      "edit": "Edit",
+      "more": "More",
+      "title": "More actions",
+      "added": "Added to favorites",
+      "removed": "Removed from favorites",
+      "notOwned": "You can only favorite your own photos.",
+      "failed": "Could not sync favorite status"
+    },
     "album": {
       "incomplete": "Incomplete",
       "resume": "Resume",

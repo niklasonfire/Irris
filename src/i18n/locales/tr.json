@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favori",
+      "edit": "Düzenle",
+      "more": "Diğer",
+      "title": "Diğer işlemler",
+      "added": "Favorilere eklendi",
+      "removed": "Favorilerden çıkarıldı",
+      "notOwned": "Yalnızca kendi fotoğraflarınızı favorilere ekleyebilirsiniz.",
+      "failed": "Favori durumu eşitlenemedi"
+    },
     "album": {
       "incomplete": "Eksik",
       "resume": "Sürdür",

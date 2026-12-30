@@ -18,6 +18,8 @@ function installBackend(offline = false) {
     thumbhash: id === 'c' ? 'G502RycI9wiIh4hwj3CI+AiIgIAICIgA' : null,
   }));
   window.pending = [];
+  window.favorites = new Set();
+  window.favoriteCalls = [];
   window.actions = [];
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
@@ -42,6 +44,25 @@ function installBackend(offline = false) {
             version: '1',
             offline: offline && !window.reconnected,
           };
+        case 'mobile_immich_albums':
+          return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
+        case 'mobile_immich_page':
+          return { items: args.albumId === 'travel' || args.search?.value === 'lake' ? [items[1]] : [], more: false };
+        case 'mobile_immich_favorite': {
+          const { scope, assetId, favorite } = args;
+          window.favoriteCalls.push([scope, assetId, favorite ?? null]);
+          if (favorite === undefined && window.readError) throw window.readError;
+          if (favorite !== undefined) {
+            if (window.writeError) throw window.writeError;
+            if (window.delayWrite)
+              await new Promise((resolve) => {
+                window.finishFavorite = resolve;
+              });
+            if (favorite) window.favorites.add(assetId);
+            else window.favorites.delete(assetId);
+          }
+          return window.favorites.has(assetId);
+        }
         case 'mobile_immich_stacks':
           return window.stacked ? [{ cover: items[1], members: ['x', 'b', 'y', 'z'] }] : [];
         case 'mobile_immich_stack':
@@ -54,7 +75,7 @@ function installBackend(offline = false) {
         case 'get_or_create_internal_library_root':
           return '/photos';
         case 'load_settings':
-          return { language: 'en' };
+          return { language: window.language ?? 'en' };
         case 'load_metadata':
           return { adjustments: null };
         case 'load_image':
@@ -161,7 +182,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
     assert.ok(Math.abs(rect.x + rect.width / 2 - (expected.centerX ?? viewport.width / 2)) < 0.5, phase);
     assert.ok(Math.abs(rect.y - expected.y) < 0.5, phase + ' top ' + rect.y);
     assert.ok(Math.abs(rect.height - expected.height) < 0.5, phase);
-    assert.ok(Math.abs(rect.width - expected.height * 4 / 3) < 0.5, phase);
+    assert.ok(Math.abs(rect.width - (expected.height * 4) / 3) < 0.5, phase);
   }
 }
 
@@ -194,7 +215,10 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
   await page.addInitScript(installBackend);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   await page.getByRole('button', { name: 'a.jpg' }).tap();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.locator('dialog.photo-screen');
+  const more = dialog.getByRole('button', { name: 'More', exact: true });
+  const menu = page.getByRole('dialog', { name: 'More actions' });
+  const hide = () => menu.getByRole('button', { name: 'Close' }).click();
   const edit = dialog.getByRole('button', { name: 'Edit Image' });
   const cloud = dialog.getByRole('button', { name: 'Make available offline' });
   const resolve = async (id, value) => {
@@ -211,15 +235,17 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
     );
   };
   await resolve('a', null);
+  await more.click();
   await cloud.waitFor();
+  await hide();
   const rect = await edit.boundingBox();
   await page.evaluate(() => {
     window.framesSeen = [];
     function sample() {
       const dialog = document.querySelector('dialog[open]');
       const buttons = [...dialog.querySelectorAll('button')];
-      const edit = buttons.find((b) => b.textContent === 'Edit Image');
-      const cloud = edit?.previousElementSibling;
+      const edit = buttons.find((b) => b.getAttribute('aria-label') === 'Edit Image');
+      const more = edit?.nextElementSibling;
       if (!edit) {
         window.framesSeen.push(null);
         return;
@@ -230,7 +256,7 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
         y,
         width,
         height,
-        cloud: !!cloud && cloud.offsetWidth >= 48 && cloud.offsetHeight >= 48 && !!cloud.querySelector('svg'),
+        more: !!more && more.offsetWidth >= 48 && more.offsetHeight >= 48 && !!more.querySelector('svg'),
       });
       requestAnimationFrame(sample);
     }
@@ -250,11 +276,14 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
   }
   await swipe(1, 'b');
   assert.deepEqual(await edit.boundingBox(), rect);
-  assert(await dialog.locator('button[aria-busy=true]').isDisabled());
+  await more.click();
+  assert(await menu.locator('button[aria-busy=true]').isDisabled());
+  await hide();
   await swipe(1, 'c');
   await swipe(-1, 'b');
   await resolve('b', []);
-  await dialog.getByRole('button', { pressed: true }).waitFor();
+  await more.click();
+  await menu.getByRole('button', { pressed: true }).waitFor();
   await resolve('c', null);
   await page.waitForFunction(() => document.querySelector('dialog[open] img[alt="b.jpg"]')?.naturalWidth === 100);
   const pixel = await dialog.locator('img[alt="b.jpg"]').evaluate((image) => {
@@ -263,18 +292,22 @@ test('Immich preview keeps Edit and cloud targets stable through slow, reversed 
     return Array.from(context.getImageData(0, 0, 1, 1).data);
   });
   assert.deepEqual(pixel, [0, 128, 0, 255]);
-  assert(await dialog.getByRole('button', { pressed: true }).isEnabled());
+  assert(await menu.getByRole('button', { pressed: true }).isEnabled());
+  await hide();
   await swipe(1, 'c');
   await resolve('c', 'failure');
   await dialog.getByRole('alert').waitFor();
-  assert(await dialog.locator('button[aria-busy=false]').isDisabled());
+  await more.click();
+  assert(await menu.locator('button[aria-busy=false]').isDisabled());
+  await hide();
   await swipe(-1, 'b');
   await resolve('b', []);
-  await dialog.getByRole('button', { pressed: true }).waitFor();
+  await more.click();
+  await menu.getByRole('button', { pressed: true }).waitFor();
   const frames = await page.evaluate(() => window.framesSeen);
   assert(frames.length > 5);
-  for (const frame of frames) assert.deepEqual(frame, { ...rect, cloud: true });
-  await dialog.getByRole('button', { pressed: true }).click();
+  for (const frame of frames) assert.deepEqual(frame, { ...rect, more: true });
+  await menu.getByRole('button', { pressed: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions), [['mobile_immich_unpin', 'b']]);
 });
 
@@ -420,7 +453,8 @@ test('open preview tracks network changes and reports a failed explicit pin', as
   await page.context().setOffline(true);
   await status.waitFor();
   await page.evaluate(() => window.pending.forEach((request) => request.resolve(null)));
-  await dialog.getByRole('button', { name: 'Make available offline' }).click();
+  await dialog.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Make available offline' }).click();
   await dialog.getByRole('alert').filter({ hasText: 'No connection to Immich' }).waitFor();
   await page.context().setOffline(false);
   await status.waitFor({ state: 'detached' });
@@ -513,3 +547,150 @@ test('a corrupt saved preview is fetched again without reusing the corrupt cache
   assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 0, 255]);
   assert.equal(await dialog.getByRole('alert').count(), 0);
 });
+
+for (const entry of ['gallery', 'album', 'search']) {
+  test('favorite and undo use the displayed Immich photo from ' + entry, async (t) => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(installBackend);
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    if (entry === 'album') {
+      await button('Albums').tap();
+      await button('Travel').tap();
+    } else if (entry === 'search') {
+      await button('Search').tap();
+      await page.getByRole('searchbox').fill('lake');
+      await page.getByRole('searchbox').press('Enter');
+    }
+    const favorite = (pressed) => page.getByRole('button', { name: 'Favorite', pressed });
+    await button('b.jpg').tap();
+    await favorite(false).tap();
+    await favorite(true).waitFor();
+    await button('Close').tap();
+    await button('b.jpg').tap();
+    await favorite(true).tap();
+    await favorite(false).waitFor();
+    await button('Undo').tap();
+    await favorite(true).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() => window.favoriteCalls),
+      [null, true, null, false, true].map((value) => ['photos', 'b', value]),
+    );
+  });
+}
+
+test('favorite writes stay on their version, including during a rapid reopen', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.stacked = true;
+    window.delayWrite = true;
+  });
+  const button = (name) => dialog.getByRole('button', { name, exact: true });
+  await button('Stack').click();
+  await button('y.jpg').click();
+  await button('Favorite').click();
+  await page.waitForFunction(() => window.finishFavorite);
+  assert(await button('Favorite').isDisabled());
+  await button('x.jpg').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false }).waitFor();
+  await button('y.jpg').click();
+  assert(await button('Favorite').isDisabled());
+  await page.evaluate(() => window.finishFavorite());
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['y']);
+});
+
+test('missing permissions and uncertain writes never report a successful change', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.writeError = 'forbidden';
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Favorite').click();
+  await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'false');
+  assert(await button('Favorite').isDisabled());
+  await button('Close').click();
+  await page.evaluate(() => {
+    window.writeError = 'offline';
+  });
+  await button('b.jpg').click();
+  await button('Favorite').click();
+  await dialog.getByRole('alert').filter({ hasText: 'No connection' }).waitFor();
+  assert.equal(await button('Favorite').getAttribute('aria-pressed'), null);
+  await button('Close').click();
+  await page.evaluate(() => {
+    window.readError = 'forbidden';
+  });
+  await button('b.jpg').click();
+  await dialog.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  assert(await button('Favorite').isDisabled());
+  assert.equal(await button('Favorite').getAttribute('aria-pressed'), null);
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), []);
+  await page.evaluate(() => {
+    window.readError = 'not-owned';
+  });
+  await button('Retry').click();
+  await dialog.getByRole('alert').filter({ hasText: 'your own photos' }).waitFor();
+  await page.evaluate(() => {
+    window.readError = 'changed';
+  });
+  await button('Retry').click();
+  await dialog.getByRole('alert').filter({ hasText: 'Could not sync' }).waitFor();
+  await page.evaluate(() => {
+    window.readError = undefined;
+  });
+  await button('Retry').click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
+});
+
+test('offline viewer neither reads nor changes favorites', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true);
+  assert(await dialog.getByRole('button', { name: 'Favorite' }).isDisabled());
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), []);
+});
+
+for (const bottom of [24, 48]) {
+  test('320px German viewer, 125% type and ' + bottom + 'px Android navigation inset', async (t) => {
+    const { page } = await openNarrowViewer(t, false, () => {
+      window.language = 'de';
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '125%';
+      window.pending.forEach((request) => request.resolve(null));
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const image = page.getByAltText('b.jpg', { exact: true });
+    await image.evaluate((img) => img.decode());
+    const photo = await image.boundingBox();
+    async function checkTarget(target) {
+      const rect = await target.boundingBox();
+      assert(rect.width >= 48 && rect.height >= 48);
+      assert(rect.x >= 0 && rect.x + rect.width <= 320);
+      assert(rect.y >= 24 && rect.y + rect.height <= 640 - bottom);
+      assert(await target.evaluate((button) => button.scrollWidth <= button.clientWidth));
+      return rect;
+    }
+    const edit = await checkTarget(button('Bild bearbeiten'));
+    assert.equal(Math.round(edit.x + edit.width / 2), 160);
+    await checkTarget(button('Favorit'));
+    await checkTarget(button('Mehr'));
+    assert.equal((await page.locator('.photo-screen .bottom-bar').boundingBox()).height, 56);
+    await button('Favorit').click();
+    await checkTarget(button('Rückgängig'));
+    await button('Mehr').click();
+    const sheet = page.getByRole('dialog', { name: 'Weitere Aktionen' });
+    await checkTarget(sheet.getByRole('button', { name: 'Schließen' }));
+    await checkTarget(sheet.getByRole('button', { name: 'Offline verfügbar machen' }));
+    assert.deepEqual(await image.boundingBox(), photo);
+    await page.evaluate(() => window.dispatchEvent(new Event('mobile-back', { cancelable: true })));
+    await sheet.waitFor({ state: 'detached' });
+    assert.deepEqual(await button('Bild bearbeiten').boundingBox(), edit);
+    await button('Bild bearbeiten').click();
+    await page.waitForFunction(() => window.finishDownload);
+    assert.deepEqual(await image.boundingBox(), photo);
+  });
+}

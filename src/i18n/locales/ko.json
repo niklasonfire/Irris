@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "즐겨찾기",
+      "edit": "편집",
+      "more": "더보기",
+      "title": "추가 작업",
+      "added": "즐겨찾기에 추가됨",
+      "removed": "즐겨찾기에서 삭제됨",
+      "notOwned": "내 사진만 즐겨찾기에 추가할 수 있습니다.",
+      "failed": "즐겨찾기 상태를 동기화할 수 없습니다"
+    },
     "album": {
       "incomplete": "미완료",
       "resume": "계속",

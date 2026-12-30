@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Preferida",
+      "edit": "Edita",
+      "more": "Més",
+      "title": "Més accions",
+      "added": "S'ha afegit a les preferides",
+      "removed": "S'ha tret de les preferides",
+      "notOwned": "Només pots marcar com a preferides les teves fotos.",
+      "failed": "No s'ha pogut sincronitzar l'estat de preferida"
+    },
     "album": {
       "incomplete": "Incomplet",
       "resume": "Continua",

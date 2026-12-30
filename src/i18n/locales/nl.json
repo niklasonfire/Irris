@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favoriet",
+      "edit": "Bewerken",
+      "more": "Meer",
+      "title": "Meer acties",
+      "added": "Toegevoegd aan favorieten",
+      "removed": "Verwijderd uit favorieten",
+      "notOwned": "Je kunt alleen je eigen foto's als favoriet markeren.",
+      "failed": "Favorieten konden niet worden gesynchroniseerd"
+    },
     "album": {
       "incomplete": "Onvolledig",
       "resume": "Hervatten",

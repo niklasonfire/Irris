@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Mėgstama",
+      "edit": "Redaguoti",
+      "more": "Daugiau",
+      "title": "Daugiau veiksmų",
+      "added": "Pridėta prie mėgstamų",
+      "removed": "Pašalinta iš mėgstamų",
+      "notOwned": "Kaip mėgstamas galite pažymėti tik savo nuotraukas.",
+      "failed": "Nepavyko sinchronizuoti mėgstamų būsenos"
+    },
     "album": {
       "incomplete": "Nebaigta",
       "resume": "Tęsti",

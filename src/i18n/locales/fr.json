@@ -1,5 +1,15 @@
 {
   "mobile": {
+    "actions": {
+      "favorite": "Favori",
+      "edit": "Modifier",
+      "more": "Plus",
+      "title": "Autres actions",
+      "added": "Ajout aux favoris",
+      "removed": "Retrait des favoris",
+      "notOwned": "Vous ne pouvez ajouter que vos propres photos aux favoris.",
+      "failed": "Impossible de synchroniser les favoris"
+    },
     "album": {
       "incomplete": "Incomplet",
       "resume": "Reprendre",

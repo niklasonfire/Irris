@@ -125,6 +125,7 @@
       "unlinked": "Geen gekoppelde momentopname"
     },
     "organize": {
+      "excluded": "Wordt niet verplaatst",
       "archive": "Archief",
       "archiveAction": "Archiveren",
       "unarchive": "Uit archief halen",

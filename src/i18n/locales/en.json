@@ -126,6 +126,7 @@
       "unlinked": "No linked snapshot"
     },
     "organize": {
+      "excluded": "Will not be moved",
       "archive": "Archive",
       "archiveAction": "Archive",
       "unarchive": "Unarchive",

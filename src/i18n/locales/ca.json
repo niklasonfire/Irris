@@ -125,6 +125,7 @@
       "unlinked": "Cap instantània vinculada"
     },
     "organize": {
+      "excluded": "No es mourà",
       "archive": "Arxiu",
       "archiveAction": "Arxiva",
       "unarchive": "Desarxiva",

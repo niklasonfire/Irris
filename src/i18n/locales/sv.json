@@ -125,6 +125,7 @@
       "unlinked": "Ingen länkad ögonblicksbild"
     },
     "organize": {
+      "excluded": "Flyttas inte",
       "archive": "Arkiv",
       "archiveAction": "Arkivera",
       "unarchive": "Ta bort från arkivet",

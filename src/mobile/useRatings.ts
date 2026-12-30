@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
-import { createImmichMutation, forEachPhoto, usePhotoValues, type MutationState } from './immichMutations';
+import {
+  connectionMessage,
+  createImmichMutation,
+  forEachPhoto,
+  usePhotoValues,
+  type MutationState,
+} from './immichMutations';
 import type { Photo } from './ImmichThumbnail';
 
 // The queue reserves undefined for a read. Zero means explicitly unrated.
@@ -29,17 +35,10 @@ interface Status extends Partial<MutationState<Rating>> {
 }
 
 function ratingError(reason: unknown) {
-  switch (reason) {
-    case 'unauthorized':
-    case 'forbidden':
-      return `mobile.connection.${reason}` as const;
-    case 'not-owned':
-      return 'mobile.rating.notOwned' as const;
-    case 'offline':
-      return 'mobile.disconnected' as const;
-    default:
-      return 'mobile.rating.failed' as const;
-  }
+  return (
+    connectionMessage(reason) ??
+    (reason === 'not-owned' ? ('mobile.rating.notOwned' as const) : ('mobile.rating.failed' as const))
+  );
 }
 
 export function useRatings(scope: string, photos: Photo[], offline: boolean) {
@@ -92,7 +91,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
         after,
       } = change;
       try {
-        const result = await ratings.write(scope, id, after, offline, '', before);
+        const result = await ratings.write(scope, id, after, offline, { knownValue: before });
         changed.set(id, result);
         if (mode !== 'undo') saved.push({ ...change, queuedAtRevision: result.pending ? revision : undefined });
       } catch (reason) {

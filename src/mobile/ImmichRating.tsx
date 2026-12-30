@@ -28,11 +28,19 @@ function useRatingLabel() {
         : t('contextMenus.editor.ratingLabel', { count: value });
 }
 
-export function RatingFeedback({ rating, selection }: { rating: Ratings; selection: boolean }) {
+export function RatingFeedback({
+  rating,
+  selection,
+  sharedError,
+}: {
+  rating: Ratings;
+  selection: boolean;
+  sharedError: boolean;
+}) {
   const label = useRatingLabel();
   const { t } = useTranslation();
   const { last } = rating;
-  if (rating.error)
+  if (rating.error && !sharedError)
     return (
       <ActionFeedback
         error
@@ -118,7 +126,7 @@ export function RatingControls({
             onClick={review.toggleAuto}
           >
             <ChevronsRight aria-hidden size={20} className="shrink-0 rtl:rotate-180" />
-            {t('mobile.rating.auto')}
+            <span className="review-label">{t('mobile.rating.auto')}</span>
             <span
               className={
                 'flex h-5 w-8 shrink-0 items-center rounded-full p-0.5 ' + (auto ? 'justify-end bg-marker' : 'bg-muted')
@@ -138,7 +146,7 @@ export function RatingControls({
           onClick={review.toggle}
         >
           {active ? <Check aria-hidden size={18} /> : <Film aria-hidden size={18} />}
-          {t(active ? 'modals.collage.done' : 'mobile.rating.review')}
+          <span className="review-label">{t(active ? 'modals.collage.done' : 'mobile.rating.review')}</span>
         </button>
       </div>
       {active && (

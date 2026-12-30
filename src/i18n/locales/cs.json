@@ -125,6 +125,7 @@
       "unlinked": "Žádný propojený snímek"
     },
     "organize": {
+      "excluded": "Nebude přesunuto",
       "archive": "Archiv",
       "archiveAction": "Archivovat",
       "unarchive": "Vyjmout z archivu",

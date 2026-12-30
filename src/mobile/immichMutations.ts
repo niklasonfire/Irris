@@ -1,6 +1,16 @@
 import { useEffect, useEffectEvent, useState, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Photo } from './ImmichThumbnail';
 
+export function connectionMessage(reason: unknown) {
+  switch (reason) {
+    case 'unauthorized':
+    case 'forbidden':
+      return `mobile.connection.${reason}` as const;
+    case 'offline':
+      return 'mobile.disconnected' as const;
+  }
+}
+
 // A large selection shouldn't start an unbounded number of requests.
 export async function forEachPhoto<T>(photos: T[], work: (photo: T) => Promise<void>) {
   const queue = photos.values();
@@ -233,9 +243,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     assetId: string,
     value: T,
     offline: boolean,
-    target = '',
-    knownValue?: T,
-    photo?: Photo,
+    { target = '', knownValue, photo }: { target?: string; knownValue?: T; photo?: Photo } = {},
   ) {
     return run<MutationState<T>>(scope, assetId, target, async (current) => {
       if (denied) throw denied;
@@ -244,7 +252,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
       const previous = current?.status === 'pending' ? current.previous : confirmed;
       const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending', photo };
       if (current?.status === 'pending' && previous === value) {
-        await save({ ...change, status: 'confirmed' });
+        await save({ scope, assetId, action, target, value, status: 'confirmed' });
         return { value, changed: true };
       }
       if (offline || scope !== connected) {

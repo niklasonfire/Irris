@@ -125,6 +125,7 @@
       "unlinked": "Nessuna istantanea collegata"
     },
     "organize": {
+      "excluded": "Non verrà spostato",
       "archive": "Archivio",
       "archiveAction": "Archivia",
       "unarchive": "Rimuovi dall’archivio",

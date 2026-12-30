@@ -221,7 +221,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {selection && rating.mixed && <p className="text-center text-sm text-muted">{t('mobile.rating.mixed')}</p>}
       <ActionNotices selection={!!selection}>
         {!selection && <ArchiveFeedback />}
-        {!sharedError && <RatingFeedback selection={!!selection} rating={rating} />}
+        <RatingFeedback selection={!!selection} rating={rating} sharedError={!!sharedError} />
         {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
           <ActionFeedback
             message={
@@ -287,6 +287,23 @@ function ActionBar(props: Props & { rating: Ratings }) {
           <p className="my-3 text-sm [overflow-wrap:anywhere]">
             {t('mobile.organize.confirm', { number: confirm.length })}
           </p>
+          {photos.length > 1 && (
+            <ul className="mb-2 max-h-[28dvh] shrink-0 overflow-y-auto text-sm">
+              {confirm.map(({ id, originalFileName }) => (
+                <li className="[overflow-wrap:anywhere]" key={id}>
+                  {originalFileName}
+                </li>
+              ))}
+              {photos
+                .filter((item) => !confirm.includes(item))
+                .map(({ id, originalFileName }) => (
+                  <li className="text-muted [overflow-wrap:anywhere]" key={id}>
+                    <span>{t('mobile.organize.excluded')} · </span>
+                    <span>{originalFileName}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
           <ActionButton
             action={{ ...trash, run: () => void archive.apply(confirm, 'trash') }}
             close={() => setConfirm(undefined)}
@@ -314,6 +331,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
   const Icon = action.busy ? LoaderCircle : action.icon;
   return (
     <button
+      style={action.slot && { gridColumn: action.slot }}
       aria-label={action.accessibleName}
       aria-busy={action.busy}
       aria-pressed={action.pressed}

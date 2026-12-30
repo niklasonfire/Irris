@@ -125,6 +125,7 @@
       "unlinked": "Nėra susietos momentinės kopijos"
     },
     "organize": {
+      "excluded": "Nebus perkelta",
       "archive": "Archyvas",
       "archiveAction": "Archyvuoti",
       "unarchive": "Išimti iš archyvo",

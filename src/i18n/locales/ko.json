@@ -125,6 +125,7 @@
       "unlinked": "연결된 스냅샷 없음"
     },
     "organize": {
+      "excluded": "이동하지 않음",
       "archive": "보관함",
       "archiveAction": "보관",
       "unarchive": "보관 취소",

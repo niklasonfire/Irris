@@ -125,6 +125,7 @@
       "unlinked": "Немає пов’язаного знімка"
     },
     "organize": {
+      "excluded": "Не буде переміщено",
       "archive": "Архів",
       "archiveAction": "Архівувати",
       "unarchive": "Вилучити з архіву",

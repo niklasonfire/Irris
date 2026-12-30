@@ -125,6 +125,7 @@
       "unlinked": "لا توجد لقطة مرتبطة"
     },
     "organize": {
+      "excluded": "لن يتم نقلها",
       "archive": "الأرشيف",
       "archiveAction": "أرشفة",
       "unarchive": "إلغاء الأرشفة",

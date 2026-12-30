@@ -148,7 +148,10 @@ function useArchiveState(timeline?: Timeline) {
     // replace a visible stack member with a cover that just left this view.
     if (view === 'trash' || view === 'archive') return new Map<string, Saved>();
     return new Map(
-      [...stacks].filter(([, { cover }]) => {
+      [...stacks].filter(([id, { cover }]) => {
+        // A matching member is an action target in its own right. Its cover
+        // need not be part of this album or search result.
+        if (view === 'results' && id !== cover.id) return false;
         const current = updates.get(cover.id);
         return !current?.trashed && (view === 'results' || !status(cover));
       }),
@@ -179,7 +182,7 @@ function useArchiveState(timeline?: Timeline) {
         } else {
           const current = status(photo);
           if (current === archived || current == null) return;
-          const result = await archive.write(scope, photo.id, archived, offline, '', current, photo);
+          const result = await archive.write(scope, photo.id, archived, offline, { knownValue: current, photo });
           changed.push({ photo, archived, pending: result.pending });
         }
       } catch (reason) {

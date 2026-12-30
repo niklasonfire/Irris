@@ -125,6 +125,7 @@
       "unlinked": "Brak powiązanej migawki"
     },
     "organize": {
+      "excluded": "Nie zostanie przeniesione",
       "archive": "Archiwum",
       "archiveAction": "Archiwizuj",
       "unarchive": "Przywróć z archiwum",

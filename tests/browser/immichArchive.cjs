@@ -164,6 +164,9 @@ test('mixed selection excludes foreign photos, names pending edits and only undo
   await tap('More');
   await tap('Move to trash');
   await page.getByText('2 selected · Immich').waitFor();
+  const confirm = page.getByRole('dialog', { name: 'Trash', exact: true });
+  for (const name of ['a.jpg', 'c.jpg']) await confirm.getByText(name, { exact: true }).waitFor();
+  assert.ok(await confirm.getByText('b.jpg', { exact: true }).isVisible());
   await tap('Move to trash');
   await page
     .getByRole('alert')

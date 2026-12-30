@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createImmichMutation, forEachPhoto } from './immichMutations';
+import { connectionMessage, createImmichMutation, forEachPhoto } from './immichMutations';
 import type { Photo } from './ImmichThumbnail';
 
 export type Album = ImmichAlbum & { editable: boolean };
@@ -30,17 +30,10 @@ export function useAlbumRevision(scope?: string) {
 }
 
 function albumError(reason: unknown) {
-  switch (reason) {
-    case 'forbidden':
-    case 'unauthorized':
-      return `mobile.connection.${reason}` as const;
-    case 'offline':
-      return 'mobile.disconnected' as const;
-    case 'storage':
-      return 'mobile.album.storage' as const;
-    default:
-      return 'mobile.album.failed' as const;
-  }
+  return (
+    connectionMessage(reason) ??
+    (reason === 'storage' ? ('mobile.album.storage' as const) : ('mobile.album.failed' as const))
+  );
 }
 
 interface Membership {
@@ -145,7 +138,10 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
       let pending = false;
       await forEachPhoto(targets, async (photo) => {
         try {
-          const result = await changes.write(scope, photo.id, member, offline, album.id, !member);
+          const result = await changes.write(scope, photo.id, member, offline, {
+            target: album.id,
+            knownValue: !member,
+          });
           if (result.pending) pending = true;
           changed.push(photo);
         } catch (reason) {

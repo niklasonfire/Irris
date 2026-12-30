@@ -1,4 +1,4 @@
-import { forEachPhoto, usePhotoValues } from './immichMutations';
+import { connectionMessage, forEachPhoto, usePhotoValues } from './immichMutations';
 import { useEffect } from 'react';
 import { readFavorite, writeFavorite, useFavoriteRevision, type Favorite } from './immichFavorites';
 import type { Photo } from './ImmichThumbnail';
@@ -9,17 +9,10 @@ interface Status extends Partial<Favorite> {
 }
 
 function favoriteError(reason: unknown) {
-  switch (reason) {
-    case 'unauthorized':
-    case 'forbidden':
-      return `mobile.connection.${reason}` as const;
-    case 'not-owned':
-      return 'mobile.actions.notOwned' as const;
-    case 'offline':
-      return 'mobile.disconnected' as const;
-    default:
-      return 'mobile.actions.failed' as const;
-  }
+  return (
+    connectionMessage(reason) ??
+    (reason === 'not-owned' ? ('mobile.actions.notOwned' as const) : ('mobile.actions.failed' as const))
+  );
 }
 
 export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
@@ -59,7 +52,8 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
     setWriting(true);
     const next = new Map(values);
     if (intent !== 'retry') for (const { id } of changed) next.set(id, { ...values.get(id), changed: false });
-    await forEachPhoto(targets, async ({ id }) => {
+    await forEachPhoto(targets, async (photo) => {
+      const { id } = photo;
       const current = values.get(id)!;
       const desired = intent === 'retry' ? current.retry : intent === 'undo' ? !current.value : intent;
       if (desired === undefined) {
@@ -68,7 +62,7 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
       }
       if (current.value === desired) return;
       try {
-        next.set(id, { ...(await writeFavorite(scope, id, desired, offline)), changed: true });
+        next.set(id, { ...(await writeFavorite(scope, id, desired, offline, { photo })), changed: true });
       } catch (reason) {
         const denied = reason === 'forbidden' || reason === 'unauthorized' || reason === 'not-owned';
         // A lost response may follow a successful write. Retry the intended value, never a toggle.

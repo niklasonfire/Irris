@@ -125,6 +125,7 @@
       "unlinked": "Không có ảnh chụp nhanh được liên kết"
     },
     "organize": {
+      "excluded": "Sẽ không di chuyển",
       "archive": "Kho lưu trữ",
       "archiveAction": "Lưu trữ",
       "unarchive": "Bỏ lưu trữ",

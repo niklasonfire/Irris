@@ -166,17 +166,14 @@
   }
 
   .immich-shortcuts {
-    @apply grid w-full auto-cols-fr grid-flow-col px-2 text-xs;
-  }
-
-  /* Keep the middle shortcut centred as the second and third labels change. */
-  .immich-shortcuts:has(> :nth-child(5)) {
+    @apply grid w-full text-xs;
+    /* Preserve all five positions when a stack member has no editable source. */
     grid-template-columns: minmax(48px, 0.86fr) minmax(48px, 1.1fr) minmax(48px, 1.27fr) repeat(2, minmax(48px, 0.98fr));
     padding-inline: 2px;
   }
 
   @media (max-width: 349px) {
-    .immich-shortcuts:has(> :nth-child(5)) {
+    .immich-shortcuts {
       font-size: 0.75rem;
       letter-spacing: -0.02em;
     }
@@ -581,24 +578,41 @@
     display: flex;
   }
 
-  @media (max-height: 550px) {
-    .review-film {
-      display: none;
-    }
+  .viewer-actions:has(.review-controls) {
+    max-height: max(50%, min(232px, 100% - 112px));
   }
 
-  @media (max-height: 550px) and (min-width: 540px) {
+  /* Keep the filmstrip and five stars in reach on a short landscape screen. */
+  @media (max-height: 550px) and (min-width: 520px) {
     .review-controls {
       @apply grid items-center gap-2;
-      grid-template-columns: minmax(168px, 1fr) clamp(240px, 42vw, 260px) minmax(auto, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) clamp(240px, 42vw, 260px) auto;
     }
-
     .review-controls .review-context {
       display: contents;
     }
-
-    .review-controls .rating-stars {
+    .review-controls .review-context > button:last-child {
+      grid-area: 1 / 4;
+    }
+    .review-controls .review-film {
       grid-area: 1 / 2;
+      padding-block: 0;
+    }
+    .review-controls .review-film button {
+      @apply size-12;
+    }
+    .review-controls .rating-stars {
+      grid-area: 1 / 3;
+    }
+  }
+
+  @media (max-height: 550px) and (min-width: 520px) and (max-width: 779px) {
+    .review-controls .review-label,
+    .review-controls [role='switch'] svg {
+      @apply sr-only;
+    }
+    .review-controls [role='switch'] {
+      @apply justify-center;
     }
   }
 

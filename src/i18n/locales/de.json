@@ -126,6 +126,7 @@
       "unlinked": "Kein verknüpfter Schnappschuss"
     },
     "organize": {
+      "excluded": "Wird nicht verschoben",
       "archive": "Archiv",
       "archiveAction": "Archivieren",
       "unarchive": "Aus Archiv holen",

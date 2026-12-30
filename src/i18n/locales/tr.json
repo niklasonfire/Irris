@@ -125,6 +125,7 @@
       "unlinked": "Bağlı anlık görüntü yok"
     },
     "organize": {
+      "excluded": "Taşınmayacak",
       "archive": "Arşiv",
       "archiveAction": "Arşivle",
       "unarchive": "Arşivden çıkar",

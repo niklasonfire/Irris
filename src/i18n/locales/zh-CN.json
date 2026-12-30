@@ -125,6 +125,7 @@
       "unlinked": "没有关联的快照"
     },
     "organize": {
+      "excluded": "不会移动",
       "archive": "归档",
       "archiveAction": "归档",
       "unarchive": "取消归档",

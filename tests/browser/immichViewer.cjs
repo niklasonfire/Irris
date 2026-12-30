@@ -39,7 +39,9 @@ function installBackend(offline = false) {
         case 'mobile_immich_connect':
           window.connects++;
           return {
-            items: items.map((photo) => ({ ...photo, favorite: window.cachedFavorite, rating: window.cachedRating })),
+            items: items
+              .filter((photo) => photo.id !== window.removedId)
+              .map((photo) => ({ ...photo, favorite: window.cachedFavorite, rating: window.cachedRating })),
             scope: window.testScope ?? 'photos',
             more: false,
             userName: 'test',
@@ -450,6 +452,10 @@ test('opening a stack warms only the immediate neighbors in stack order', async 
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   await page.locator('[data-remote="b"] button').nth(1).click();
   await page.getByRole('dialog').getByRole('button', { name: 'y.jpg' }).waitFor();
+  const bar = page.getByRole('dialog').locator('.bottom-bar');
+  assert.equal(await bar.locator('button').count(), 4);
+  const album = await bar.getByRole('button', { name: 'Album', exact: true }).boundingBox();
+  assert.ok(album.x > 180, 'Album retains slot 4 if editing a version is unavailable');
   await page.waitForFunction(() => window.previews.includes('y'));
   assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'x', 'y']);
 });
@@ -1136,7 +1142,7 @@ for (const [width, height, bottom] of [
       page.getByRole('switch', { name: 'Automatisch weiter' }),
       ...['1 Stern', '2 Sterne', '3 Sterne', '4 Sterne', '5 Sterne'].map(button),
     ];
-    if (height > 550) targets.push(page.getByRole('dialog').getByRole('button', { name: 'b.jpg' }));
+    targets.push(page.getByRole('dialog').getByRole('button', { name: 'b.jpg' }));
     for (const target of targets) {
       const rect = await target.boundingBox();
       assert.ok(rect && rect.width >= 48 && rect.height >= 48, String(target));
@@ -1154,3 +1160,47 @@ for (const [width, height, bottom] of [
     assert.deepEqual(await image.boundingBox(), photo);
   });
 }
+
+test('rating undo survives a denied photo after automatic advance', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const btn = (name) => page.getByRole('button', { name, exact: true });
+  await btn('Review').click();
+  await page.evaluate(() => {
+    window.delayRating = true;
+  });
+  await btn('3 Stars').click();
+  await page.waitForFunction(() => window.finishRating);
+  await page.evaluate(() => {
+    window.readError = window.ratingReadError = 'forbidden';
+    window.finishRating();
+  });
+  const next = page.getByRole('dialog', { name: 'c.jpg' });
+  await next.getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  await page.evaluate(() => {
+    window.readError = window.ratingReadError = undefined;
+    window.delayRating = false;
+  });
+  await next.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForFunction(() => window.ratingWrites.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+    ['photos', 'b', 3],
+    ['photos', 'b', 0],
+  ]);
+});
+
+test('a rejected queued favorite remains visible when its photo is gone from the gallery', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.failures = { b: 'changed' };
+  });
+  await dialog.getByRole('button', { name: 'Favorite' }).click();
+  await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => {
+    window.removedId = 'b';
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.getByRole('button', { name: 'b.jpg', exact: true }).waitFor({ state: 'hidden' });
+  await page.getByRole('alert').filter({ hasText: 'b.jpg' }).waitFor();
+});

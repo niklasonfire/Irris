@@ -74,7 +74,17 @@ function installBackend() {
             },
           ];
         }
+        case 'mobile_immich_stacks':
+          return window.singleMember ? [{ cover: items[0], members: ['lake', 'peak'] }] : [];
         case 'mobile_immich_page': {
+          if (window.splitPages && args.albumId === 'travel') {
+            window.splitPages.push(args.page);
+            if (args.page === 2 && window.splitPages.length > 2)
+              await new Promise((resolve) => {
+                window.finishPage = resolve;
+              });
+            return { items: [items[args.page - 1]], more: args.page === 1 };
+          }
           const album = albums.find(({ id }) => id === args.albumId);
           return { items: items.filter(({ id }) => album?.ids.includes(id)), more: false };
         }
@@ -389,4 +399,41 @@ test('favorite and album changes keep both undo targets usable without moving th
   assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'false');
   await album.getByRole('button', { name: 'Undo' }).tap();
   await viewer.getByText('Removed from “Prints”').waitFor();
+});
+
+test('an album containing only one stack member targets that member even if the cover is elsewhere', async (t) => {
+  const { page, button } = await start(t);
+  await page.addInitScript(() => {
+    window.singleMember = true;
+  });
+  await page.reload();
+  await button('Albums').tap();
+  await button('Prints').tap();
+  await button('Select Immich photos').tap();
+  await button('peak.jpg').tap();
+  await button('More').tap();
+  await button('Remove from “Prints”').tap();
+  await page.waitForFunction(() =>
+    JSON.parse(localStorage.testServer ?? '[]').some((a) => a.id === 'prints' && a.ids.length === 0),
+  );
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.testServer)[0].ids), ['lake', 'peak']);
+});
+
+test('selection on a second album page remains actionable while its membership refreshes', async (t) => {
+  const { page, button } = await start(t);
+  await page.evaluate(() => {
+    window.splitPages = [];
+  });
+  await button('Albums').tap();
+  await button('Travel').tap();
+  await button('peak.jpg').waitFor();
+  await button('Select Immich photos').tap();
+  await button('peak.jpg').tap();
+  await button('Album').tap();
+  await button('Prints').tap();
+  await page.waitForFunction(() => window.finishPage);
+  assert.equal(await button('peak.jpg').getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => window.finishPage());
+  await button('Favorite').tap();
+  await page.getByText('Added to favorites').waitFor();
 });

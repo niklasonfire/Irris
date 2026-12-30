@@ -1,4 +1,5 @@
-import { ActionNotices } from './ImmichActionUI';
+import { ActionNotices, ActionFeedback } from './ImmichActionUI';
+import { useFavoriteRejections } from './immichFavorites';
 import { useAlbumRevision } from './albumMembership';
 import { ArchiveFeedback, ArchiveView, useArchive, type Collection } from './ImmichArchive';
 import { useImmichSelection } from './ImmichSelection';
@@ -162,6 +163,7 @@ export function ImmichLibrary({
 }) {
   const filtered = !!(albumId || search || collection);
   const archive = useArchive();
+  const rejected = useFavoriteRejections(filtered ? undefined : timeline?.scope);
   const view = collection ?? (filtered ? 'results' : 'timeline');
   const { t, i18n } = useTranslation();
   const scope = timeline?.scope ?? '';
@@ -311,26 +313,28 @@ export function ImmichLibrary({
   }, [scope, timeline, filtered, refresh, result, busy]);
 
   const load = useCallback(
-    async (month: string, page: number) => {
+    async (month: string, page: number, throughPage = page) => {
       const current = ++generation.current;
       setBusy(true);
       setFailed(undefined);
       try {
-        const next = await invoke<Page>('mobile_immich_page', {
-          scope,
-          month: month || null,
-          page,
-          albumId,
-          search,
-          collection,
-        });
+        // Refresh a previously loaded album as one window. Publishing only
+        // page one would temporarily orphan selected IDs and the filmstrip.
+        const fetchPage = (page: number) =>
+          invoke<Page>('mobile_immich_page', { scope, month: month || null, page, albumId, search, collection });
+        const next = await fetchPage(page);
+        while (current === generation.current && next.more && page < throughPage) {
+          const batch = await fetchPage(++page);
+          next.items.push(...batch.items);
+          next.more = batch.more;
+        }
         if (current !== generation.current) return;
         const previous = page === 1 && !collection && !search ? [] : result.items;
         const items = Array.from(new Map([...previous, ...next.items].map((photo) => [photo.id, photo])).values());
         // A batch of new uploads can shift a whole page of known IDs into the next page.
         // Only Immich (or the offline index) knows whether older pages still exist.
         setResult({ source: timeline, items, more: next.more, month, page });
-        if (page === 1 && !previous.length) {
+        if (page === 1 && !previous.length && !result.items.length) {
           pendingMonth.current = month;
         }
       } catch (reason) {
@@ -347,7 +351,7 @@ export function ImmichLibrary({
 
   const albumRevision = useAlbumRevision(albumId ? scope : undefined);
   const reloadAlbum = useEffectEvent(() => {
-    if (albumId && result.page) void load('', 1);
+    if (albumId && result.page) void load('', 1, result.page);
   });
   useEffect(() => {
     reloadAlbum();
@@ -649,6 +653,9 @@ export function ImmichLibrary({
               {!viewing && (
                 <ActionNotices selection>
                   <ArchiveFeedback />
+                  {rejected.length > 0 && (
+                    <ActionFeedback message={t('mobile.actions.failed')} error failed={rejected} />
+                  )}
                 </ActionNotices>
               )}
               {selection.actions(scope, offline, albumId)}

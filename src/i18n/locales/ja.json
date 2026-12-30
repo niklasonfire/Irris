@@ -125,6 +125,7 @@
       "unlinked": "関連付けられたスナップショットはありません"
     },
     "organize": {
+      "excluded": "移動しません",
       "archive": "アーカイブ",
       "archiveAction": "アーカイブする",
       "unarchive": "アーカイブを解除",

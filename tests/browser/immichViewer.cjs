@@ -136,13 +136,15 @@ function installBackend(offline = false) {
         case 'mobile_immich_pin_status':
           return new Promise((resolve, reject) => window.pending.push({ id: args.photo.id, resolve, reject }));
         case 'mobile_immich_open':
-          window.actions.push([command, args.photo?.id]);
+          const assetId = args.selection.sourceId ?? args.selection.assetId;
+          window.actions.push([command, assetId]);
           if (window.cachedOriginal) return { path: '/photos/b.jpg', assetId: 'b', offline: true };
           window.progress = args.progress;
           window.delayed.set(args.requestId, { id: args.selection.assetId });
           return new Promise((resolve, reject) => {
             window.failDownload = reject;
-            window.finishDownload = () => resolve({ path: '/photos/a.jpg', assetId: 'a', offline: false });
+            window.askForOriginal = () => resolve({ choices: items.slice(0, 2) });
+            window.finishDownload = () => resolve({ path: '/photos/' + assetId + '.jpg', assetId, offline: false });
           });
         case 'mobile_immich_unpin':
         case 'mobile_immich_prepare_pin':
@@ -478,6 +480,43 @@ async function openNarrowViewer(t, offline, setup) {
   return { page, dialog: page.getByRole('dialog') };
 }
 
+test('choosing a stack original preserves the open search and the fitted preview', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Edit Image').click();
+  const preview = page.getByRole('dialog', { name: 'Edit Image' }).locator('img').first();
+  const bounds = await preview.boundingBox();
+  await button('Tools').click();
+  const search = page.getByRole('searchbox');
+  await search.fill('expos');
+  await page.evaluate(() => window.askForOriginal());
+  await page.getByRole('dialog', { name: 'b.jpg' }).getByRole('button', { name: 'a.jpg' }).click();
+  assert.equal(await search.inputValue(), 'expos');
+  assert.deepEqual(await preview.boundingBox(), bounds);
+  assert.deepEqual(await page.evaluate(() => window.actions), [
+    ['mobile_immich_open', 'b'],
+    ['mobile_immich_open', 'a'],
+  ]);
+  await button('Exposure').click();
+  await page.evaluate(() => window.finishDownload());
+  await page.waitForFunction(() => !!window.finishLoad);
+  await page.evaluate(() => window.finishLoad());
+  await page.getByRole('slider', { name: 'Exposure', disabled: false }).waitFor();
+});
+
+test('preparation starts before metadata reconciliation for both cached and unsized originals', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  for (const cached of [true, false]) {
+    await page.getByRole('button', { name: 'Edit Image' }).click();
+    if (!cached) await page.evaluate(() => window.progress.onmessage({ phase: 'download', percent: null }));
+    await page.evaluate(() => window.progress.onmessage({ phase: 'preparing' }));
+    await editor.getByRole('status').filter({ hasText: 'Preparing image…' }).waitFor();
+    assert.ok(await editor.getByRole('button', { name: 'Export' }).isDisabled());
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
 test('the editor reports transfer progress and waits for the first rendered frame', async (t) => {
   const { page } = await openNarrowViewer(t, false, () => {
     window.delayRender = true;
@@ -488,12 +527,12 @@ test('the editor reports transfer progress and waits for the first rendered fram
   const output = editor.getByRole('button', { name: 'Export' });
   await editor.getByText('b.jpg', { exact: true }).waitFor();
   await editor.getByRole('button', { name: 'Tools' }).waitFor();
-  await page.evaluate(() => window.progress.onmessage(null));
+  await page.evaluate(() => window.progress.onmessage({ phase: 'download', percent: null }));
   assert.equal(await status.textContent(), 'Loading original');
-  await page.evaluate(() => window.progress.onmessage(46));
+  await page.evaluate(() => window.progress.onmessage({ phase: 'download', percent: 46 }));
   await status.filter({ hasText: '46 %' }).waitFor();
   assert.ok(await output.isDisabled());
-  await page.evaluate(() => window.progress.onmessage(100));
+  await page.evaluate(() => window.progress.onmessage({ phase: 'download', percent: 100 }));
   await status.filter({ hasText: 'Preparing image…' }).waitFor();
   await page.evaluate(() => window.finishDownload());
   await page.waitForFunction(() => !!window.finishLoad);
@@ -515,7 +554,7 @@ test('cancel and Android back keep the same photo and discard stale transfer and
   await editor.getByRole('button', { name: 'Cancel' }).click();
   assert.deepEqual(await page.evaluate(() => window.canceled), ['b']);
   await page.evaluate(() => {
-    window.progress.onmessage(99);
+    window.progress.onmessage({ phase: 'download', percent: 99 });
     window.finishDownload();
   });
   await edit.click();

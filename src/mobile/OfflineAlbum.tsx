@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { connectionError } from './ImmichLibrary';
+import type { OpenProgress } from './ImmichViewer';
 import type { Photo } from './ImmichThumbnail';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
@@ -146,10 +147,11 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
       signal.addEventListener('abort', cancel);
       const caption = `${finished} / ${done + members.length} · ${photo.originalFileName}`;
       setProgress(caption);
-      const progress = new Channel<number | null>();
+      const progress = new Channel<OpenProgress>();
       progress.onmessage = (value) => {
+        if (value.phase !== 'download') return;
         if (!signal.aborted && task.current?.signal === signal)
-          setProgress(value === null ? caption : caption + ' · ' + value + '%');
+          setProgress(value.percent === null ? caption : caption + ' · ' + value.percent + '%');
       };
       try {
         const result = await invoke<{ choices?: Photo[]; assetId: string }>('mobile_immich_open', {

@@ -458,6 +458,13 @@ interface Original {
   offline: boolean;
 }
 
+export type OpenProgress = { phase: 'download'; percent: number | null } | { phase: 'preparing' };
+type Operation = {
+  action: 'edit' | 'restore' | 'plan' | 'pin' | 'unpin';
+  progress?: OpenProgress;
+  choices?: Choice[];
+};
+
 type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
@@ -546,15 +553,17 @@ function PhotoView({
   useEffect(() => {
     if (autoStack) void openRequestedStack();
   }, [autoStack]);
-  const [original, setOriginal] = useState<Original>();
-  const [choices, setChoices] = useState<Choice[]>();
+  const [original, setOriginal] = useState<Original & { restored: boolean }>();
+  const [operation, setOperation] = useState<Operation>();
+  const choices = operation?.choices;
+  const progress = operation?.progress;
+  const percent = progress?.phase === 'download' ? progress.percent : undefined;
   // A null status means the original can be pinned. Pending and failed lookups
   // must never offer that action, even when revisiting a previously pinned photo.
   const [more, setMore] = useState(false);
   const [pinStatus, setPinStatus] = useState<PinStatus>('loading');
   const pinned = Array.isArray(pinStatus) ? pinStatus : null;
   const [pinRevision, refreshPin] = useState(0);
-  const [planning, setPlanning] = useState(false);
   const [plan, setPlan] = useState<PinPlan>();
   useEffect(() => {
     if (original) return;
@@ -585,10 +594,8 @@ function PhotoView({
   function setMessage(text: string, role: 'status' | 'alert' = 'alert') {
     setNotice(text ? { text, role } : undefined);
   }
-  const [progress, setProgress] = useState<number | null | 'opening'>();
-  const [editing, setEditing] = useState(false);
-  const editorOpen = !!original || (editing && progress !== undefined);
-  const downloading = progress !== undefined || !!choices || !!plan;
+  const editorOpen = !!original || operation?.action === 'edit';
+  const downloading = !!operation || !!plan;
   const request = useRef<string | null>(null);
   function cancel() {
     const requestId = request.current;
@@ -600,19 +607,17 @@ function PhotoView({
     if (reason === 'conflict') setConflict(assetId);
     return t(reason === 'changed' ? 'mobile.openFailed' : (syncError(reason) ?? 'mobile.openFailed'));
   }
-  async function edit(sourceId?: string, action: 'edit' | 'plan' | 'pin' | 'unpin' = 'edit', restore?: Snapshot) {
+  async function edit(sourceId?: string, action: Operation['action'] = 'edit', restore?: Snapshot) {
     if (request.current) return;
     const requestId = uuid();
     request.current = requestId;
     setMessage('');
-    setEditing(action === 'edit');
-    setProgress(action === 'edit' ? 'opening' : null);
-    setChoices(undefined);
-    setPlanning(action === 'plan');
+    setOperation({ action });
+    let next: Operation | undefined;
     setPlan(undefined);
-    const progress = new Channel<number | null>();
+    const progress = new Channel<OpenProgress>();
     progress.onmessage = (value) => {
-      if (request.current === requestId) setProgress(value);
+      if (request.current === requestId) setOperation({ action, progress: value });
     };
     try {
       if (action === 'plan') {
@@ -622,7 +627,7 @@ function PhotoView({
           sourceId,
         });
         if (request.current !== requestId) return;
-        if ('choices' in result) setChoices(result.choices);
+        if ('choices' in result) next = { action, choices: result.choices };
         else setPlan(result);
         return;
       }
@@ -639,13 +644,13 @@ function PhotoView({
         progress,
       });
       if (request.current !== requestId) return;
-      if ('choices' in result) setChoices(result.choices);
+      if ('choices' in result) next = { action, choices: result.choices };
       else if (action === 'pin') {
         setPinStatus('loading');
         refreshPin((n) => n + 1);
       } else {
         setPinStatus('loading');
-        setOriginal(result);
+        setOriginal({ ...result, restored: action === 'restore' });
         if (restore) void persist(result.assetId);
       }
     } catch (reason) {
@@ -653,7 +658,7 @@ function PhotoView({
     } finally {
       if (request.current === requestId) {
         request.current = null;
-        setProgress(undefined);
+        setOperation(next);
       }
     }
   }
@@ -684,8 +689,8 @@ function PhotoView({
       setLoadingStack(false);
     } else if (request.current) {
       cancel();
-      setProgress(undefined);
-    } else if (choices) setChoices(undefined);
+      setOperation(undefined);
+    } else if (choices) setOperation(undefined);
     else if (plan) setPlan(undefined);
     else if (info) setInfo(false);
     else if (review.active) review.toggle();
@@ -697,7 +702,7 @@ function PhotoView({
     return () => target.close();
   }, []);
   useEffect(() => {
-    if (editorOpen || conflict) return;
+    if ((editorOpen && !choices) || conflict) return;
     function back(event: Event) {
       if (dialog.current?.querySelector('dialog[open]')) return;
       event.preventDefault();
@@ -706,7 +711,7 @@ function PhotoView({
     }
     window.addEventListener('mobile-back', back, true);
     return () => window.removeEventListener('mobile-back', back, true);
-  }, [dismiss, editorOpen, conflict]);
+  }, [dismiss, editorOpen, conflict, choices]);
   return (
     <dialog
       ref={dialog}
@@ -772,11 +777,7 @@ function PhotoView({
           </div>
         )}
       </div>
-      <div
-        inert={!!original || !!choices || !!plan || progress !== undefined}
-        className="viewer-header"
-        onPointerDown={handlers.onPointerDown}
-      >
+      <div inert={!!original || downloading} className="viewer-header" onPointerDown={handlers.onPointerDown}>
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
@@ -818,8 +819,7 @@ function PhotoView({
       {editorOpen && (
         <MobileEditor
           path={original?.path}
-          filename={displayName}
-          progress={progress === 'opening' ? undefined : progress}
+          startup={original?.restored ? undefined : { filename: displayName, progress, choosing: !!choices }}
           preview={(previewState.ready && previewImage) || fallbackImage || undefined}
           onClose={() => (original ? setOriginal(undefined) : dismiss())}
           onPersist={persist}
@@ -870,12 +870,12 @@ function PhotoView({
           {message.text}
         </div>
       )}
-      {!editorOpen && !info && downloading && (
-        <div className="viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet">
-          {progress !== undefined ? (
+      {(!editorOpen || choices) && !info && downloading && (
+        <div className="viewer-sheet z-30 mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet">
+          {operation && !choices ? (
             <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
-              {typeof progress === 'number' && progress + '%'} {t('library.jobs.cancelDownload')}
+              {typeof percent === 'number' && percent + '%'} {t('library.jobs.cancelDownload')}
               <X />
             </button>
           ) : choices ? (
@@ -890,7 +890,7 @@ function PhotoView({
                 <button
                   key={choice.id}
                   className="min-h-touch px-gutter text-start break-all"
-                  onClick={() => void edit(choice.id, planning ? 'plan' : 'edit')}
+                  onClick={() => void edit(choice.id, operation.action)}
                 >
                   {choice.originalFileName}
                 </button>
@@ -949,7 +949,7 @@ function PhotoView({
                         <button
                           key={snapshot.sourceId + snapshot.snapshotId}
                           className="block min-h-touch w-full text-start break-all"
-                          onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
+                          onClick={() => void edit(snapshot.sourceId, 'restore', snapshot)}
                         >
                           {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
                         </button>

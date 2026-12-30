@@ -11,6 +11,7 @@ import {
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
 import LoadingImage, { loadingAnimation } from './LoadingImage';
+import type { OpenProgress } from './ImmichViewer';
 import LoadingStatus from './LoadingStatus';
 import MobileHistory from './MobileHistory';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
@@ -72,8 +73,7 @@ import {
 
 interface MobileEditorProps extends OutputActions {
   path?: string;
-  filename?: string;
-  progress?: number | null;
+  startup?: { filename: string; progress?: OpenProgress; choosing: boolean };
   onCopyCreated?: (path: string) => void;
   preview?: string;
   onClose: () => void;
@@ -206,10 +206,12 @@ const badge = 'rounded-control bg-sheet/90 px-4 py-2';
 const alertStyle = 'absolute bottom-3 mx-4 rounded-control bg-sheet/95 p-3 text-center text-error';
 
 export default function MobileEditor(props: MobileEditorProps) {
-  const { path, preview, onClose, filename, progress } = props;
+  const { path, preview, onClose, startup } = props;
+  const progress = startup?.progress;
+  const percent = progress?.phase === 'download' ? progress.percent : undefined;
   const toolbox = useToolbox();
   const [rendered, setRendered] = useState(false);
-  const opening = filename !== undefined && !rendered;
+  const opening = !!startup && !rendered;
   const { t } = useTranslation();
   const [session, setSession] = useState<Session>();
   const [failed, setFailed] = useState<string>();
@@ -268,16 +270,17 @@ export default function MobileEditor(props: MobileEditorProps) {
     <div
       role="dialog"
       aria-modal="true"
+      inert={startup?.choosing}
       aria-label={t('contextMenus.editor.editImage')}
       className="photo-screen z-20 flex select-none"
     >
       {opening && (
         <OpeningEditor
           toolbox={toolbox}
-          preparing={!!path || progress === 100}
-          filename={filename}
+          preparing={!!path || progress?.phase === 'preparing' || percent === 100}
+          filename={startup.filename}
           preview={preview}
-          progress={progress}
+          progress={percent}
           onClose={onClose}
           failed={failed}
         />
@@ -456,7 +459,9 @@ function OpeningEditor({
   progress,
   onClose,
   failed,
-}: Pick<MobileEditorProps, 'filename' | 'preview' | 'progress' | 'onClose'> & {
+}: Pick<MobileEditorProps, 'preview' | 'onClose'> & {
+  filename: string;
+  progress?: number | null;
   toolbox: Toolbox;
   preparing: boolean;
   failed?: string;
@@ -480,11 +485,22 @@ function OpeningEditor({
         ) : (
           <span className="mx-2 flex-1 truncate">{filename}</span>
         )}
-        {(tool ? [Undo2, Redo2] : [ChartNoAxesCombined, Undo2, Redo2, History]).map((Icon, i) => (
-          <span key={i} className="icon-button opacity-40" aria-hidden="true">
-            <Icon />
-          </span>
-        ))}
+        {!tool && (
+          <button disabled className={iconButton} aria-label={t('editor.masks.toggleAnalyticsTooltip')}>
+            <ChartNoAxesCombined />
+          </button>
+        )}
+        <button disabled className={iconButton} aria-label={t('contextMenus.editor.undo')}>
+          <Undo2 />
+        </button>
+        <button disabled className={iconButton} aria-label={t('contextMenus.editor.redo')}>
+          <Redo2 />
+        </button>
+        {!tool && (
+          <button disabled className={iconButton} aria-label={t('editor.toolbar.history')}>
+            <History />
+          </button>
+        )}
         {tool && (
           <button className={iconButton} aria-label={t('mobile.editor.gestures')} onClick={toolbox.help}>
             <CircleHelp />
@@ -492,13 +508,7 @@ function OpeningEditor({
         )}
       </header>
       <div className="editor-workspace">
-        <div
-          className="viewer-area editor-loading"
-          onLoadCapture={({ currentTarget, target }) => {
-            if (target instanceof HTMLImageElement)
-              currentTarget.style.setProperty('--photo-aspect', String(target.naturalWidth / target.naturalHeight));
-          }}
-        >
+        <div className="viewer-area editor-loading">
           {preview && (
             <LoadingImage mode={mode} preview={preview} progress={preparing || failed ? undefined : progress} />
           )}

@@ -1,4 +1,3 @@
-import { setPreviewAspect } from './editorPreview';
 import PixelIslands from './PixelIslands';
 import { ScanEye } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
@@ -69,7 +68,8 @@ export default function LoadingImage({ mode, preview, progress }: LoadingImagePr
         alt=""
         style={blur > 0 ? { filter: `blur(calc(var(--fit-width) * ${blur}))`, clipPath: 'inset(0)' } : undefined}
         onLoad={({ currentTarget }) => {
-          setPreviewAspect(currentTarget);
+          const aspect = currentTarget.naturalWidth / currentTarget.naturalHeight;
+          currentTarget.parentElement!.style.setProperty('--photo-aspect', String(aspect));
           setImage(currentTarget);
         }}
       />

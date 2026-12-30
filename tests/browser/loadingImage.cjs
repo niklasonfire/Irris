@@ -41,7 +41,7 @@ function installBackend(color) {
           return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         }
         case 'mobile_immich_open':
-          window.report = args.progress.onmessage;
+          window.report = (percent) => args.progress.onmessage({ phase: 'download', percent });
           return new Promise(() => {});
         default:
           return [];

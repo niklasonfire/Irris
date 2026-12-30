@@ -267,7 +267,7 @@ test('all tool icons fit the responsive grid and switching tools keeps the photo
   const grid = page.getByRole('dialog', { name: 'Tools' }).getByRole('button').filter({ hasText: /./ });
   for (const [width, height, columns] of [
     [320, 640, 3],
-    [640, 320, 4],
+    [640, 320, 2],
     [1024, 760, 7],
   ]) {
     await page.setViewportSize({ width, height });
@@ -275,6 +275,10 @@ test('all tool icons fit the responsive grid and switching tools keeps the photo
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const photo = page.locator('.editor-area img').first();
     const position = await photo.boundingBox();
+    if (width === 640) {
+      const picker = await page.getByRole('dialog', { name: 'Tools' }).boundingBox();
+      assert.ok(picker.x >= position.x + position.width - 0.5, 'landscape tools leave the entire photo visible');
+    }
     const tools = await grid.evaluateAll((buttons) =>
       buttons.map((button) => {
         const { x, y, width, height } = button.getBoundingClientRect();

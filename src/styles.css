@@ -427,6 +427,39 @@
     }
   }
 
+  @media (orientation: landscape) and (max-height: 560px) {
+    .sheet-backdrop:has(.editor-toolbox) {
+      @apply justify-end bg-transparent;
+    }
+
+    /* Keep the photo fitted while the side sheet replaces both rows of actions. */
+    .photo-screen:has(> .sheet-backdrop .editor-toolbox) :is(.editor-controls, .bottom-bar) {
+      visibility: hidden;
+    }
+
+    .sheet-panel.editor-toolbox {
+      @apply px-2;
+      width: var(--panel-width);
+      max-height: calc(100% - var(--bar));
+    }
+
+    .editor-toolbox label {
+      @apply px-2;
+    }
+
+    .editor-toolbox label svg {
+      display: none;
+    }
+
+    .editor-tool-grid {
+      @apply grid-cols-2;
+    }
+
+    .editor-tool-grid button {
+      @apply gap-1 py-1.5;
+    }
+  }
+
   @media (max-height: 500px) {
     .editor-analytics[data-editing='true'] {
       display: none;
@@ -551,7 +584,7 @@
     @apply mx-auto w-fit rounded-full bg-[#101010e8] px-3.5 py-2 shadow-sm;
     max-width: calc(100% - 12px);
     bottom: calc((100cqh - var(--height)) / 2 + 14px);
-    inset-inline: max(0px, min(var(--offset), 100cqw - 17rem)) 0;
+    inset-inline: max(0px, min(var(--offset), 100cqw - 272px)) 0;
   }
 
   .loading-status[data-mode='focus'] {

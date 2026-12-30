@@ -56,12 +56,21 @@ class MainActivity : TauriActivity() {
     val rootView: View = findViewById(android.R.id.content)
     rootView.setBackgroundColor(safeMarginBackgroundColor)
 
+    var keyboardHeight = 0f
     ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
       val safeArea = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
       val bars = insets.getInsets(safeArea)
       view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
 
-      // Let WebView reveal focused fields without moving the bottom bar or applying the safe area twice.
+      // With adjustNothing the photo stays fitted. Let the tool picker alone
+      // move above the keyboard, excluding the navigation padding already applied.
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+      val overlap = (ime.bottom - bars.bottom).coerceAtLeast(0) / view.resources.displayMetrics.density
+      if (overlap != keyboardHeight) {
+        keyboardHeight = overlap
+        webView?.evaluateJavascript("document.documentElement.style.setProperty('--ime-bottom', '${overlap}px')", null)
+      }
+
       WindowInsetsCompat.Builder(insets).setInsets(safeArea, Insets.NONE).build()
     }
 

@@ -108,6 +108,24 @@ test('tool search stays open and focused across download, preparation and first 
   assert.equal(await page.getByRole('slider', { name: 'Exposure' }).getAttribute('aria-valuenow'), '0.75');
 });
 
+test('the Android keyboard lifts the search and results without moving the editor photo', async (t) => {
+  const { page, button } = await open(t);
+  const photo = page.getByRole('dialog', { name: 'Edit Image' }).locator('img').first();
+  const bounds = await photo.boundingBox();
+  await button('Tools').tap();
+  const search = page.getByRole('searchbox');
+  const initial = await search.boundingBox();
+  await search.fill('expos');
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '280px'));
+  const hit = await button('Exposure').boundingBox();
+  assert.ok((await search.boundingBox()).y < hit.y);
+  assert.ok(hit.y + hit.height <= page.viewportSize().height - 280);
+  assert.deepEqual(await photo.boundingBox(), bounds);
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '0px'));
+  assert.deepEqual(await search.boundingBox(), initial);
+  assert.equal(await search.inputValue(), 'expos');
+});
+
 test('only the final tool starts with the saved image values and can commit a real change', async (t) => {
   const { page, button } = await open(t);
   assert.ok(await button('Export').isDisabled());

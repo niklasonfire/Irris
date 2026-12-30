@@ -390,6 +390,10 @@
     @apply grid grid-cols-3 gap-1;
   }
 
+  .sheet-backdrop:has(.editor-toolbox) {
+    padding-bottom: max(env(safe-area-inset-bottom), var(--ime-bottom, 0px));
+  }
+
   .sheet-panel.editor-toolbox {
     @apply relative h-full max-h-[94%] max-w-3xl rounded-t-2xl px-3 pt-1 pb-0;
   }
@@ -440,7 +444,7 @@
     .sheet-panel.editor-toolbox {
       @apply px-2;
       width: var(--panel-width);
-      max-height: calc(100% - var(--bar));
+      max-height: min(100%, max(144px, 100% - var(--bar)));
     }
 
     .editor-toolbox label {

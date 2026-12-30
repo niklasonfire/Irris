@@ -1,4 +1,5 @@
 import { useMobileUpdates } from './MobileUpdates';
+import { useImmichSync } from './immichMutations';
 import { MobileAiSettings } from './MobileModels';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
@@ -114,6 +115,7 @@ export default function MobileApp() {
 
   const interruptedScan = useRef<string | undefined>(undefined);
   const connectedScope = timeline?.offline ? undefined : timeline?.scope;
+  useImmichSync(timeline);
   useEffect(() => {
     if (!connectedScope) return;
     let active = true;

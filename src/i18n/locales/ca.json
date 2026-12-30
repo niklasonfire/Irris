@@ -78,6 +78,7 @@
       "tools": "Eines"
     },
     "sync": {
+      "pending": "Sincronització pendent",
       "conflict": "Conflicte d’edició. S’han conservat les dues versions i s’ha aturat la sincronització d’aquesta foto."
     },
     "toolOrder": {

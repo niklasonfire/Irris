@@ -5,6 +5,7 @@ const STORAGE: &str = "storage";
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
+    pub(crate) favorite: Option<bool>,
     pub(crate) checksum: Option<String>,
     pub(crate) id: String,
     pub(crate) original_file_name: String,

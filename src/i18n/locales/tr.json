@@ -78,6 +78,7 @@
       "tools": "Araçlar"
     },
     "sync": {
+      "pending": "Eşitleme bekleniyor",
       "conflict": "Düzenlemeler çakışıyor. Her iki sürüm kaydedildi. Bu fotoğrafın eşitlemesi duraklatıldı."
     },
     "toolOrder": {

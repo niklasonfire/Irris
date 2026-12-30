@@ -394,8 +394,12 @@
     @apply flex-col text-center;
   }
 
+  .photo-screen:has(> .sheet-backdrop .editor-toolbox) {
+    --toolbox-bottom: max(env(safe-area-inset-bottom), var(--ime-bottom, 0px));
+  }
+
   .sheet-backdrop:has(.editor-toolbox) {
-    padding-bottom: max(env(safe-area-inset-bottom), var(--ime-bottom, 0px));
+    padding-bottom: var(--toolbox-bottom);
   }
 
   .sheet-panel.editor-toolbox {
@@ -415,17 +419,42 @@
   }
 
   @media (orientation: portrait) {
+    .photo-screen:has(> .sheet-backdrop .editor-toolbox) {
+      --screen-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      --available: calc(100dvh - env(safe-area-inset-top) - var(--toolbox-bottom));
+      /* Keep search and the first result stationary when the loading status disappears. */
+      --status-space: min(144px, var(--available) - 148px, 0.4 * var(--screen-height));
+      --toolbox-top: max(12px, var(--status-space), var(--available) - 0.6 * var(--screen-height));
+    }
+
     .sheet-backdrop:has(.editor-toolbox) {
-      @apply bg-transparent;
+      @apply overflow-hidden bg-transparent;
+      padding-top: calc(env(safe-area-inset-top) + var(--toolbox-top));
     }
 
     .sheet-panel.editor-toolbox {
-      @apply max-w-none;
-      height: calc(var(--dock) + var(--bar));
+      @apply max-h-none max-w-none;
+    }
+
+    /* Leave the preview fitted and move only the badge above the open toolbox. */
+    .photo-screen:has(> .sheet-backdrop .editor-toolbox) .loading-status:not([data-mode='progress']) {
+      bottom: calc(100% + var(--bar) - var(--toolbox-top) + 12px);
     }
 
     .editor-tool-grid button {
       @apply gap-1 py-1.5;
+    }
+  }
+
+  @media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+    .sheet-panel.editor-toolbox {
+      animation: open-toolbox 260ms cubic-bezier(0.16, 0.76, 0.32, 1);
+    }
+  }
+
+  @keyframes open-toolbox {
+    from {
+      transform: translateY(100%);
     }
   }
 

@@ -93,6 +93,10 @@ test('tool search stays open and focused across download, preparation and first 
   await button('Tools').tap();
   const search = page.getByRole('searchbox');
   await search.fill('expos');
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '280px'));
+  const picker = page.getByRole('dialog', { name: 'Tools' });
+  await picker.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  const result = await button('Exposure').boundingBox();
   assert.deepEqual(await photo.boundingBox(), bounds);
   await page.evaluate(() => window.finishDownload());
   await page.waitForFunction(() => !!window.finishLoad);
@@ -103,6 +107,7 @@ test('tool search stays open and focused across download, preparation and first 
   await page.getByText('Preparing image…', { exact: true }).first().waitFor({ state: 'hidden' });
   assert.equal(await search.inputValue(), 'expos');
   assert.ok(await search.evaluate((input) => input === document.activeElement));
+  assert.deepEqual(await button('Exposure').boundingBox(), result);
   await button('Exposure').tap();
   await page.getByRole('slider', { name: 'Exposure', disabled: false }).waitFor();
   assert.equal(await page.getByRole('slider', { name: 'Exposure' }).getAttribute('aria-valuenow'), '0.75');
@@ -114,9 +119,17 @@ test('the Android keyboard lifts the search and results without moving the edito
   const bounds = await photo.boundingBox();
   await button('Tools').tap();
   const search = page.getByRole('searchbox');
+  const picker = page.getByRole('dialog', { name: 'Tools' });
+  await picker.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
   const initial = await search.boundingBox();
+  const status = page.getByRole('status', { includeHidden: true }).filter({ hasText: 'Loading original' });
+
   await search.fill('expos');
   await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '280px'));
+  const badge = await status.boundingBox();
+  const sheet = await picker.boundingBox();
+  assert.ok(badge.y >= 56 && badge.y + badge.height <= sheet.y);
+  assert.equal(sheet.y + sheet.height, 480);
   const hit = await button('Exposure').boundingBox();
   assert.ok((await search.boundingBox()).y < hit.y);
   assert.ok(hit.y + hit.height <= page.viewportSize().height - 280);

@@ -552,7 +552,9 @@ test('tool search resets between visits and brush controls work with the drawer 
   const { page, button } = await openTools(t, { width: 360, height: 720 }, { width: 300, height: 450 }, 1);
   const preview = page.locator('.editor-area img').first();
   const bounds = await preview.boundingBox();
-  assert.ok(bounds.y + bounds.height <= (await page.getByRole('dialog', { name: 'Tools' }).boundingBox()).y);
+  const picker = page.getByRole('dialog', { name: 'Tools' });
+  await picker.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  assert.equal((await picker.boundingBox()).y, 288);
   assert.equal(await page.locator('.editor-studio + .sheet-backdrop img').count(), 0);
   const search = page.getByRole('searchbox');
   await search.fill('nothing matches');

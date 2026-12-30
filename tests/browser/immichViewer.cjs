@@ -517,6 +517,32 @@ test('preparation starts before metadata reconciliation for both cached and unsi
   }
 });
 
+test('all loading modes keep transfer progress above portrait tools with reduced motion', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: 16 } });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  const picker = page.getByRole('dialog', { name: 'Tools' });
+  for (const mode of ['progress', 'focus', 'islands']) {
+    await page.evaluate((mode) => localStorage.setItem('irris.loadingAnimation', mode), mode);
+    await button('Edit Image').click();
+    await page.evaluate(() => window.progress.onmessage({ phase: 'download', percent: 46 }));
+    const status = editor.getByRole('status', { includeHidden: true }).filter({ hasText: '46 %' });
+    await status.waitFor();
+    await button('Tools').click();
+    assert.equal(await picker.evaluate((node) => node.getAnimations().length), 0);
+    const sheet = await picker.boundingBox();
+    assert.equal(sheet.y, 264);
+    assert.equal(sheet.height, 360);
+    const badge = await status.boundingBox();
+    assert.ok(badge.y >= 80 && badge.y + badge.height <= sheet.y, mode);
+    await picker.getByRole('button', { name: 'Close', exact: true }).click();
+    await button('Cancel').click();
+  }
+});
+
 test('the editor reports transfer progress and waits for the first rendered frame', async (t) => {
   const { page } = await openNarrowViewer(t, false, () => {
     window.delayRender = true;

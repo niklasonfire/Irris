@@ -42,11 +42,12 @@ export function RatingFeedback({ rating, selection }: { rating: Ratings; selecti
         undo={last ? rating.undo : undefined}
       />
     );
-  if (!last) return null;
+  if (!last && !rating.pending) return null;
+  const message = rating.pending ? t('mobile.sync.pending') : label(last!.after);
   return (
     <ActionFeedback
-      message={selection ? label(last.after) : label(last.after) + ' · ' + last.photo.originalFileName}
-      undo={rating.undo}
+      message={selection || !last ? message : message + ' · ' + last.photo.originalFileName}
+      undo={last ? rating.undo : undefined}
     />
   );
 }
@@ -71,7 +72,7 @@ interface StarProps {
 export function Stars({ rating, rate }: StarProps) {
   const label = useRatingLabel();
   return (
-    <div className="flex w-full justify-center">
+    <div className="rating-stars flex w-full justify-center">
       {([1, 2, 3, 4, 5] as const).map((count) => (
         <button
           key={count}
@@ -107,8 +108,8 @@ export function RatingControls({
   const { t } = useTranslation();
   const { active, auto, rating } = review;
   return (
-    <div className="w-full shrink-0 text-sm">
-      <div className="flex min-h-touch items-center gap-2">
+    <div className={'w-full shrink-0 text-sm' + (active ? ' review-controls' : '')}>
+      <div className="review-context min-h-touch items-center gap-2">
         {active ? (
           <button
             role="switch"
@@ -142,7 +143,7 @@ export function RatingControls({
       </div>
       {active && (
         <>
-          <div className="flex w-full gap-1 overflow-x-auto py-1">
+          <div className="review-film w-full gap-1 overflow-x-auto py-1">
             {review.strip.map((item) => (
               <button
                 key={item.id}

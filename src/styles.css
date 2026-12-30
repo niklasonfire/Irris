@@ -203,8 +203,8 @@
     container-type: size;
   }
 
-  /* The download sheet temporarily replaces the action bar. */
-  .viewer-area:has(~ .viewer-sheet) {
+  /* Local viewers replace the action bar with a temporary sheet. */
+  .viewer-area:has(~ .viewer-sheet):not(:has(~ .viewer-actions)) {
     margin-bottom: var(--bar);
   }
 
@@ -574,6 +574,32 @@
 
   .viewer-actions .action-notices button {
     pointer-events: auto;
+  }
+
+  .review-film,
+  .review-context {
+    display: flex;
+  }
+
+  @media (max-height: 550px) {
+    .review-film {
+      display: none;
+    }
+  }
+
+  @media (max-height: 550px) and (min-width: 540px) {
+    .review-controls {
+      @apply grid items-center gap-2;
+      grid-template-columns: minmax(168px, 1fr) clamp(240px, 42vw, 260px) minmax(auto, 1fr);
+    }
+
+    .review-context {
+      display: contents;
+    }
+
+    .review-controls .rating-stars {
+      grid-area: 1 / 2;
+    }
   }
 
   .viewer-actions button {

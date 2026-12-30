@@ -125,7 +125,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     icon: Flag,
     label: t('library.duplicates.reject'),
     disabled: viewer?.loadingStack || rating.disabled,
-    pressed: rating.value === -1,
+    pressed: rating.mixedRejection ? 'mixed' : rating.value === -1,
     run: () => void rate(rating.value === -1 ? 0 : -1),
   };
   const [confirm, setConfirm] = useState<Photo[]>();
@@ -148,7 +148,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       icon: Star,
       label: t('mobile.rating.rate'),
       disabled: viewer?.loadingStack || rating.disabled,
-      pressed: (rating.value ?? 0) > 0,
+      pressed: rating.mixed ? 'mixed' : (rating.value ?? 0) > 0,
       expanded: ratingMenu,
       run: () => setRatingMenu(true),
     },
@@ -212,6 +212,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {selection && favorite.pressed === 'mixed' && (
         <p className="text-center text-sm text-muted">{t('mobile.selection.mixed')}</p>
       )}
+      {selection && rating.mixed && <p className="text-center text-sm text-muted">{t('mobile.rating.mixed')}</p>}
       <ActionNotices selection={!!selection}>
         {!selection && <ArchiveFeedback />}
         <RatingFeedback selection={!!selection} rating={rating} />

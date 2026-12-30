@@ -20,6 +20,10 @@ interface Change {
   after: Rating;
 }
 
+interface Saved extends Change {
+  queuedAtRevision?: number;
+}
+
 interface Status extends Partial<MutationState<Rating>> {
   error?: ReturnType<typeof ratingError>;
 }
@@ -42,7 +46,14 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
   const [values, setValues] = useState(new Map<string, Status>());
   const [writing, setWriting] = useState(false);
   const [retryable, setRetryable] = useState<Change[]>([]);
-  const [undoable, setUndoable] = useState<Change[]>([]);
+  const [undoable, setUndoable] = useState<Saved[]>([]);
+  const revision = ratings.useRevision(scope);
+  const [source, setSource] = useState({ offline, revision });
+  if (!writing && (source.offline !== offline || source.revision !== revision)) {
+    setSource({ offline, revision });
+    setValues(new Map());
+  }
+
   useEffect(() => {
     if (!undoable.length || retryable.length) return;
     const timer = window.setTimeout(() => setUndoable([]), 5000);
@@ -60,6 +71,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
       if (current) next.set(id, current);
     }
     void forEachPhoto(missing, async ({ id, rating }) => {
+      await Promise.resolve();
       if (!active) return;
       try {
         next.set(id, await ratings.read(scope, id, offline, isRating(rating) ? rating : undefined));
@@ -74,12 +86,17 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
     };
   }, [scope, photos, offline, values, writing]);
 
-  const failed = photos.filter(({ id }) => values.get(id)?.error);
+  // Show the failed writes first so Retry always names its actual target.
+  const selected = new Set(photos.map(({ id }) => id));
+  const retries = retryable.filter(({ photo }) => selected.has(photo.id));
+  const failed = retries.length ? retries.map(({ photo }) => photo) : photos.filter(({ id }) => values.get(id)?.error);
   const eligible = photos.flatMap((photo) => {
     const status = values.get(photo.id);
     return status?.value !== undefined && !status.error ? [{ photo, before: status.value }] : [];
   });
-  const value = eligible[0]?.before;
+  const mixed = eligible.some(({ before }) => before !== eligible[0].before);
+  const mixedRejection = mixed && eligible.some(({ before }) => before === -1);
+  const value = mixed ? undefined : eligible[0]?.before;
   const disabled = !eligible.length || writing || photos.some(({ id }) => !values.has(id));
 
   async function apply(changes: Change[], mode: 'rate' | 'undo' | 'retry') {
@@ -96,8 +113,9 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
         after,
       } = change;
       try {
-        changed.set(id, await ratings.write(scope, id, after, offline, '', before));
-        if (mode !== 'undo') saved.push(change);
+        const result = await ratings.write(scope, id, after, offline, '', before);
+        changed.set(id, result);
+        if (mode !== 'undo') saved.push({ ...change, queuedAtRevision: result.pending ? revision : undefined });
       } catch (reason) {
         success = false;
         changed.set(id, { error: ratingError(reason) });
@@ -113,7 +131,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
   }
 
   function retry() {
-    if (retryable.length) return void apply(retryable, 'retry');
+    if (retries.length) return void apply(retries, 'retry');
     const next = new Map(values);
     for (const { id } of failed) next.delete(id);
     setValues(next);
@@ -121,8 +139,15 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
 
   return {
     value,
+    mixed,
+    mixedRejection,
     disabled,
     failed,
+    pending:
+      !writing &&
+      (undoable.length
+        ? undoable.some(({ queuedAtRevision }) => queuedAtRevision === revision)
+        : photos.some(({ id }) => values.get(id)?.pending)),
     error: !writing && failed.length ? values.get(failed[0].id)?.error : undefined,
     retry,
     last: !writing ? undoable[0] : undefined,

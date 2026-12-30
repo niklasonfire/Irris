@@ -15,6 +15,8 @@ function installBackend({ local, paged, language = 'en' }) {
   }
   const favorites = new Set(JSON.parse(localStorage.getItem('server') ?? '["a"]'));
   window.writes = [];
+  window.ratingWrites = [];
+  const ratings = JSON.parse(localStorage.getItem('ratings') ?? '{}');
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -51,6 +53,17 @@ function installBackend({ local, paged, language = 'en' }) {
             items: args.albumId === 'travel' || args.search?.value === 'lake' ? items.slice(1) : [],
             more: false,
           };
+        case 'mobile_immich_rating': {
+          const { scope, assetId, rating } = args;
+          if (assetId === window.foreign) throw 'not-owned';
+          if (rating !== undefined) {
+            window.ratingWrites.push([scope, assetId, rating]);
+            if (assetId === window.ratingFailure) throw 'changed';
+            ratings[assetId] = rating;
+            localStorage.setItem('ratings', JSON.stringify(ratings));
+          }
+          return ratings[assetId] ?? 0;
+        }
         case 'mobile_immich_favorite': {
           const { scope, assetId, favorite } = args;
           if (assetId === window.denied) throw 'not-owned';
@@ -286,3 +299,71 @@ for (const bottom of [24, 48]) {
     }
   });
 }
+
+for (const entry of ['album', 'search']) {
+  test(entry + ' rates a mixed selection, restores individual ratings and rejects only its results', async (t) => {
+    const { page, button } = await openLibrary(t);
+    await page.evaluate(() => localStorage.setItem('ratings', JSON.stringify({ a: 2, b: -1, c: 4 })));
+    await page.reload();
+    if (entry === 'album') {
+      await button('Albums').tap();
+      await button('Travel').tap();
+    } else {
+      await button('Search').tap();
+      await page.getByRole('searchbox').fill('lake');
+      await page.getByRole('searchbox').press('Enter');
+    }
+    await button('Select Immich photos').tap();
+    await button('Select All').tap();
+    await page.getByText('Mixed ratings').waitFor();
+    assert.equal(await button('Reject').getAttribute('aria-pressed'), 'mixed');
+    await button('Rate').tap();
+    await button('3 Stars').tap();
+    await button('Rate', true).waitFor();
+    await button('Undo').tap();
+    await page.getByText('Mixed ratings').waitFor();
+    await button('Reject').tap();
+    await button('Reject', true).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+      ['photos', 'b', 3],
+      ['photos', 'c', 3],
+      ['photos', 'b', -1],
+      ['photos', 'c', 4],
+      ['photos', 'c', -1],
+    ]);
+    await page.reload();
+    await button('c.jpg').tap();
+    await page.getByRole('img', { name: 'Rejected' }).waitFor();
+    await button('Close').tap();
+    await button('a.jpg').tap();
+    await page.getByRole('img', { name: '2 Stars' }).waitFor();
+  });
+}
+
+test('gallery skips foreign ratings, retries only a failed write and undoes the successes together', async (t) => {
+  const { page, button } = await openLibrary(t);
+  await page.evaluate(() => {
+    window.foreign = 'a';
+    window.ratingFailure = 'c';
+  });
+  await button('Select Immich photos').tap();
+  await button('Select All').tap();
+  await page.getByRole('alert').filter({ hasText: 'a.jpg' }).waitFor();
+  await button('Reject').tap();
+  await page.getByRole('alert').filter({ hasText: 'c.jpg' }).waitFor();
+  await page.evaluate(() => {
+    window.ratingFailure = undefined;
+  });
+  await button('Retry').tap();
+  await button('Reject', true).waitFor();
+  await button('Undo').tap();
+  await button('Reject', false).waitFor();
+  await page.waitForFunction(() => window.ratingWrites.length === 5);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+    ['photos', 'b', -1],
+    ['photos', 'c', -1],
+    ['photos', 'c', -1],
+    ['photos', 'b', 0],
+    ['photos', 'c', 0],
+  ]);
+});

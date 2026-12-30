@@ -87,6 +87,7 @@ function useArchiveState(timeline?: Timeline) {
       if (result.scope !== scope) return;
       const { photo, archived, error } = result;
       setUpdates((current) => new Map(current).set(photo.id, { photo, archived: error ? !archived : archived }));
+      if (!error) window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: true } }));
       if (error)
         setFeedback({
           message: t(error === 'forbidden' ? 'mobile.connection.forbidden' : 'mobile.diagnostics.failed'),
@@ -112,7 +113,6 @@ function useArchiveState(timeline?: Timeline) {
           }
           return next;
         });
-        if (revision) window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: true } }));
       })
       .catch(() => {});
     return () => {

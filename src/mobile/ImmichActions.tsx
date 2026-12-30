@@ -128,7 +128,7 @@ export function ImmichActions(props: Props) {
           undo={favorite.changed !== undefined ? favorite.undo : undefined}
         />
       )}
-      <div className="bottom-bar grid w-full auto-cols-fr grid-flow-col px-2">
+      <div className="bottom-bar immich-shortcuts">
         {shortcuts.map((action) => (
           <ActionButton key={action.slot} action={action} />
         ))}
@@ -163,7 +163,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       }}
       className={
         action.slot
-          ? 'flex min-h-touch flex-col items-center justify-center gap-1 px-1 py-1 text-xs leading-tight [overflow-wrap:anywhere] aria-pressed:text-marker' +
+          ? 'flex min-h-touch flex-col items-center justify-center gap-1 py-1 leading-tight [overflow-wrap:anywhere] aria-pressed:text-marker' +
             (action.slot === 3 ? ' rounded-xl bg-control' : '')
           : 'flex min-h-touch w-full items-center gap-3 text-start [overflow-wrap:anywhere]'
       }

@@ -165,6 +165,23 @@
     @apply border-b-2 border-transparent;
   }
 
+  .immich-shortcuts {
+    @apply grid w-full auto-cols-fr grid-flow-col px-2 text-xs;
+  }
+
+  /* Keep the middle shortcut centred as the second and third labels change. */
+  .immich-shortcuts:has(> :nth-child(5)) {
+    grid-template-columns: minmax(48px, 0.86fr) minmax(48px, 1.1fr) minmax(48px, 1.27fr) repeat(2, minmax(48px, 0.98fr));
+    padding-inline: 2px;
+  }
+
+  @media (max-width: 349px) {
+    .immich-shortcuts:has(> :nth-child(5)) {
+      font-size: 0.75rem;
+      letter-spacing: -0.02em;
+    }
+  }
+
   .photo-screen {
     @apply fixed inset-0 flex-col bg-canvas;
     --bar: 56px;

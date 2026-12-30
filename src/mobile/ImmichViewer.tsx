@@ -38,6 +38,7 @@ export interface LocalPreview {
 }
 
 interface ViewerProps {
+  albumId?: string;
   adjacent: (id: string, step: number) => GalleryItem | undefined;
   selectedPath?: string | null;
   offline?: boolean;
@@ -50,6 +51,7 @@ interface ViewerProps {
 }
 
 export function ImmichViewer({
+  albumId,
   adjacent,
   selectedPath,
   offline,
@@ -85,6 +87,7 @@ export function ImmichViewer({
       {children(select)}
       {photo && (
         <PhotoView
+          albumId={albumId}
           key={JSON.stringify([scope, photo.id, photo.version])}
           scope={scope}
           offline={offline}
@@ -248,6 +251,7 @@ function useDecodedImage(src: string | null | undefined) {
 }
 
 interface PhotoViewProps {
+  albumId?: string;
   offline?: boolean;
   candidate?: LocalPreview;
   localPreview?: ViewerProps['localPreview'];
@@ -392,6 +396,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  albumId,
   offline,
   candidate,
   savedFrame,
@@ -885,6 +890,7 @@ function PhotoView({
                 </p>
               )}
               <ImmichActions
+                albumId={albumId}
                 scope={scope}
                 photo={photo}
                 offline={offline}

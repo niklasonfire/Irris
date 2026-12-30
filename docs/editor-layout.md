@@ -37,8 +37,10 @@ placement directly. The percentages and breakpoints below are Irris choices.
 ## Centre the photo in the available space
 
 The local and Immich viewers centre the fitted photo between the header
-and visible actions, after system insets. A download keeps the viewer
-frame. The editor fits the image again when its controls appear. From
+and visible actions, after system insets. Choosing Edit immediately fits
+the preview to the editor, including during an Immich download. See
+[ADR 0002](adr/0002-editor-opening.md) for the approved loading modes.
+Pinning an original keeps the viewer frame. From
 editor startup through tool changes, reserve 22% of viewport height for
 portrait controls, clamped to 160–208 CSS pixels. In landscape, reserve
 56 px and leave room for the side panel. Centre the photo vertically above
@@ -52,7 +54,11 @@ and drawing surfaces keep their own interactions.
 An options list may use the empty space below a fitted photo, leaving a
 12 px gap. Changes to tool content never resize the image area. Rotation,
 changes to the image aspect ratio, and a switch to an uncropped source
-can require a new fit.
+can require a new fit. On short landscape screens the tool picker uses
+the reserved side panel so the fitted photo stays visible during search.
+On Android, the keyboard inset lifts just the picker. Subtract the system
+navigation padding already applied by the activity. See the [editor opening
+checks](verification/36-39/README.md) for the loaded and loading states.
 
 ## Regression checks
 

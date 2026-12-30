@@ -176,13 +176,20 @@ test('slow downloads prioritize visible photos on jumps and reverse the three-sc
   assert.equal(await page.evaluate(() => window.requested.filter((id) => id === '165').length), 1);
 });
 
-test('the timeline frees the photo edge when idle, returns on scroll and stays visible while dragging', async (t) => {
+async function largeGallery(t) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(15000);
   await page.addInitScript(installBackend, true);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.locator('button[aria-label="0.jpg"]').waitFor();
+  return page;
+}
+
+test('the timeline frees the photo edge when idle, returns on scroll and stays visible while dragging', async (t) => {
+  const page = await largeGallery(t);
+  page.setDefaultTimeout(6000);
   const rail = page.getByRole('slider');
   await rail.waitFor();
   const idle = () =>
@@ -190,13 +197,23 @@ test('the timeline frees the photo edge when idle, returns on scroll and stays v
       const style = getComputedStyle(document.querySelector('input[type="range"]'));
       return style.opacity === '0' && style.pointerEvents === 'none';
     });
+  const visible = () =>
+    page.waitForFunction(() => {
+      const style = getComputedStyle(document.querySelector('input[type="range"]'));
+      return Number(style.opacity) > 0 && style.pointerEvents !== 'none';
+    });
   await idle();
   const grid = page.locator('div.touch-pan-y').first();
+  // A swipe at the top cannot change scrollTop, just like a month that fits on one screen.
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 180, y: 300 }] });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 180, y: 400 }] });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.equal(await grid.evaluate((el) => el.scrollTop), 0);
+  await visible();
+  await idle();
   await grid.evaluate((el) => (el.scrollTop = 500));
-  await page.waitForFunction(() => {
-    const style = getComputedStyle(document.querySelector('input[type="range"]'));
-    return Number(style.opacity) > 0 && style.pointerEvents !== 'none';
-  });
+  await visible();
   const { x, y, width, height } = await rail.boundingBox();
   assert.ok(width >= 48);
   await page.mouse.move(x + width - 12, y + 8);
@@ -213,14 +230,8 @@ test('the timeline frees the photo edge when idle, returns on scroll and stays v
 });
 
 test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer and selection', async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
-  page.setDefaultTimeout(15000);
-  await page.addInitScript(installBackend, true);
-  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const page = await largeGallery(t);
   const button = (name) => page.getByRole('button', { name, exact: true });
-  await page.locator('button[aria-label="0.jpg"]').waitFor();
   const bounded = async () => assert.ok((await page.locator('button[aria-label$=".jpg"]').count()) < 100);
   await bounded();
   const grid = page.locator('div.touch-pan-y').first();

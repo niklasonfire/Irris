@@ -694,9 +694,11 @@ function TimeRail({
       timer = window.setTimeout(() => setVisible(false), 1500);
     }
     show();
-    node.addEventListener('scroll', show);
+    // A jump to the oldest month can leave too few photos to scroll.
+    const events = ['scroll', 'touchmove', 'wheel'];
+    for (const event of events) node.addEventListener(event, show, { passive: true });
     return () => {
-      node.removeEventListener('scroll', show);
+      for (const event of events) node.removeEventListener(event, show);
       clearTimeout(timer);
     };
   }, [grid, dragging]);

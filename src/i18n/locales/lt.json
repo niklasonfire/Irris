@@ -102,6 +102,21 @@
       "edit": "Redaguoti šią versiją",
       "stack": "Krūva",
       "unlinked": "Nėra susietos momentinės kopijos"
+    },
+    "organize": {
+      "archive": "Archyvas",
+      "archiveAction": "Archyvuoti",
+      "unarchive": "Išimti iš archyvo",
+      "trash": "Šiukšlinė",
+      "archived": "Suarchyvuota",
+      "unarchived": "Išimta iš archyvo",
+      "move": "Perkelti į šiukšlinę",
+      "confirm": "Perkelti pasirinktus elementus ({{number}}) į „Immich“ šiukšlinę? Vietinės kopijos ir kitos versijos liks.",
+      "trashed": "Perkelta į šiukšlinę",
+      "restore": "Atkurti",
+      "restored": "Atkurta",
+      "pending": "Pirmiausia sinchronizuokite laukiančius pakeitimus.",
+      "unsupported": "„Immich“ šiukšlinė nepasiekiama."
     }
   }
 }

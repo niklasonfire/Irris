@@ -102,6 +102,21 @@
       "edit": "Bu sürümü düzenle",
       "stack": "Yığın",
       "unlinked": "Bağlı anlık görüntü yok"
+    },
+    "organize": {
+      "archive": "Arşiv",
+      "archiveAction": "Arşivle",
+      "unarchive": "Arşivden çıkar",
+      "trash": "Çöp kutusu",
+      "archived": "Arşivlendi",
+      "unarchived": "Arşivden çıkarıldı",
+      "move": "Çöp kutusuna taşı",
+      "confirm": "Seçilen öğeler ({{number}}) Immich çöp kutusuna taşınsın mı? Yerel kopyalar ve diğer sürümler korunur.",
+      "trashed": "Çöp kutusuna taşındı",
+      "restore": "Geri yükle",
+      "restored": "Geri yüklendi",
+      "pending": "Önce bekleyen düzenlemeleri eşitleyin.",
+      "unsupported": "Immich çöp kutusu kullanılamıyor."
     }
   }
 }

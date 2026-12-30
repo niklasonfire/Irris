@@ -102,6 +102,21 @@
       "edit": "Deze versie bewerken",
       "stack": "Stapel",
       "unlinked": "Geen gekoppelde momentopname"
+    },
+    "organize": {
+      "archive": "Archief",
+      "archiveAction": "Archiveren",
+      "unarchive": "Uit archief halen",
+      "trash": "Prullenbak",
+      "archived": "Gearchiveerd",
+      "unarchived": "Uit archief gehaald",
+      "move": "Naar prullenbak",
+      "confirm": "Selectie ({{number}}) naar de prullenbak van Immich verplaatsen? Lokale kopieën en andere versies blijven behouden.",
+      "trashed": "Naar prullenbak verplaatst",
+      "restore": "Herstellen",
+      "restored": "Hersteld",
+      "pending": "Synchroniseer eerst de openstaande bewerkingen.",
+      "unsupported": "De prullenbak van Immich is niet beschikbaar."
     }
   }
 }

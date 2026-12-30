@@ -102,6 +102,21 @@
       "edit": "Editar esta versão",
       "stack": "Pilha",
       "unlinked": "Nenhum instantâneo vinculado"
+    },
+    "organize": {
+      "archive": "Arquivo",
+      "archiveAction": "Arquivar",
+      "unarchive": "Desarquivar",
+      "trash": "Lixeira",
+      "archived": "Arquivado",
+      "unarchived": "Desarquivado",
+      "move": "Mover para a lixeira",
+      "confirm": "Mover a seleção ({{number}}) para a lixeira do Immich? As cópias locais e as outras versões serão mantidas.",
+      "trashed": "Movido para a lixeira",
+      "restore": "Restaurar",
+      "restored": "Restaurado",
+      "pending": "Sincronize as edições pendentes primeiro.",
+      "unsupported": "A lixeira do Immich não está disponível."
     }
   }
 }

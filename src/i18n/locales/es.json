@@ -102,6 +102,21 @@
       "edit": "Editar esta versión",
       "stack": "Pila",
       "unlinked": "Sin instantánea vinculada"
+    },
+    "organize": {
+      "archive": "Archivo",
+      "archiveAction": "Archivar",
+      "unarchive": "Desarchivar",
+      "trash": "Papelera",
+      "archived": "Se ha archivado",
+      "unarchived": "Se ha desarchivado",
+      "move": "Mover a la papelera",
+      "confirm": "¿Mover la selección ({{number}}) a la papelera de Immich? Se conservarán las copias locales y las demás versiones.",
+      "trashed": "Se ha movido a la papelera",
+      "restore": "Restaurar",
+      "restored": "Se ha restaurado",
+      "pending": "Sincroniza primero las ediciones pendientes.",
+      "unsupported": "La papelera de Immich no está disponible."
     }
   }
 }

@@ -102,6 +102,21 @@
       "edit": "编辑此版本",
       "stack": "堆栈",
       "unlinked": "没有关联的快照"
+    },
+    "organize": {
+      "archive": "归档",
+      "archiveAction": "归档",
+      "unarchive": "取消归档",
+      "trash": "回收站",
+      "archived": "已归档",
+      "unarchived": "已取消归档",
+      "move": "移至回收站",
+      "confirm": "将选中的 {{number}} 项移至 Immich 回收站？设备上的副本和其他版本将保留。",
+      "trashed": "已移至回收站",
+      "restore": "恢复",
+      "restored": "已恢复",
+      "pending": "请先同步待处理的编辑。",
+      "unsupported": "Immich 回收站不可用。"
     }
   }
 }

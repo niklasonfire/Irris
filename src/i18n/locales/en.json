@@ -118,7 +118,7 @@
       "archived": "Archived",
       "unarchived": "Unarchived",
       "move": "Move to trash",
-      "confirm": "Move {{number}} selected photo(s) to the Immich trash? Device copies and other versions are kept.",
+      "confirm": "Move the selection ({{number}}) to the Immich trash? Device copies and other versions are kept.",
       "trashed": "Moved to trash",
       "restore": "Restore",
       "restored": "Restored",

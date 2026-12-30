@@ -102,6 +102,21 @@
       "edit": "編輯此版本",
       "stack": "堆疊",
       "unlinked": "沒有連結的快照"
+    },
+    "organize": {
+      "archive": "封存",
+      "archiveAction": "封存",
+      "unarchive": "取消封存",
+      "trash": "垃圾桶",
+      "archived": "已封存",
+      "unarchived": "已取消封存",
+      "move": "移至垃圾桶",
+      "confirm": "要將選取的 {{number}} 個項目移至 Immich 垃圾桶嗎？裝置上的副本和其他版本都會保留。",
+      "trashed": "已移至垃圾桶",
+      "restore": "還原",
+      "restored": "已還原",
+      "pending": "請先同步待處理的編輯。",
+      "unsupported": "無法使用 Immich 垃圾桶。"
     }
   }
 }

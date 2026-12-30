@@ -102,6 +102,21 @@
       "edit": "Modifica questa versione",
       "stack": "Pila",
       "unlinked": "Nessuna istantanea collegata"
+    },
+    "organize": {
+      "archive": "Archivio",
+      "archiveAction": "Archivia",
+      "unarchive": "Rimuovi dall’archivio",
+      "trash": "Cestino",
+      "archived": "Archiviazione completata",
+      "unarchived": "Rimozione dall’archivio completata",
+      "move": "Sposta nel cestino",
+      "confirm": "Spostare la selezione ({{number}}) nel cestino di Immich? Le copie locali e le altre versioni saranno conservate.",
+      "trashed": "Spostamento nel cestino completato",
+      "restore": "Ripristina",
+      "restored": "Ripristino completato",
+      "pending": "Sincronizza prima le modifiche in sospeso.",
+      "unsupported": "Il cestino di Immich non è disponibile."
     }
   }
 }

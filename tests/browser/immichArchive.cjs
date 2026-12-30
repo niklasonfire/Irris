@@ -1,0 +1,318 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+function installBackend({ names, offline, denied, failures = {}, stack, language = 'en' }) {
+  const photos = names.map((id) => ({
+    id,
+    originalFileName: id + '.jpg',
+    fileCreatedAt: '2026-01-01T10:00:00Z',
+    version: '1',
+    archived: id === denied ? null : false,
+    favorite: false,
+  }));
+  window.online = !offline;
+  window.writes = [];
+  const server = JSON.parse(localStorage.getItem('photos') ?? JSON.stringify(photos));
+  let callback = 0;
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+    plugins: { os: { platform: 'android' } },
+    transformCallback: () => ++callback,
+    unregisterCallback() {},
+    async invoke(command, args) {
+      switch (command) {
+        case 'mobile_immich_profile':
+          return { serverUrl: 'https://immich.example.org' };
+        case 'mobile_immich_connect':
+          return {
+            items: server.filter((p) => !p.archived && !p.trashed),
+            scope: 'photos',
+            more: false,
+            offline: !window.online,
+          };
+        case 'mobile_immich_albums':
+          return [{ id: 'travel', albumName: 'Travel', assetCount: server.length }];
+        case 'mobile_immich_page':
+          return {
+            items: server.filter((p) =>
+              args.collection === 'trash'
+                ? p.trashed
+                : !p.trashed && (args.albumId || args.search || !!p.archived === (args.collection === 'archive')),
+            ),
+            more: false,
+          };
+        case 'mobile_immich_stacks':
+          return stack ? [{ cover: server[0], members: names }] : [];
+        case 'mobile_immich_stack':
+          return { photos: server.filter((p) => !p.trashed), snapshots: [] };
+        case 'mobile_immich_favorite':
+          return false;
+        case 'mobile_immich_archive': {
+          if (!window.online) throw 'offline';
+          const asset = server.find(({ id }) => id === args.assetId);
+          if (args.archived !== undefined) {
+            window.writes.push([args.scope, args.assetId, args.archived]);
+            if (failures[args.assetId] === 'forbidden') throw 'forbidden';
+            asset.archived = args.archived;
+            localStorage.setItem('photos', JSON.stringify(server));
+          }
+          return asset.archived;
+        }
+        case 'mobile_immich_trash': {
+          const { assetId, scope, restore } = args;
+          window.writes.push([scope, assetId, restore ? 'restore' : 'trash']);
+          if (!window.online) throw 'offline';
+          if (failures[assetId]) throw failures[assetId];
+          const asset = server.find(({ id }) => id === assetId);
+          asset.trashed = !restore;
+          localStorage.setItem('photos', JSON.stringify(server));
+          return asset.archived;
+        }
+        case 'mobile_immich_resume':
+          return { outputs: [], pending: 0 };
+        case 'get_or_create_internal_library_root':
+          return '/photos';
+        case 'load_settings':
+          return { language };
+        case 'mobile_immich_thumbnail':
+          return new Promise((resolve) =>
+            document.createElement('canvas').toBlob((blob) => resolve(blob.arrayBuffer())),
+          );
+        default:
+          return [];
+      }
+    },
+  };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+}
+
+async function library(t, options = {}) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  if (options.bottom) {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: options.bottom } });
+  }
+  await page.addInitScript(installBackend, { names: ['a'], ...options });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const tap = (name) => button(name).tap();
+  return { page, button, tap };
+}
+
+test('archive survives an offline restart, syncs and returns the last photo to the timeline', async (t) => {
+  const { page, button, tap } = await library(t, { offline: true });
+  await tap('a.jpg');
+  await tap('More');
+  await page.getByRole('dialog', { name: 'More actions' }).getByRole('button', { name: 'Archive', exact: true }).tap();
+  await button('Undo').waitFor();
+  await button('a.jpg').waitFor({ state: 'hidden' });
+  await page.reload();
+  await tap('Archive');
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await page.evaluate(() => {
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.writes.length === 1);
+  await tap('a.jpg');
+  await tap('More');
+  await tap('Unarchive');
+  await button('a.jpg').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.writes), [
+    ['photos', 'a', true],
+    ['photos', 'a', false],
+  ]);
+  await page.reload();
+  await button('a.jpg').waitFor();
+});
+
+test('trash names the Immich target, waits for confirmation and restores only the selected photo', async (t) => {
+  const { page, button, tap } = await library(t);
+  await tap('a.jpg');
+  await tap('More');
+  await tap('Move to trash');
+  const dialog = page.getByRole('dialog', { name: 'Trash', exact: true });
+  await dialog.getByText('a.jpg · Immich').waitFor();
+  await dialog.getByText(/1.+Immich.+Device copies and other versions/).waitFor();
+  await tap('Cancel');
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await tap('More');
+  await tap('Move to trash');
+  await dialog.getByRole('button', { name: 'Move to trash' }).tap();
+  await button('Undo').waitFor();
+  await button('a.jpg').waitFor({ state: 'hidden' });
+  await tap('Trash');
+  await tap('a.jpg');
+  await tap('Restore');
+  await button('a.jpg').waitFor({ state: 'hidden' });
+  await page.reload();
+  await button('a.jpg').waitFor();
+});
+
+test('mixed selection excludes foreign photos, names pending edits and only undoes successful moves', async (t) => {
+  const { page, button, tap } = await library(t, { names: ['a', 'b', 'c'], denied: 'b', failures: { c: 'pending' } });
+  await tap('Select Immich photos');
+  await tap('Select All');
+  await tap('More');
+  await tap('Move to trash');
+  await page.getByText('2 selected · Immich').waitFor();
+  await tap('Move to trash');
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /pending edits.+c.jpg/i })
+    .waitFor();
+  await button('a.jpg').waitFor({ state: 'hidden' });
+  assert.equal(await button('b.jpg').isVisible(), true);
+  await tap('Undo');
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes.sort()), [
+    ['photos', 'a', 'restore'],
+    ['photos', 'a', 'trash'],
+    ['photos', 'c', 'trash'],
+  ]);
+});
+
+test('moving a stack cover exposes the remaining version, not the removed cover', async (t) => {
+  const { page, button, tap } = await library(t, { names: ['cover', 'original'], stack: true });
+  await tap('cover.jpg');
+  await tap('More');
+  await tap('Move to trash');
+  await tap('Move to trash');
+  await button('Undo').waitFor();
+  await button('original.jpg').waitFor();
+  assert.equal(await button('cover.jpg').count(), 0);
+  await tap('Trash');
+  await button('cover.jpg').waitFor();
+  assert.equal(await button('original.jpg').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'cover', 'trash']]);
+});
+
+test('after moving the last search result, Back leaves the results instead of an empty selection', async (t) => {
+  const { page, button, tap } = await library(t);
+  await tap('Search');
+  await page.getByRole('searchbox').fill('lake');
+  await page.getByRole('searchbox').press('Enter');
+  await tap('Select Immich photos');
+  await tap('Select All');
+  await tap('More');
+  await tap('Move to trash');
+  await tap('Move to trash');
+  await button('Undo').waitFor();
+  await button('Photos').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByRole('searchbox').waitFor();
+  await tap('Photos');
+  await tap('Trash');
+  await tap('Select Immich photos');
+  await tap('a.jpg');
+  await tap('Restore');
+  await button('Photos').waitFor();
+  await tap('Photos');
+  await button('a.jpg').waitFor();
+});
+
+test('album keeps an archived photo, even when trash is unsupported or access is denied', async (t) => {
+  const { page, button, tap } = await library(t, { names: ['a', 'b'], denied: 'b', failures: { a: 'unsupported' } });
+  await tap('a.jpg');
+  await tap('More');
+  await page.getByRole('dialog', { name: 'More actions' }).getByRole('button', { name: 'Archive', exact: true }).tap();
+  await button('Undo').last().waitFor();
+  await tap('Close');
+  await tap('Albums');
+  await tap('Travel');
+  await tap('a.jpg');
+  await tap('More');
+  await button('Unarchive').waitFor();
+  await tap('Move to trash');
+  await tap('Move to trash');
+  await page.getByRole('alert').filter({ hasText: 'Immich trash is unavailable' }).waitFor();
+  await tap('Close');
+  await tap('b.jpg');
+  await tap('More');
+  assert.ok(await button('Archive').isDisabled());
+  assert.ok(await button('Move to trash').isDisabled());
+  await page.reload();
+  await tap('Archive');
+  await button('a.jpg').waitFor();
+  await tap('Back');
+  await tap('Trash');
+  assert.equal(await button('a.jpg').count(), 0);
+});
+
+test('offline trash is disabled and a denied archive replay restores the timeline', async (t) => {
+  const { page, button, tap } = await library(t, { offline: true, failures: { a: 'forbidden' } });
+  await tap('a.jpg');
+  await tap('More');
+  assert.ok(await button('Move to trash').isDisabled());
+  await page.getByRole('dialog', { name: 'More actions' }).getByRole('button', { name: 'Archive', exact: true }).tap();
+  await button('Undo').last().waitFor();
+  await tap('Undo');
+  await tap('a.jpg');
+  await tap('More');
+  await page.getByRole('dialog', { name: 'More actions' }).getByRole('button', { name: 'Archive', exact: true }).tap();
+  await button('Undo').last().waitFor();
+  await page.evaluate(() => {
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.getByRole('alert').filter({ hasText: 'required permissions' }).waitFor();
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'a', true]]);
+});
+
+for (const bottom of [24, 48]) {
+  test('archive and restore at 320px with large German text and ' + bottom + 'px Android inset', async (t) => {
+    const { page, button, tap } = await library(t, { bottom, language: 'de' });
+    await button('Archiv').waitFor();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '125%';
+    });
+    async function check(stage, ...buttons) {
+      for (const name of buttons) {
+        const target = button(name);
+        await target.scrollIntoViewIfNeeded();
+        const box = await target.boundingBox();
+        assert.ok(box.width >= 48 && box.height >= 48, name + JSON.stringify(box));
+        assert.ok(
+          box.x >= 0 && box.x + box.width <= 320 && box.y + box.height <= 640 - bottom,
+          name + JSON.stringify(box),
+        );
+      }
+      if (stage === 'archive' || stage === 'trash') {
+        const heading = page.getByRole('heading', { name: stage === 'archive' ? 'Archiv' : 'Papierkorb', exact: true });
+        assert.ok(await heading.evaluate((title) => title.scrollWidth <= title.clientWidth));
+      }
+      if (process.env.ARCHIVE_CAPTURES)
+        await page.screenshot({ path: process.env.ARCHIVE_CAPTURES + '/' + bottom + '-' + stage + '.png' });
+    }
+    await check('gallery', 'Archiv', 'Papierkorb');
+    await tap('a.jpg');
+    await tap('Mehr');
+    await check('menu', 'Archivieren', 'In den Papierkorb');
+    await tap('Archivieren');
+    await button('a.jpg').waitFor({ state: 'hidden' });
+    await tap('Archiv');
+    await check('archive', 'a.jpg', 'Immich-Fotos auswählen');
+    await tap('a.jpg');
+    await tap('Mehr');
+    await tap('In den Papierkorb');
+    await check('confirmation', 'In den Papierkorb', 'Abbrechen');
+    await tap('In den Papierkorb');
+    await button('a.jpg').waitFor({ state: 'hidden' });
+    await page.evaluate(() => window.__handleAndroidBack());
+    await tap('Papierkorb');
+    await check('trash', 'a.jpg', 'Immich-Fotos auswählen');
+    await tap('a.jpg');
+    await check('restore', 'Wiederherstellen');
+    await tap('Wiederherstellen');
+    await button('a.jpg').waitFor({ state: 'hidden' });
+    await page.evaluate(() => window.__handleAndroidBack());
+    await tap('Archiv');
+    await button('a.jpg').waitFor();
+  });
+}

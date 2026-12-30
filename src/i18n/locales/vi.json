@@ -102,6 +102,21 @@
       "edit": "Chỉnh sửa phiên bản này",
       "stack": "Ngăn xếp",
       "unlinked": "Không có ảnh chụp nhanh được liên kết"
+    },
+    "organize": {
+      "archive": "Kho lưu trữ",
+      "archiveAction": "Lưu trữ",
+      "unarchive": "Bỏ lưu trữ",
+      "trash": "Thùng rác",
+      "archived": "Đã lưu trữ",
+      "unarchived": "Đã bỏ lưu trữ",
+      "move": "Chuyển vào thùng rác",
+      "confirm": "Chuyển các mục đã chọn ({{number}}) vào thùng rác Immich? Bản sao trên thiết bị và các phiên bản khác vẫn được giữ lại.",
+      "trashed": "Đã chuyển vào thùng rác",
+      "restore": "Khôi phục",
+      "restored": "Đã khôi phục",
+      "pending": "Hãy đồng bộ các chỉnh sửa đang chờ trước.",
+      "unsupported": "Thùng rác Immich không khả dụng."
     }
   }
 }

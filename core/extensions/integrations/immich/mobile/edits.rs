@@ -346,7 +346,7 @@ pub(super) async fn open(
     choice: Option<&str>,
     pin: Option<(&Photo, &str)>,
     restore: Option<&stack::Choice>,
-    progress: impl FnMut(u64, Option<u64>),
+    mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<Open> {
     let original = if let Some(selected) = restore {
         if pin.is_some() || !is_asset_id(cover) {
@@ -391,12 +391,15 @@ pub(super) async fn open(
             checksum: source.checksum,
             original_path: source.original_path,
         };
+        // A cache hit never enters the transfer phase. Signal a download even
+        // while waiting for headers, before a byte count is available.
+        progress(0, None);
         files::fetch_original(
             client,
             &original.asset_id,
             &original.path,
             &details,
-            progress,
+            |bytes, total| progress(bytes, total.or(expected)),
         )
         .await
         .map_err(|error| {
@@ -468,7 +471,7 @@ pub async fn mobile_immich_open(
     scope: String,
     selection: Selection,
     request_id: String,
-    progress: Channel<u8>,
+    progress: Channel<Option<u8>>,
 ) -> Result<Open> {
     let Selection {
         asset_id,
@@ -481,12 +484,12 @@ pub async fn mobile_immich_open(
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let mut sent = None;
     let report = |bytes: u64, total: Option<u64>| {
-        if let Some(size) = total.filter(|s| *s > 0) {
-            let percent = (bytes.saturating_mul(100) / size).min(100) as u8;
-            if sent != Some(percent) {
-                sent = Some(percent);
-                let _ = progress.send(percent);
-            }
+        let percent = total
+            .filter(|s| *s > 0)
+            .map(|size| (bytes.saturating_mul(100) / size).min(100) as u8);
+        if sent != Some(percent) {
+            sent = Some(percent);
+            let _ = progress.send(percent);
         }
     };
     let result = tokio::select! {

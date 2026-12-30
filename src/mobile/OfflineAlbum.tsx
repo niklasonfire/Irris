@@ -146,9 +146,10 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
       signal.addEventListener('abort', cancel);
       const caption = `${finished} / ${done + members.length} · ${photo.originalFileName}`;
       setProgress(caption);
-      const progress = new Channel<number>();
+      const progress = new Channel<number | null>();
       progress.onmessage = (value) => {
-        if (!signal.aborted && task.current?.signal === signal) setProgress(caption + ' · ' + value + '%');
+        if (!signal.aborted && task.current?.signal === signal)
+          setProgress(value === null ? caption : caption + ' · ' + value + '%');
       };
       try {
         const result = await invoke<{ choices?: Photo[]; assetId: string }>('mobile_immich_open', {

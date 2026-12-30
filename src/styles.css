@@ -390,6 +390,10 @@
     @apply grid grid-cols-3 gap-1;
   }
 
+  .editor-tool-grid button {
+    @apply flex-col text-center;
+  }
+
   .sheet-backdrop:has(.editor-toolbox) {
     padding-bottom: max(env(safe-area-inset-bottom), var(--ime-bottom, 0px));
   }
@@ -443,6 +447,7 @@
 
     .sheet-panel.editor-toolbox {
       @apply px-2;
+      container: tool-picker / size;
       width: var(--panel-width);
       max-height: min(100%, max(144px, 100% - var(--bar)));
     }
@@ -461,6 +466,17 @@
 
     .editor-tool-grid button {
       @apply gap-1 py-1.5;
+    }
+
+    /* A tall keyboard can leave just one row below the search field. */
+    @container tool-picker (max-height: 128px) {
+      .editor-tool-grid {
+        @apply grid-cols-1;
+      }
+
+      .editor-tool-grid button {
+        @apply flex-row text-start;
+      }
     }
   }
 

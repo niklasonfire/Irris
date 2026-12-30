@@ -124,6 +124,12 @@ test('the Android keyboard lifts the search and results without moving the edito
   await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '0px'));
   assert.deepEqual(await search.boundingBox(), initial);
   assert.equal(await search.inputValue(), 'expos');
+  await page.setViewportSize({ width: 780, height: 312 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '215px'));
+  const label = await button('Exposure').locator('span').boundingBox();
+  assert.ok(label.y + label.height <= 312 - 215);
+  await button('Exposure').tap();
+  await page.getByRole('slider', { name: 'Exposure', disabled: true }).waitFor();
 });
 
 test('only the final tool starts with the saved image values and can commit a real change', async (t) => {

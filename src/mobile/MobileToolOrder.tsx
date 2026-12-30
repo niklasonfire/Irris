@@ -127,7 +127,7 @@ export function ToolGrid({ order, aiDisabled, openTool }: PickerProps) {
               {group.tools.map((item) => (
                 <button
                   key={item.label}
-                  className="flex min-h-touch flex-col items-center gap-2 rounded-lg px-1 py-3 text-center text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-line"
+                  className="flex min-h-touch items-center gap-2 rounded-lg px-1 py-3 text-xs hyphens-auto [overflow-wrap:anywhere] active:bg-line"
                   onClick={() => openTool(item)}
                 >
                   <item.Icon size={24} />

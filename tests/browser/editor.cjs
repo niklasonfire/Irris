@@ -479,6 +479,11 @@ test('editor gestures also start in the empty dock and beside the landscape prev
   assert.equal(await editor.getByRole('slider', { name: 'Highlights' }).count(), 1);
   await swipe(page, 180, readout.y - 12, 0, 88);
   assert.equal(await editor.getByRole('slider', { name: 'Exposure' }).count(), 1);
+  // The unoccupied gap between the parameter name and its numeric value.
+  await swipe(page, 210, readout.y + 24, 0, -88);
+  assert.equal(await editor.getByRole('slider', { name: 'Highlights' }).count(), 1);
+  await swipe(page, 36, 24, 0, 88);
+  assert.equal(await editor.getByRole('slider', { name: 'Exposure' }).count(), 1);
   await page.setViewportSize({ width: 780, height: 360 });
   await swipe(page, 730, 165, -100, 0);
   assert.ok(Number(await slider.getAttribute('aria-valuenow')) < 0);

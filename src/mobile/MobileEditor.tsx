@@ -760,8 +760,13 @@ function Studio({
         <div
           className="editor-workspace"
           onPointerDown={(event) => {
-            // The empty dock and landscape gutter share the photo's pointer capture.
-            if (event.target === event.currentTarget) start(event);
+            // Unused space shares the photo's pointer capture, including gaps between controls.
+            if (
+              event.target === event.currentTarget ||
+              (event.target instanceof Element &&
+                event.target.matches('.editor-shortcuts, .editor-parameter, .editor-readout'))
+            )
+              start(event);
           }}
         >
           <div

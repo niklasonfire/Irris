@@ -39,7 +39,7 @@ function installBackend(offline = false) {
         case 'mobile_immich_connect':
           window.connects++;
           return {
-            items: items.map((photo) => ({ ...photo, favorite: window.cachedFavorite })),
+            items: items.map((photo) => ({ ...photo, favorite: window.cachedFavorite, rating: window.cachedRating })),
             scope: window.testScope ?? 'photos',
             more: false,
             userName: 'test',
@@ -166,6 +166,9 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
     return photo.boundingBox();
   }
   const opened = await bounds(preview);
+  const controls = await page.locator('.photo-screen .viewer-actions').boundingBox();
+  assert.ok(controls.height >= 48 + 56);
+  assert.equal(controls.y + controls.height, viewport.height - (insets.bottom ?? 0));
   await button('Zoom In').tap();
   const zoomed = await bounds(preview);
   assert.equal(zoomed.y + zoomed.height / 2, opened.y + opened.height / 2);
@@ -200,8 +203,8 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   const startup = await page.evaluate(() => window.startupFrames);
   // The viewer uses all space between its bars. Only editing reserves a tool dock.
   const top = (insets.top ?? 0) + 56;
-  const bottom = viewport.height - (insets.bottom ?? 0) - 56;
-  const height = Math.min(viewport.width * 0.75, bottom - top - 32);
+  const bottom = controls.y;
+  const height = Math.min(viewport.width * 0.75, bottom - top - Math.min(32, (bottom - top) / 4));
   assert.ok(Math.abs(opened.y + opened.height / 2 - (top + bottom) / 2) < 0.5);
   assert.ok(Math.abs(opened.x + opened.width / 2 - viewport.width / 2) < 0.5);
   assert.ok(Math.abs(opened.height - height) < 0.5);
@@ -353,7 +356,7 @@ test('the viewer centres the photo in the free space and accepts swipes next to 
   const photo = viewer.getByAltText('b.jpg');
   await photo.evaluate((img) => img.decode());
   const header = await viewer.locator('.viewer-header').boundingBox();
-  const bar = await viewer.locator('.bottom-bar').boundingBox();
+  const bar = await viewer.locator('.viewer-actions').boundingBox();
   const bounds = await photo.boundingBox();
   assert.ok(Math.abs(bounds.y * 2 + bounds.height - (header.y + header.height + bar.y)) < 1);
   async function swipe(x, y, dx, next) {
@@ -991,3 +994,113 @@ test('failed ratings stay put and a late response never advances past a manual s
   await swiped.getByRole('button', { name: 'b.jpg' }).click();
   await page.getByRole('button', { name: '4 Stars', pressed: true }).waitFor();
 });
+
+test('queued rating advances once, survives restart and syncs only on its Immich account', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedRating = 2;
+    window.testScope = sessionStorage.getItem('scope') ?? 'photos';
+    window.reconnected = window.testScope !== 'photos';
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const mark = (name) => dialog.getByRole('img', { name, exact: true });
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await mark('2 Stars').waitFor();
+  await button('Review').click();
+  await button('5 Stars').click();
+  await page.getByRole('dialog', { name: 'c.jpg' }).waitFor();
+  await pending.filter({ hasText: 'b.jpg' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  await page.evaluate(() => sessionStorage.setItem('scope', 'other'));
+  await page.reload();
+  await button('b.jpg').click();
+  await mark('No Rating').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  await page.evaluate(() => sessionStorage.removeItem('scope'));
+  await page.reload();
+  await button('b.jpg').click();
+  await mark('5 Stars').waitFor();
+  await pending.waitFor();
+  await button('Review').click();
+  await page.evaluate(() => {
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.ratings.b === 5);
+  await pending.waitFor({ state: 'detached' });
+  await page.getByRole('dialog', { name: 'b.jpg' }).getByRole('button', { name: '5 Stars', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [['photos', 'b', 5]]);
+  await button('Done').click();
+  await button('Close').click();
+  await button('b.jpg').click();
+  await mark('5 Stars').waitFor();
+});
+
+test('reviewing a stack targets the displayed version and never its neighbor in the gallery', async (t) => {
+  const { page } = await openNarrowViewer(t, false, () => {
+    window.stacked = true;
+  });
+  const button = (name) => page.getByRole('dialog').getByRole('button', { name, exact: true });
+  await button('Stack').click();
+  await button('y.jpg').click();
+  await button('Review').click();
+  await button('3 Stars').click();
+  await page.getByRole('dialog', { name: 'z.jpg' }).waitFor();
+  await button('Undo').click();
+  await button('Reject').click();
+  await button('Done').click();
+  await page.getByRole('dialog', { name: 'z.jpg' }).getByRole('img', { name: 'Rejected' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+    ['photos', 'y', 3],
+    ['photos', 'y', 0],
+    ['photos', 'z', -1],
+  ]);
+});
+
+for (const [width, height, bottom] of [
+  [320, 640, 24],
+  [320, 640, 48],
+  [800, 360, 24],
+  [580, 320, 48],
+]) {
+  test('review at ' + width + '×' + height + ' with 125% type and ' + bottom + 'px navigation inset', async (t) => {
+    const { page } = await openNarrowViewer(t, false, () => {
+      window.language = 'de';
+    });
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '125%';
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const image = page.getByAltText('b.jpg', { exact: true });
+    await image.evaluate((img) => img.decode());
+    const edit = await button('Bild bearbeiten').boundingBox();
+    await button('Sichten').click();
+    const targets = [
+      button('Favorit'),
+      button('Ablehnen'),
+      button('Bild bearbeiten'),
+      button('Mehr'),
+      button('Fertig'),
+      page.getByRole('switch', { name: 'Automatisch weiter' }),
+      ...['1 Stern', '2 Sterne', '3 Sterne', '4 Sterne', '5 Sterne'].map(button),
+    ];
+    if (height > 550) targets.push(page.getByRole('dialog').getByRole('button', { name: 'b.jpg' }));
+    for (const target of targets) {
+      const rect = await target.boundingBox();
+      assert.ok(rect && rect.width >= 48 && rect.height >= 48, String(target));
+      assert.ok(rect.x >= 0 && rect.x + rect.width <= width, String(target));
+      assert.ok(rect.y >= 24 && rect.y + rect.height <= height - bottom, String(target));
+      assert.ok(await target.evaluate((button) => button.scrollWidth <= button.clientWidth), String(target));
+    }
+    assert.deepEqual(await button('Bild bearbeiten').boundingBox(), edit);
+    const photo = await image.boundingBox();
+    const header = await page.locator('.viewer-header').boundingBox();
+    const controls = await page.locator('.viewer-actions').boundingBox();
+    assert.ok(Math.abs(2 * photo.y + photo.height - header.y - header.height - controls.y) < 1);
+    await button('Bild bearbeiten').click();
+    await page.waitForFunction(() => window.finishDownload);
+    assert.deepEqual(await image.boundingBox(), photo);
+  });
+}

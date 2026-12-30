@@ -579,6 +579,7 @@ function PhotoView({
     setNotice(text ? { text, role } : undefined);
   }
   const [progress, setProgress] = useState<number | null>();
+  const downloading = progress !== undefined || !!choices || !!plan;
   const request = useRef<string | null>(null);
   function cancel() {
     const requestId = request.current;
@@ -857,14 +858,8 @@ function PhotoView({
           {message.text}
         </div>
       )}
-      {!original && !info && (
-        <div
-          className={
-            progress !== undefined || choices || plan
-              ? 'viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet'
-              : 'viewer-actions items-center'
-          }
-        >
+      {!original && !info && downloading && (
+        <div className="viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet">
           {progress !== undefined ? (
             <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
@@ -903,70 +898,75 @@ function PhotoView({
                 {t('mobile.offline.pin')}
               </button>
             </div>
-          ) : (
-            <>
-              {stack && !review.active && (
-                <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">
-                  <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
-                    {stack.photos.map((item) => (
-                      <button
-                        key={item.id}
-                        ref={(node) => {
-                          if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
-                        }}
-                        aria-label={item.originalFileName}
-                        aria-pressed={item.id === photo.id}
-                        className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
-                        onClick={() => selectMember(item)}
-                      >
-                        <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
-                      </button>
-                    ))}
-                  </div>
-                  {!linked && (
-                    <>
-                      <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
-                      {!!stack.snapshots.length && (
-                        <details className="w-full px-3">
-                          <summary className="min-h-touch py-3 text-center text-accent">
-                            {t('editor.snapshots.title')}
-                          </summary>
-                          {stack.snapshots.map((snapshot) => (
-                            <button
-                              key={snapshot.sourceId + snapshot.snapshotId}
-                              className="block min-h-touch w-full text-start break-all"
-                              onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
-                            >
-                              {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
-                            </button>
-                          ))}
-                        </details>
-                      )}
-                    </>
+          ) : null}
+        </div>
+      )}
+      {/* Preserve the exact space used by the bar, review and any wrapped labels during downloads. */}
+      {!original && (
+        <div
+          className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
+          inert={downloading || info}
+        >
+          {stack && !review.active && (
+            <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">
+              <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
+                {stack.photos.map((item) => (
+                  <button
+                    key={item.id}
+                    ref={(node) => {
+                      if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }}
+                    aria-label={item.originalFileName}
+                    aria-pressed={item.id === photo.id}
+                    className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
+                    onClick={() => selectMember(item)}
+                  >
+                    <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
+                  </button>
+                ))}
+              </div>
+              {!linked && (
+                <>
+                  <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
+                  {!!stack.snapshots.length && (
+                    <details className="w-full px-3">
+                      <summary className="min-h-touch py-3 text-center text-accent">
+                        {t('editor.snapshots.title')}
+                      </summary>
+                      {stack.snapshots.map((snapshot) => (
+                        <button
+                          key={snapshot.sourceId + snapshot.snapshotId}
+                          className="block min-h-touch w-full text-start break-all"
+                          onClick={() => void edit(snapshot.sourceId, 'edit', snapshot)}
+                        >
+                          {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
+                        </button>
+                      ))}
+                    </details>
                   )}
-                </div>
+                </>
               )}
-              {!!pinned?.length && (
-                <p role="alert" className="max-w-xs overflow-y-auto px-4 py-2 text-sm [overflow-wrap:anywhere]">
-                  {t('video.mediaPool.missing')} · {pinned.join(', ')}
-                </p>
-              )}
-              <ImmichActions
-                review={review}
-                albumId={albumId}
-                scope={scope}
-                photo={photo}
-                offline={offline}
-                stack={!!stack}
-                loadingStack={loadingStack}
-                edit={stack && !linked ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
-                pinStatus={pinStatus}
-                changePin={(action) => void edit(undefined, action)}
-                more={more}
-                setMore={setMore}
-              />
-            </>
+            </div>
           )}
+          {!!pinned?.length && (
+            <p role="alert" className="max-w-xs overflow-y-auto px-4 py-2 text-sm [overflow-wrap:anywhere]">
+              {t('video.mediaPool.missing')} · {pinned.join(', ')}
+            </p>
+          )}
+          <ImmichActions
+            review={review}
+            albumId={albumId}
+            scope={scope}
+            photo={photo}
+            offline={offline}
+            stack={!!stack}
+            loadingStack={loadingStack || downloading || info}
+            edit={stack && !linked ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
+            pinStatus={pinStatus}
+            changePin={(action) => void edit(undefined, action)}
+            more={more}
+            setMore={setMore}
+          />
         </div>
       )}
       {info && <PhotoInfo photo={photo} close={() => setInfo(false)} />}

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { longPress } = require('./selectionGesture.cjs');
 
 function installBackend({ names, offline, denied, failures = {}, stack, archived = false, language = 'en' }) {
   const photos = names.map((id) => ({
@@ -159,7 +160,7 @@ test('trash names the Immich target, waits for confirmation and restores only th
 
 test('mixed selection excludes foreign photos, names pending edits and only undoes successful moves', async (t) => {
   const { page, button, tap } = await library(t, { names: ['a', 'b', 'c'], denied: 'b', failures: { c: 'pending' } });
-  await tap('Select Immich photos');
+  await longPress(page, button('a.jpg'));
   await tap('Select All');
   await tap('More');
   await tap('Move to trash');
@@ -203,8 +204,7 @@ test('after moving the last search result, Back leaves the results instead of an
   await tap('Search');
   await page.getByRole('searchbox').fill('lake');
   await page.getByRole('searchbox').press('Enter');
-  await tap('Select Immich photos');
-  await tap('Select All');
+  await longPress(page, button('a.jpg'));
   await tap('More');
   await tap('Move to trash');
   await tap('Move to trash');
@@ -214,8 +214,7 @@ test('after moving the last search result, Back leaves the results instead of an
   await page.getByRole('searchbox').waitFor();
   await tap('Photos');
   await tap('Trash');
-  await tap('Select Immich photos');
-  await tap('a.jpg');
+  await longPress(page, button('a.jpg'));
   await tap('Restore');
   await button('Photos').waitFor();
   await tap('Photos');
@@ -303,7 +302,7 @@ for (const bottom of [24, 48]) {
     await tap('Archivieren');
     await button('a.jpg').waitFor({ state: 'hidden' });
     await tap('Archiv');
-    await check('archive', 'a.jpg', 'Immich-Fotos auswählen');
+    await check('archive', 'a.jpg');
     await tap('a.jpg');
     await tap('Mehr');
     await tap('In den Papierkorb');
@@ -312,7 +311,7 @@ for (const bottom of [24, 48]) {
     await button('a.jpg').waitFor({ state: 'hidden' });
     await page.evaluate(() => window.__handleAndroidBack());
     await tap('Papierkorb');
-    await check('trash', 'a.jpg', 'Immich-Fotos auswählen');
+    await check('trash', 'a.jpg');
     await tap('a.jpg');
     await check('restore', 'Wiederherstellen');
     await tap('Wiederherstellen');

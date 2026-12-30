@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { longPress } = require('./selectionGesture.cjs');
 
 function installBackend() {
   const items = ['lake', 'peak'].map((id) => ({
@@ -191,7 +192,7 @@ test('creation survives a denied assignment and the photo remains in the gallery
 
 test('mixed membership adds only missing photos, then undo restores the initial set', async (t) => {
   const { page, button } = await start(t, 48);
-  await button('Select Immich photos').tap();
+  await longPress(page, button('lake.jpg'));
   await button('Select All').tap();
   await button('Album').tap();
   assert.equal(await button('Travel').getAttribute('aria-pressed'), 'true');
@@ -331,7 +332,7 @@ test('creating a shared selection reports partial assignment and retries only th
   await page.evaluate(() => {
     window.denied = 'peak';
   });
-  await button('Select Immich photos').tap();
+  await longPress(page, button('lake.jpg'));
   await button('Select All').tap();
   await button('Album').tap();
   await page.getByRole('textbox', { name: 'Album name' }).fill('Autumn');
@@ -409,8 +410,7 @@ test('an album containing only one stack member targets that member even if the 
   await page.reload();
   await button('Albums').tap();
   await button('Prints').tap();
-  await button('Select Immich photos').tap();
-  await button('peak.jpg').tap();
+  await longPress(page, button('peak.jpg'));
   await button('More').tap();
   await button('Remove from “Prints”').tap();
   await page.waitForFunction(() =>
@@ -427,8 +427,7 @@ test('selection on a second album page remains actionable while its membership r
   await button('Albums').tap();
   await button('Travel').tap();
   await button('peak.jpg').waitFor();
-  await button('Select Immich photos').tap();
-  await button('peak.jpg').tap();
+  await longPress(page, button('peak.jpg'));
   await button('Album').tap();
   await button('Prints').tap();
   await page.waitForFunction(() => window.finishPage);

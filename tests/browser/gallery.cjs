@@ -229,6 +229,31 @@ test('the timeline frees the photo edge when idle, returns on scroll and stays v
   await page.getByRole('heading', { name: 'January 31, 2026' }).waitFor();
 });
 
+test('swiping or pinching a photo before the hold scrolls or zooms without starting selection', async (t) => {
+  const page = await largeGallery(t);
+  const session = await page.context().newCDPSession(page);
+  const photo = page.getByRole('button', { name: '1.jpg', exact: true });
+  const { y, width, height } = await photo.boundingBox();
+  const middle = y + height / 2;
+  const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', { x: 180, y: middle });
+  await touch('touchMove', { x: 180, y: middle - 80 });
+  await page.waitForTimeout(500);
+  await touch('touchEnd');
+  const scrolled = await photo.boundingBox();
+  assert.ok(scrolled.y < y);
+  assert.equal(await photo.getAttribute('aria-pressed'), null);
+
+  const row = scrolled.y + height / 2;
+  await touch('touchStart', { x: 135, y: row });
+  await touch('touchStart', { x: 135, y: row }, { x: 225, y: row });
+  await touch('touchMove', { x: 60, y: row }, { x: 300, y: row });
+  await page.waitForTimeout(500);
+  await touch('touchEnd');
+  assert.ok((await photo.boundingBox()).width > width);
+  assert.equal(await photo.getAttribute('aria-pressed'), null);
+});
+
 test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer and selection', async (t) => {
   const page = await largeGallery(t);
   const button = (name) => page.getByRole('button', { name, exact: true });

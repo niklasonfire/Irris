@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { longPress } = require('./selectionGesture.cjs');
 
 function installBackend(offline = false) {
   window.previews = [];
@@ -1209,8 +1210,7 @@ for (const [width, bottom, scale] of [
     assert.deepEqual(await check('Ablehnen', 'Bearbeiten'), slots);
     await tap('Fertig');
     await page.evaluate(() => window.__handleAndroidBack());
-    await tap('Immich-Fotos auswählen');
-    await tap('b.jpg');
+    await longPress(page, page.getByRole('button', { name: 'b.jpg', exact: true }));
     assert.deepEqual(await check('Bewerten', 'Ablehnen'), slots);
   });
 }

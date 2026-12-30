@@ -1,17 +1,29 @@
-import { ArrowLeft, CircleCheck, Cloud } from 'lucide-react';
-import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
+import { ArrowLeft, CircleCheck } from 'lucide-react';
+import { createContext, useContext, type RefObject, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GalleryItem } from './gallery';
 import { ImmichActions } from './ImmichActions';
+import { useSelectionGesture } from './useSelectionGesture';
 
 export const SelectionMode = createContext<(selecting: boolean) => void>(() => {});
 
-export function useImmichSelection(items: GalleryItem[], compact = false) {
+export function useImmichSelection(
+  days: Map<string, GalleryItem[]>,
+  grid: RefObject<HTMLDivElement | null>,
+  localSelection: boolean,
+) {
   const { t } = useTranslation();
   const setSelecting = useContext(SelectionMode);
   const [picked, setPicked] = useState<Set<string>>();
   const selecting = !!picked;
-  const available = useMemo(() => items.flatMap((item) => (item.uncertainMatch ? [] : (item.remote ?? []))), [items]);
+  const available = useMemo(
+    () =>
+      Array.from(days.values()).flatMap((items) =>
+        items.flatMap((item) => (item.uncertainMatch ? [] : (item.remote ?? []))),
+      ),
+    [days],
+  );
+  const holding = useSelectionGesture(grid, available, picked, setPicked, localSelection);
   if (picked && available.length === 0) setPicked(undefined);
   const photos = useMemo(() => available.filter(({ id }) => picked?.has(id)), [available, picked]);
 
@@ -33,16 +45,7 @@ export function useImmichSelection(items: GalleryItem[], compact = false) {
   return {
     selecting,
     available,
-    start: available.length > 0 && (
-      <button
-        className="mode-button ms-auto flex max-w-[55%] items-center gap-1 [overflow-wrap:anywhere]"
-        aria-label={t('mobile.selection.select')}
-        onClick={() => setPicked(new Set())}
-      >
-        {!compact && <Cloud size={18} className="shrink-0" aria-hidden />}
-        {t('library.tooltips.select')}
-      </button>
-    ),
+    hideControls: selecting && !holding,
     header: selecting && (
       <div className="screen-header">
         <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => setPicked(undefined)}>
@@ -66,7 +69,7 @@ export function useImmichSelection(items: GalleryItem[], compact = false) {
         <button
           aria-pressed={selected}
           aria-label={remote.originalFileName}
-          className="absolute inset-0 rounded-none aria-pressed:outline-3 aria-pressed:-outline-offset-3 aria-pressed:outline-marker"
+          className="absolute inset-0 rounded-none bg-transparent [-webkit-tap-highlight-color:transparent] aria-pressed:outline-3 aria-pressed:-outline-offset-3 aria-pressed:outline-marker"
           onClick={() => {
             const next = new Set(picked);
             if (selected) next.delete(remote.id);

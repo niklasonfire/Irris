@@ -135,11 +135,9 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
           key={selected.id}
           timeline={timeline}
           albumId={selected.id}
-          header={(select) => (
+          header={
             <>
-              <LibraryHeader title={selected.albumName} onBack={() => onSelect()}>
-                {select}
-              </LibraryHeader>
+              <LibraryHeader title={selected.albumName} onBack={() => onSelect()} />
               <OfflineAlbum
                 scope={scope}
                 album={selected}
@@ -148,7 +146,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
                 refresh={refresh}
               />
             </>
-          )}
+          }
         />
       )}
     </>

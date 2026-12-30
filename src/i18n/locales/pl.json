@@ -91,7 +91,6 @@
     "remoteUnavailable": "Zdjęcie niedostępne. Sprawdź połączenie z Immich.",
     "search": "Szukaj",
     "selection": {
-      "select": "Wybierz zdjęcia z Immich",
       "count": "Wybrano {{number}}",
       "hint": "Dotknij zdjęć, aby je wybrać.",
       "mixed": "Tylko niektóre są w ulubionych"

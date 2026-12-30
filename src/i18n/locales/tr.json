@@ -91,7 +91,6 @@
     "remoteUnavailable": "Fotoğraf kullanılamıyor. Immich bağlantınızı kontrol edin.",
     "search": "Arama",
     "selection": {
-      "select": "Immich fotoğraflarını seç",
       "count": "{{number}} seçildi",
       "hint": "Seçmek için fotoğraflara dokunun.",
       "mixed": "Yalnızca bazıları favori"

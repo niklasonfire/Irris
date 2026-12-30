@@ -54,6 +54,7 @@ export function useGalleryViewport(
   days: Map<string, GalleryItem[]>,
   zoom: number | undefined,
   pinch: RefObject<{ key: string; y: number } | null>,
+  hideControls: boolean,
 ) {
   const body = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, height: 0, top: 0, direction: 1 });
@@ -89,7 +90,7 @@ export function useGalleryViewport(
     if (!node.clientWidth) return;
     const screenY = node.getBoundingClientRect().top;
     const offset = body.current!.offsetTop;
-    if (old && old.layout !== layout) {
+    if (old && (old.layout !== layout || old.offset !== offset || old.screenY !== screenY)) {
       // The DOM may have scrolled before React receives the next scroll event.
       const top = node.scrollTop - old.offset;
       // Keep the same photo at its screen offset when pages, checksums or column counts change.
@@ -100,13 +101,13 @@ export function useGalleryViewport(
       const focus = pinch.current;
       if (focus && positions.has(focus.key)) {
         node.scrollTop = body.current!.offsetTop + positions.get(focus.key)! - focus.y;
-      } else if (top > 0 && before !== undefined && after !== undefined) {
+      } else if ((top > 0 || node.scrollTop > 0) && before !== undefined && after !== undefined) {
         node.scrollTop = offset + top + after - before + screenY - old.screenY;
       }
       measure();
     }
     previous.current = { layout, offset, screenY };
-  }, [layout, view.top, grid, pinch, positions, measure]);
+  }, [layout, view.top, grid, pinch, positions, measure, hideControls]);
 
   const range = useCallback(
     (behind: number, ahead: number) => {

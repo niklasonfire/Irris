@@ -110,15 +110,7 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
   return <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>;
 }
 
-export function LibraryHeader({
-  title,
-  onBack,
-  children,
-}: {
-  title: string;
-  onBack: () => void;
-  children?: ReactNode;
-}) {
+export function LibraryHeader({ title, onBack }: { title: string; onBack: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="screen-header">
@@ -126,7 +118,6 @@ export function LibraryHeader({
         <ArrowLeft className="rtl:rotate-180" />
       </button>
       <h2 className="truncate">{title}</h2>
-      {children}
     </div>
   );
 }
@@ -139,7 +130,7 @@ export function ImmichLibrary({
   local,
   header,
 }: {
-  header?: (select: ReactNode) => ReactNode;
+  header?: ReactNode;
   timeline?: Timeline;
   local?: {
     images?: ImageFile[];
@@ -154,7 +145,7 @@ export function ImmichLibrary({
     inert: boolean;
     open: (path: string | null) => void;
     failed: () => void;
-    toolbar: (select: ReactNode) => ReactNode;
+    toolbar: ReactNode;
     tile: (image: ImageFile) => ReactNode;
     viewer: (navigate: (step: number) => void, open: (photo?: Photo) => void, remote?: Photo) => ReactNode;
   };
@@ -424,9 +415,9 @@ export function ImmichLibrary({
     archive,
     stacks,
   ]);
-  const selection = useImmichSelection(items, !!collection);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
-  const viewport = useGalleryViewport(grid, days, columns, pinch);
+  const selection = useImmichSelection(days, grid, !!local?.selecting);
+  const viewport = useGalleryViewport(grid, days, columns, pinch, selection.hideControls);
   const { range, direction, rows } = viewport;
   const showTimeRail = !local?.selecting && !selection.selecting && months.length > 1;
   useEffect(() => {
@@ -535,8 +526,12 @@ export function ImmichLibrary({
                 : undefined,
             )}
             <div inert={local?.inert} className="relative flex h-full flex-col">
-              {header && <div hidden={selection.selecting}>{header(selection.start)}</div>}
               {selection.header}
+              {header && (
+                <div hidden={selection.hideControls} inert={selection.selecting}>
+                  {header}
+                </div>
+              )}
               {timeline?.offline && (
                 <div role="status" className="px-4 py-1 text-sm text-accent">
                   {t('immich.sync.offline')}
@@ -569,7 +564,11 @@ export function ImmichLibrary({
                 )}
                 onScroll={viewport.measure}
               >
-                {!selection.selecting && local?.toolbar(selection.start)}
+                {local && (
+                  <div className={local.selecting ? 'contents' : undefined} inert={selection.selecting}>
+                    {!selection.hideControls && local.toolbar}
+                  </div>
+                )}
                 {!items.length && !result.more && (!local || local.images) && (
                   <p className="p-gutter text-muted">
                     {t(
@@ -602,7 +601,13 @@ export function ImmichLibrary({
                           const { key, cloud, remote: photo } = item;
                           const image = local?.selecting ? item.local : displayLocal(item);
                           return (
-                            <div className="relative aspect-square" key={key} data-key={key} data-remote={photo?.id}>
+                            <div
+                              className="relative aspect-square select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
+                              key={key}
+                              data-key={key}
+                              data-remote={photo?.id}
+                              data-selectable={!local?.selecting && !item.uncertainMatch ? photo?.id : undefined}
+                            >
                               <div inert={selection.selecting} aria-hidden={selection.selecting}>
                                 {image
                                   ? local?.tile(image)
@@ -635,6 +640,7 @@ export function ImmichLibrary({
                                 <button
                                   aria-label={t('mobile.versions.stack')}
                                   className="absolute end-0 top-0 icon-button"
+                                  data-stack
                                   onClick={() => open(photo, true)}
                                 >
                                   <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />

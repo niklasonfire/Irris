@@ -91,7 +91,6 @@
     "remoteUnavailable": "写真を表示できません。Immich への接続を確認してください。",
     "search": "検索",
     "selection": {
-      "select": "Immich の写真を選択",
       "count": "{{number}} 枚選択中",
       "hint": "写真をタップして選択します。",
       "mixed": "一部の写真がお気に入りです"

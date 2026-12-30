@@ -91,7 +91,6 @@
     "remoteUnavailable": "Foto niet beschikbaar. Controleer de verbinding met Immich.",
     "search": "Zoeken",
     "selection": {
-      "select": "Immich-foto’s selecteren",
       "count": "{{number}} geselecteerd",
       "hint": "Tik op foto’s om ze te selecteren.",
       "mixed": "Sommige foto’s zijn favoriet"

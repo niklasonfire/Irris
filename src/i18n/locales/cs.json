@@ -91,7 +91,6 @@
     "remoteUnavailable": "Fotka není dostupná. Zkontrolujte připojení k Immich.",
     "search": "Hledat",
     "selection": {
-      "select": "Vybrat fotky z Immich",
       "count": "Vybráno {{number}}",
       "hint": "Klepnutím vyberte fotky.",
       "mixed": "Jen některé jsou oblíbené"

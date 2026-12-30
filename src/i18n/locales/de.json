@@ -92,7 +92,6 @@
     "remoteUnavailable": "Foto nicht verfügbar. Prüfe die Verbindung zu Immich.",
     "search": "Suche",
     "selection": {
-      "select": "Immich-Fotos auswählen",
       "count": "{{number}} ausgewählt",
       "hint": "Tippe auf die Fotos für deine Auswahl.",
       "mixed": "Gemischter Favoritenstatus"

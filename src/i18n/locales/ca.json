@@ -91,7 +91,6 @@
     "remoteUnavailable": "Foto no disponible. Comprova la connexió amb Immich.",
     "search": "Cerca",
     "selection": {
-      "select": "Selecciona fotos de l’Immich",
       "count": "Selecció: {{number}}",
       "hint": "Toca les fotos per seleccionar-les.",
       "mixed": "Només algunes són preferides"

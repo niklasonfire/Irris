@@ -91,7 +91,6 @@
     "remoteUnavailable": "照片不可用。请检查与 Immich 的连接。",
     "search": "搜索",
     "selection": {
-      "select": "选择 Immich 照片",
       "count": "已选 {{number}} 张",
       "hint": "轻触照片进行选择。",
       "mixed": "已收藏部分照片"

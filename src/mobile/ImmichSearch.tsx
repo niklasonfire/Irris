@@ -74,11 +74,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
         <ImmichLibrary
           timeline={timeline}
           search={selection}
-          header={(select) => (
-            <LibraryHeader title={selection.label} onBack={() => onSelect()}>
-              {select}
-            </LibraryHeader>
-          )}
+          header={<LibraryHeader title={selection.label} onBack={() => onSelect()} />}
         />
       )}
     </>

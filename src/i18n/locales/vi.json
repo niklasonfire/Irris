@@ -91,7 +91,6 @@
     "remoteUnavailable": "Ảnh không khả dụng. Hãy kiểm tra kết nối với Immich.",
     "search": "Tìm kiếm",
     "selection": {
-      "select": "Chọn ảnh Immich",
       "count": "Đã chọn {{number}}",
       "hint": "Nhấn vào ảnh để chọn.",
       "mixed": "Chỉ một số ảnh được yêu thích"

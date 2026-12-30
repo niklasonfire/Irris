@@ -340,14 +340,12 @@ export default function MobileApp() {
                     <ImmichLibrary
                       timeline={timeline}
                       collection={collection}
-                      header={(select) => (
+                      header={
                         <LibraryHeader
                           title={t(collection === 'archive' ? 'mobile.organize.archive' : 'mobile.organize.trash')}
                           onBack={() => setCollection(undefined)}
-                        >
-                          {select}
-                        </LibraryHeader>
-                      )}
+                        />
+                      }
                     />
                   </section>
                 )}

@@ -1,14 +1,24 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { longPress, center } = require('./selectionGesture.cjs');
 
-function installBackend({ local, paged, language = 'en' }) {
+function installBackend({ local, paged, many, language = 'en' }) {
   const items = ['a', 'b', 'c'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
     fileCreatedAt: '2026-01-01T10:00:00Z',
     version: '1',
   }));
+  if (many) {
+    for (let i = 4; i <= 90; i++)
+      items.push({
+        ...items[0],
+        id: String(i),
+        originalFileName: i + '.jpg',
+        fileCreatedAt: '2025-12-31T12:00:00Z',
+      });
+  }
   if (local) {
     items[1].checksum = 'b'.repeat(40);
     items.push({ ...items[1], id: 'duplicate' });
@@ -105,10 +115,97 @@ async function openLibrary(t, options = {}) {
   return { page, button };
 }
 
+test('holding a photo starts selection under the finger and releasing keeps it selected', async (t) => {
+  const { page, button } = await openLibrary(t);
+  const start = await center(button('b.jpg'));
+  await longPress(page, button('b.jpg'), async () => {
+    assert.deepEqual(await center(button('b.jpg', true)), start);
+  });
+  await button('b.jpg', true).waitFor();
+  assert.equal(await button('Select Immich photos').count(), 0);
+  await button('a.jpg').tap();
+  await page.getByText('2 selected').waitFor();
+});
+
+test('dragging selects across days, reverses and subtracts from an existing selection', async (t) => {
+  const { page, button } = await openLibrary(t, { many: true });
+  await longPress(page, button('a.jpg'));
+  const picked = () =>
+    page
+      .getByRole('button', { pressed: true, name: /jpg$/ })
+      .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+  await longPress(page, button('c.jpg'), async (move) => {
+    await move(await center(button('8.jpg')));
+    await page.getByText('7 selected').waitFor();
+    assert.deepEqual(await picked(), ['a.jpg', 'c.jpg', '4.jpg', '5.jpg', '6.jpg', '7.jpg', '8.jpg']);
+    await move(await center(button('5.jpg')));
+    await page.getByText('4 selected').waitFor();
+    assert.deepEqual(await picked(), ['a.jpg', 'c.jpg', '4.jpg', '5.jpg']);
+  });
+  await longPress(page, button('5.jpg'), async (move) => {
+    await move(await center(button('b.jpg')));
+  });
+  assert.deepEqual(await picked(), ['a.jpg']);
+});
+
+test('holding at an edge keeps extending the range past virtual rows until release', async (t) => {
+  const { page, button } = await openLibrary(t, { many: true });
+  await longPress(page, button('b.jpg'), async (move) => {
+    await move({ x: 160, y: 585 });
+    await button('42.jpg', true).waitFor();
+    assert.equal(await button('b.jpg').count(), 0);
+  });
+  const count = page.getByRole('heading', { name: /selected/ });
+  const afterRelease = await count.innerText();
+  await page.waitForTimeout(300);
+  assert.equal(await count.innerText(), afterRelease);
+});
+
+test('the same row stays in place when selecting and going back in a scrolled gallery', async (t) => {
+  const { page, button } = await openLibrary(t, { many: true });
+  for (const id of ['9.jpg', '90.jpg']) {
+    const tile = button(id);
+    if (id === '90.jpg')
+      await page
+        .locator('div.touch-pan-y')
+        .first()
+        .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const start = await center(tile);
+    await longPress(page, tile, async () => {
+      assert.deepEqual(await center(button(id, true)), start);
+    });
+    assert.deepEqual(await center(button(id, true)), start);
+    await button('Back').tap();
+    // At the last row the trailing grid gap can be clipped by the restored navigation.
+    assert.ok(Math.abs((await center(tile)).y - start.y) <= 2);
+  }
+});
+
+test('Shift+Space starts selection on a focused photo and Space toggles it', async (t) => {
+  const { page, button } = await openLibrary(t);
+  await button('b.jpg').press('Shift+Space');
+  await button('b.jpg', true).waitFor();
+  await page.keyboard.press('Space');
+  await button('b.jpg', false).waitFor();
+});
+
+test('pressing a selection button keeps the underlying photo visible', async (t) => {
+  const { page, button } = await openLibrary(t);
+  await longPress(page, button('b.jpg'));
+  for (const selected of [false, true]) {
+    const tile = button('a.jpg', selected);
+    await tile.hover();
+    await page.mouse.down();
+    assert.equal(await tile.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await page.mouse.up();
+    await button('a.jpg', !selected).waitFor();
+  }
+});
+
 test('gallery shows mixed favorites, undoes only changed photos and restores the result after reload', async (t) => {
   const { page, button } = await openLibrary(t);
-  await button('Select Immich photos').tap();
-  await button('a.jpg').tap();
+  await longPress(page, button('a.jpg'));
   await button('b.jpg').tap();
   await page.getByText('Mixed favorites').waitFor();
   assert.equal(await button('Favorite').getAttribute('aria-pressed'), 'mixed');
@@ -142,7 +239,7 @@ for (const entry of ['album', 'search']) {
       await page.getByRole('searchbox').fill('lake');
       await page.getByRole('searchbox').press('Enter');
     }
-    await button('Select Immich photos').tap();
+    await longPress(page, button('b.jpg'));
     await button('Select All').tap();
     await button('Favorite', false).tap();
     await button('Favorite', true).waitFor();
@@ -154,7 +251,7 @@ for (const entry of ['album', 'search']) {
     await button('b.jpg').tap();
     await button('Favorite', true).waitFor();
     await button('Close').tap();
-    await button('Select Immich photos').tap();
+    await longPress(page, button('b.jpg'));
     await button('Back').tap();
     await button('c.jpg').tap();
     await button('Favorite', true).waitFor();
@@ -166,7 +263,7 @@ test('a partial failure names the photo and retries only the missing change', as
   await page.evaluate(() => {
     window.failed = 'c';
   });
-  await button('Select Immich photos').tap();
+  await longPress(page, button('a.jpg'));
   await button('Select All').tap();
   await button('Favorite').tap();
   await page.getByRole('alert').filter({ hasText: 'c.jpg' }).waitFor();
@@ -196,8 +293,7 @@ test('foreign photos stay untouched while eligible photos can still be changed',
   await page.evaluate(() => {
     window.denied = 'a';
   });
-  await button('Select Immich photos').tap();
-  await button('a.jpg').tap();
+  await longPress(page, button('a.jpg'));
   await page.getByRole('alert').filter({ hasText: 'your own photos' }).waitFor();
   assert.ok(await button('Favorite').isDisabled());
   await button('b.jpg').tap();
@@ -211,10 +307,11 @@ test('foreign photos stay untouched while eligible photos can still be changed',
 
 test('selection cannot overwrite unknown offline favorites', async (t) => {
   const { page, button } = await openLibrary(t);
-  await button('Select Immich photos').tap();
+  await button('a.jpg').waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await button('Select All').tap();
   await page.getByRole('status').filter({ hasText: 'Offline' }).waitFor();
+  await longPress(page, button('a.jpg'));
+  await button('Select All').tap();
   assert.ok(await button('Favorite').isDisabled());
   assert.equal(await page.getByRole('alert').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.writes), []);
@@ -224,7 +321,7 @@ test('selection skips local-only and ambiguous matches, targets the stack cover 
   const { page, button } = await openLibrary(t, { local: true });
   await button('merged.jpg').waitFor();
   await button('cover.jpg').waitFor();
-  await button('Select Immich photos').tap();
+  await longPress(page, button('a.jpg'));
   await button('Select All').tap();
   await button('Favorite').tap();
   await button('Favorite', true).waitFor();
@@ -239,8 +336,7 @@ test('selection skips local-only and ambiguous matches, targets the stack cover 
 
 test('a later page can rename a selected photo without changing its target', async (t) => {
   const { page, button } = await openLibrary(t, { paged: true });
-  await button('Select Immich photos').tap();
-  await button('b.jpg').tap();
+  await longPress(page, button('b.jpg'));
   assert.equal(await page.getByRole('slider').count(), 0);
   await page.waitForFunction(() => window.append);
   await page.evaluate(() => window.append());
@@ -271,10 +367,7 @@ for (const bottom of [24, 48]) {
         await page.getByRole('searchbox').fill('lake');
         await page.getByRole('searchbox').press('Enter');
       }
-      const start = button('Immich-Fotos auswählen');
-      assert.ok(await start.evaluate((el) => el.scrollWidth <= el.clientWidth));
-      await start.tap();
-      await button(entry === 'gallery' ? 'a.jpg' : 'c.jpg').tap();
+      await longPress(page, button(entry === 'gallery' ? 'a.jpg' : 'c.jpg'));
       await button('b.jpg').tap();
       await page.getByText('Gemischter Favoritenstatus').waitFor();
       const count = page.getByRole('heading', { name: '2 ausgewählt' });
@@ -313,7 +406,7 @@ for (const entry of ['album', 'search']) {
       await page.getByRole('searchbox').fill('lake');
       await page.getByRole('searchbox').press('Enter');
     }
-    await button('Select Immich photos').tap();
+    await longPress(page, button('b.jpg'));
     await button('Select All').tap();
     await page.getByText('Mixed ratings').waitFor();
     assert.equal(await button('Reject').getAttribute('aria-pressed'), 'mixed');
@@ -346,7 +439,7 @@ test('gallery skips foreign ratings, retries only a failed write and undoes the 
     window.foreign = 'a';
     window.ratingFailure = 'c';
   });
-  await button('Select Immich photos').tap();
+  await longPress(page, button('a.jpg'));
   await button('Select All').tap();
   await page.getByRole('alert').filter({ hasText: 'a.jpg' }).waitFor();
   await button('Reject').tap();

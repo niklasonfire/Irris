@@ -6,6 +6,7 @@ const STORAGE: &str = "storage";
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
     pub(crate) favorite: Option<bool>,
+    pub(crate) rating: Option<i32>,
     pub(crate) checksum: Option<String>,
     pub(crate) id: String,
     pub(crate) original_file_name: String,

@@ -31,6 +31,7 @@ export function useImmichSelection(items: GalleryItem[]) {
   const all = available.length === photos.length;
   return {
     selecting,
+    available,
     start: available.length > 0 && (
       <button className="mode-button ms-auto" onClick={() => setPicked(new Set())}>
         {t('mobile.selection.select')}

@@ -468,6 +468,8 @@ export function ImmichLibrary({
 
   return (
     <ImmichViewer
+      series={selection.available}
+      reveal={viewport.reveal}
       adjacent={adjacent}
       selectedPath={local?.selected}
       albumId={albumId}

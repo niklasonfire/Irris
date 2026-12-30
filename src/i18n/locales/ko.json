@@ -63,6 +63,15 @@
     "queue": {
       "saved": "버전을 기기에 저장했습니다. Immich에 업로드할 예정입니다."
     },
+    "rating": {
+      "rate": "평가",
+      "clear": "평가 삭제",
+      "review": "검토",
+      "auto": "자동으로 다음 사진 보기",
+      "failed": "평가를 동기화할 수 없습니다",
+      "notOwned": "내 사진만 평가할 수 있습니다.",
+      "mixed": "서로 다른 평가"
+    },
     "savedPreviewUnavailable": "편집 내용을 저장했습니다. Immich 미리보기를 사용할 수 없습니다.",
     "remoteUnavailable": "사진을 불러올 수 없습니다. Immich 연결을 확인하세요.",
     "search": "검색",

@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Versión guardada en el dispositivo y pendiente de subir a Immich."
     },
+    "rating": {
+      "rate": "Valorar",
+      "clear": "Quitar valoración",
+      "review": "Revisar",
+      "auto": "Avance automático",
+      "failed": "No se pudo sincronizar la valoración",
+      "notOwned": "Solo puedes valorar tus propias fotos.",
+      "mixed": "Valoraciones distintas"
+    },
     "savedPreviewUnavailable": "Edición guardada. La vista previa de Immich no está disponible.",
     "remoteUnavailable": "Foto no disponible. Comprueba la conexión con Immich.",
     "search": "Buscar",

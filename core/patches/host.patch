@@ -109,7 +109,7 @@
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,
-@@ -861,8 +902,74 @@
+@@ -861,8 +902,76 @@
              integrations::tethering::tether_get_preview,
              integrations::tethering::tether_autofocus,
              adjustments::guided_perspective::calculate_guided_perspective,
@@ -173,6 +173,8 @@
 +            integrations::immich::mobile::mobile_immich_thumbnail,
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_favorite,
++            #[cfg(target_os = "android")]
++            integrations::immich::mobile::mobile_immich_rating,
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_cancel,
 +            #[cfg(not(target_os = "android"))]

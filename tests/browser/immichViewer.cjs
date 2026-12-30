@@ -18,6 +18,8 @@ function installBackend(offline = false) {
     thumbhash: id === 'c' ? 'G502RycI9wiIh4hwj3CI+AiIgIAICIgA' : null,
   }));
   window.pending = [];
+  window.ratings = JSON.parse(localStorage.getItem('ratings') ?? '{}');
+  window.ratingWrites = [];
   window.favorites = new Set();
   window.favoriteCalls = [];
   window.actions = [];
@@ -49,6 +51,21 @@ function installBackend(offline = false) {
           return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
         case 'mobile_immich_page':
           return { items: args.albumId === 'travel' || args.search?.value === 'lake' ? [items[1]] : [], more: false };
+        case 'mobile_immich_rating': {
+          const { scope, assetId, rating } = args;
+          if (window.ratingReadError) throw window.ratingReadError;
+          if (rating !== undefined) {
+            window.ratingWrites.push([scope, assetId, rating]);
+            if (window.ratingError) throw window.ratingError;
+            if (window.delayRating)
+              await new Promise((resolve) => {
+                window.finishRating = resolve;
+              });
+            window.ratings[assetId] = rating;
+            localStorage.setItem('ratings', JSON.stringify(window.ratings));
+          }
+          return window.ratings[assetId] ?? 0;
+        }
         case 'mobile_immich_favorite': {
           const { scope, assetId, favorite } = args;
           window.favoriteCalls.push([scope, assetId, favorite ?? null]);
@@ -864,3 +881,113 @@ for (const bottom of [24, 48]) {
     assert.deepEqual(await image.boundingBox(), photo);
   });
 }
+
+test('stars, rejection and clearing a rating survive reopening without changing the favorite', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const button = (name, pressed) => page.getByRole('button', { name, exact: true, pressed });
+  await button('Favorite', false).click();
+  await button('Favorite', true).waitFor();
+  for (const stars of [1, 2, 3, 4, 5]) {
+    const label = stars === 1 ? '1 Star' : stars + ' Stars';
+    await button('Rate').click();
+    await button(label).click();
+    await page.getByRole('img', { name: label }).waitFor();
+  }
+  await button('More').click();
+  await button('Reject').click();
+  await page.getByRole('img', { name: 'Rejected' }).waitFor();
+  await button('Favorite', true).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [
+    ['photos', 'b', null],
+    ['photos', 'b', true],
+  ]);
+  assert.deepEqual(
+    await page.evaluate(() => window.ratingWrites),
+    [1, 2, 3, 4, 5, -1].map((n) => ['photos', 'b', n]),
+  );
+  await page.reload();
+  await button('b.jpg').click();
+  await page.getByRole('img', { name: 'Rejected' }).waitFor();
+  await button('Rate').click();
+  await button('Reject', true).waitFor();
+  await button('Remove rating').click();
+  await page.getByRole('img', { name: 'No Rating' }).waitFor();
+  await page.reload();
+  await button('b.jpg').click();
+  await page.getByRole('img', { name: 'No Rating' }).waitFor();
+});
+
+test('review follows the filmstrip, advances once, undoes on the rated photo and stays on the last', async (t) => {
+  const { page } = await openNarrowViewer(t, false);
+  const button = (name, pressed) => page.getByRole('button', { name, exact: true, pressed });
+  const current = (id) => page.getByRole('dialog', { name: id + '.jpg', exact: true });
+  const auto = (checked) => page.getByRole('switch', { name: 'Auto-advance', checked });
+  await button('Review').click();
+  await auto(true).waitFor();
+  await current('b').getByRole('button', { name: 'a.jpg' }).click();
+  await current('a').waitFor();
+  await button('3 Stars').click();
+  await current('b').waitFor();
+  await page.getByRole('status').filter({ hasText: 'a.jpg' }).getByRole('button', { name: 'Undo' }).click();
+  await current('b').waitFor();
+  await auto(true).click();
+  await button('Reject').click();
+  await button('Reject', true).waitFor();
+  await current('b').waitFor();
+  await auto(false).click();
+  await button('5 Stars').click();
+  await current('c').waitFor();
+  await button('Reject').click();
+  await button('Reject', true).waitFor();
+  await button('Done').click();
+  await current('c').getByRole('img', { name: 'Rejected' }).waitFor();
+  assert.equal(await button('3 Stars').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+    ['photos', 'a', 3],
+    ['photos', 'a', 0],
+    ['photos', 'b', -1],
+    ['photos', 'b', 5],
+    ['photos', 'c', -1],
+  ]);
+});
+
+test('failed ratings stay put and a late response never advances past a manual swipe', async (t) => {
+  const { page } = await openNarrowViewer(t, false, () => {
+    window.ratingError = 'forbidden';
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Review').click();
+  await button('2 Stars').click();
+  await page.getByRole('dialog', { name: 'b.jpg' }).getByRole('alert').filter({ hasText: 'permissions' }).waitFor();
+  assert.ok(await button('Reject').isDisabled());
+  assert.equal(await button('Undo').count(), 0);
+  await page.evaluate(() => {
+    window.ratingError = undefined;
+    window.ratingReadError = 'not-owned';
+  });
+  await button('Retry').click();
+  await page.getByRole('alert').filter({ hasText: 'your own photos' }).waitFor();
+  assert.ok(await button('2 Stars').isDisabled());
+  await page.evaluate(() => {
+    window.ratingReadError = undefined;
+    window.delayRating = true;
+  });
+  await button('Retry').click();
+  await button('4 Stars').click();
+  await page.waitForFunction(() => window.finishRating);
+  assert.ok(await button('4 Stars').isDisabled());
+  await page.mouse.move(80, 250);
+  await page.mouse.down();
+  await page.mouse.move(230, 250);
+  await page.mouse.up();
+  const swiped = page.getByRole('dialog', { name: 'a.jpg' });
+  await swiped.waitFor();
+  await page.evaluate(() => window.finishRating());
+  await swiped.getByRole('status').filter({ hasText: 'b.jpg' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [
+    ['photos', 'b', 2],
+    ['photos', 'b', 4],
+  ]);
+  await swiped.getByRole('button', { name: 'b.jpg' }).click();
+  await page.getByRole('button', { name: '4 Stars', pressed: true }).waitFor();
+});

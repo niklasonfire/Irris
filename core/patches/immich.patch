@@ -2,7 +2,7 @@ diff --git a/src-tauri/src/integrations/immich/client.rs b/src-tauri/src/integra
 index 2545f4e8..005587ab 100644
 --- a/src-tauri/src/integrations/immich/client.rs
 +++ b/src-tauri/src/integrations/immich/client.rs
-@@ -30,6 +30,13 @@ fn range_start(response: &Response) -> Option<u64> {
+@@ -30,6 +30,14 @@ fn range_start(response: &Response) -> Option<u64> {
          .ok()
  }
  
@@ -11,6 +11,7 @@ index 2545f4e8..005587ab 100644
 +pub struct ExifSize {
 +    #[serde(rename = "fileSizeInByte")]
 +    pub bytes: Option<u64>,
++    pub rating: Option<i32>,
 +}
 +
  #[derive(Deserialize, Debug, Clone)]
@@ -83,19 +84,24 @@ index 2545f4e8..005587ab 100644
          let http = builder()
              .read_timeout(READ_TIMEOUT)
              .build()
-@@ -246,6 +288,41 @@
+@@ -246,6 +289,46 @@
              "asset",
          )
          .await
 +    }
 +
 +    #[cfg(target_os = "android")]
-+    pub async fn set_favorite(&self, id: &str, value: bool, patch: bool) -> Result<Asset, String> {
++    pub async fn update_asset(
++        &self,
++        id: &str,
++        fields: Value,
++        patch: bool,
++    ) -> Result<Asset, String> {
 +        let method = if patch { Method::PATCH } else { Method::PUT };
 +        self.json(
 +            self.request(method, &format!("/assets/{id}"))
-+                .json(&json!({ "isFavorite": value })),
-+            "favorite",
++                .json(&fields),
++            "asset",
 +        )
 +        .await
 +    }

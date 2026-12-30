@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Verze je uložená v zařízení a čeká na nahrání do Immich."
     },
+    "rating": {
+      "rate": "Ohodnotit",
+      "clear": "Odstranit hodnocení",
+      "review": "Procházet",
+      "auto": "Automaticky dál",
+      "failed": "Hodnocení se nepodařilo synchronizovat",
+      "notOwned": "Hodnotit můžete jen vlastní fotky.",
+      "mixed": "Různá hodnocení"
+    },
     "savedPreviewUnavailable": "Úpravy uloženy. Náhled z Immich není dostupný.",
     "remoteUnavailable": "Fotka není dostupná. Zkontrolujte připojení k Immich.",
     "search": "Hledat",

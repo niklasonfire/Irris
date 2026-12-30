@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Versão guardada localmente e a aguardar envio para o Immich."
     },
+    "rating": {
+      "rate": "Avaliar",
+      "clear": "Remover avaliação",
+      "review": "Rever",
+      "auto": "Avançar automaticamente",
+      "failed": "Não foi possível sincronizar a avaliação",
+      "notOwned": "Só pode avaliar as suas próprias fotos.",
+      "mixed": "Avaliações diferentes"
+    },
     "savedPreviewUnavailable": "Edição salva. A prévia do Immich não está disponível.",
     "remoteUnavailable": "Foto indisponível. Verifique a ligação ao Immich.",
     "search": "Pesquisar",

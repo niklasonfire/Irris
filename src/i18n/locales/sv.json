@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Versionen har sparats lokalt och väntar på uppladdning till Immich."
     },
+    "rating": {
+      "rate": "Betygsätt",
+      "clear": "Ta bort betyg",
+      "review": "Granska",
+      "auto": "Gå vidare automatiskt",
+      "failed": "Kunde inte synkronisera betyget",
+      "notOwned": "Du kan bara betygsätta dina egna foton.",
+      "mixed": "Olika betyg"
+    },
     "savedPreviewUnavailable": "Ändringarna har sparats. Förhandsvisningen från Immich är inte tillgänglig.",
     "remoteUnavailable": "Fotot är inte tillgängligt. Kontrollera anslutningen till Immich.",
     "search": "Sök",

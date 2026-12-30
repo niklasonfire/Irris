@@ -1,8 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import type { Photo } from './ImmichThumbnail';
 
 // A large selection shouldn't start an unbounded number of requests.
-export async function forEachPhoto(photos: Photo[], work: (photo: Photo) => Promise<void>) {
+export async function forEachPhoto<T>(photos: T[], work: (photo: T) => Promise<void>) {
   const queue = photos.values();
   async function worker() {
     for (const photo of queue) await work(photo);

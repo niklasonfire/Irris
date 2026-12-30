@@ -9,6 +9,7 @@ use crate::{
     library::{file_ops::write_file_atomic, thumbnails::resolve_thumbnail_cache_dir},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, RwLock},
@@ -156,11 +157,10 @@ pub use timeline::Photo;
 impl Connection {
     fn photo(&self, item: Asset) -> Photo {
         // Only offer an offline change for an asset known to be ours.
-        let favorite = item
-            .is_favorite
-            .filter(|_| item.owner_id == self.user_id.as_ref());
+        let owned = item.owner_id == self.user_id.as_ref();
         Photo {
-            favorite,
+            favorite: item.is_favorite.filter(|_| owned),
+            rating: asset_rating(&item).filter(|_| owned),
             ..Photo::from(item)
         }
     }
@@ -170,6 +170,7 @@ impl From<Asset> for Photo {
     fn from(item: Asset) -> Self {
         Self {
             favorite: None,
+            rating: None,
             checksum: gallery::checksum(&item),
             id: item.id,
             original_file_name: item.original_file_name,
@@ -351,48 +352,96 @@ fn active_session(scope: &str) -> Result<Option<Arc<ImmichClient>>, &'static str
     Ok(connection(scope)?.map(|online| online.client))
 }
 
+fn action_error(error: String) -> &'static str {
+    let unreachable = error.starts_with("Immich is not reachable");
+    match request_error(error) {
+        "offline" if !unreachable => "changed",
+        reason => reason,
+    }
+}
+
+impl Connection {
+    fn check_asset(&self, id: &str, asset: &Asset) -> Result<(), &'static str> {
+        if asset.id != id || asset.kind != "IMAGE" || asset.is_trashed {
+            return Err("changed");
+        }
+        if asset.owner_id != self.user_id.as_ref() {
+            return Err("not-owned");
+        }
+        Ok(())
+    }
+}
+
+// Recheck ownership, availability and the current value on every replay.
+async fn photo_property<T: Copy + Eq>(
+    scope: &str,
+    id: &str,
+    value: Option<T>,
+    read: fn(&Asset) -> Option<T>,
+    fields: fn(T, bool) -> Value,
+) -> Result<T, &'static str> {
+    if !is_asset_id(id) {
+        return Err("changed");
+    }
+    let online = connection(scope)?.ok_or("offline")?;
+    let status = |asset: Asset| {
+        online.check_asset(id, &asset)?;
+        read(&asset).ok_or("changed")
+    };
+    let current = status(online.client.asset(id).await.map_err(action_error)?)?;
+    let Some(value) = value.filter(|value| *value != current) else {
+        return Ok(current);
+    };
+    if !connection(scope)?.is_some_and(|session| Arc::ptr_eq(&session.client, &online.client)) {
+        return Err("offline");
+    }
+    let patch = online.patch_assets;
+    status(
+        online
+            .client
+            .update_asset(id, fields(value, patch), patch)
+            .await
+            .map_err(action_error)?,
+    )
+}
+
 #[tauri::command]
 pub async fn mobile_immich_favorite(
     scope: String,
     asset_id: String,
     favorite: Option<bool>,
 ) -> Result<bool, &'static str> {
-    if !is_asset_id(&asset_id) {
+    photo_property(
+        &scope,
+        &asset_id,
+        favorite,
+        |asset| asset.is_favorite,
+        |value, _| json!({"isFavorite": value}),
+    )
+    .await
+}
+
+// Zero denotes an explicitly unrated photo in the local queue. A missing EXIF
+// record is unknown and cannot supply an offline value for Undo.
+fn asset_rating(asset: &Asset) -> Option<i32> {
+    let rating = asset.exif_info.as_ref()?.rating.unwrap_or(0);
+    (-1..=5).contains(&rating).then_some(rating)
+}
+
+#[tauri::command]
+pub async fn mobile_immich_rating(
+    scope: String,
+    asset_id: String,
+    rating: Option<i32>,
+) -> Result<i32, &'static str> {
+    if rating.is_some_and(|value| !(-1..=5).contains(&value)) {
         return Err("changed");
     }
-    let online = connection(&scope)?.ok_or("offline")?;
-    let status = |asset: Asset| {
-        if asset.id != asset_id || asset.kind != "IMAGE" || asset.is_trashed {
-            return Err("changed");
-        }
-        if asset.owner_id != online.user_id.as_ref() {
-            return Err("not-owned");
-        }
-        asset.is_favorite.ok_or("changed")
-    };
-    // Recheck ownership, availability and the current value on every replay.
-    let action_error = |error: String| {
-        let unreachable = error.starts_with("Immich is not reachable");
-        match request_error(error) {
-            "offline" if !unreachable => "changed",
-            reason => reason,
-        }
-    };
-    let asset = online.client.asset(&asset_id).await.map_err(action_error)?;
-    let current = status(asset)?;
-    let Some(value) = favorite.filter(|value| *value != current) else {
-        return Ok(current);
-    };
-    if !connection(&scope)?.is_some_and(|session| Arc::ptr_eq(&session.client, &online.client)) {
-        return Err("offline");
-    }
-    status(
-        online
-            .client
-            .set_favorite(&asset_id, value, online.patch_assets)
-            .await
-            .map_err(action_error)?,
-    )
+    photo_property(&scope, &asset_id, rating, asset_rating, |value, patch| {
+        // Immich 2.x accepts zero. Starting with v3 the reset value is null.
+        json!({"rating": (!patch || value != 0).then_some(value)})
+    })
+    .await
 }
 
 #[tauri::command]

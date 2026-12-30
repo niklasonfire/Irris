@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Version enregistrée sur cet appareil, en attente d’envoi vers Immich."
     },
+    "rating": {
+      "rate": "Noter",
+      "clear": "Retirer la note",
+      "review": "Trier",
+      "auto": "Avance automatique",
+      "failed": "Impossible de synchroniser la note",
+      "notOwned": "Vous ne pouvez noter que vos propres photos.",
+      "mixed": "Notes différentes"
+    },
     "savedPreviewUnavailable": "Modifications enregistrées. L’aperçu Immich est indisponible.",
     "remoteUnavailable": "Photo indisponible. Vérifiez la connexion à Immich.",
     "search": "Recherche",

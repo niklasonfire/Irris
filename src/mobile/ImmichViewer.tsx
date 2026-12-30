@@ -7,9 +7,20 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
+import { useRatings } from './useRatings';
+import type { Review } from './ImmichRating';
 import { ImmichActions, type PinStatus } from './ImmichActions';
 import { Layers, ArrowLeft, LoaderCircle, Info, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
+import {
+  useEffectEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type PointerEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
@@ -38,6 +49,8 @@ export interface LocalPreview {
 }
 
 interface ViewerProps {
+  series: Photo[];
+  reveal: (id: string) => void;
   albumId?: string;
   adjacent: (id: string, step: number) => GalleryItem | undefined;
   selectedPath?: string | null;
@@ -51,6 +64,8 @@ interface ViewerProps {
 }
 
 export function ImmichViewer({
+  series,
+  reveal,
   albumId,
   adjacent,
   selectedPath,
@@ -86,9 +101,15 @@ export function ImmichViewer({
     <>
       {children(select)}
       {photo && (
-        <PhotoView
+        <ViewerSession
+          key={scope}
+          series={stack?.photos ?? series}
+          choose={(item) => {
+            if (stack) return setMember(item);
+            reveal(item.id);
+            select(item);
+          }}
           albumId={albumId}
-          key={JSON.stringify([scope, photo.id, photo.version])}
           scope={scope}
           offline={offline}
           photo={photo}
@@ -268,6 +289,44 @@ interface PhotoViewProps {
   close: () => void;
 }
 
+// Keep the review and the last rating in the session. Zoom, image requests
+// and sheets still belong to one photo and reset on every navigation.
+function ViewerSession({
+  series,
+  choose,
+  ...props
+}: PhotoViewProps & { series: Photo[]; choose: (photo: Photo) => void }) {
+  const [active, setActive] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const { photo, offline, scope } = props;
+  const photos = useMemo(() => [photo], [photo]);
+  const rating = useRatings(scope, photos, !!offline);
+  const index = series.findIndex((item) => item.id === photo.id);
+  function move(step: number) {
+    const next = index >= 0 && series[index + step];
+    if (next) choose(next);
+  }
+  return (
+    <PhotoView
+      key={JSON.stringify([photo.id, photo.version])}
+      {...props}
+      navigate={active ? move : props.navigate}
+      review={{
+        active,
+        auto,
+        rating,
+        choose,
+        scope,
+        offline,
+        toggle: () => setActive(!active),
+        toggleAuto: () => setAuto(!auto),
+        advance: () => move(1),
+        strip: index < 0 ? [photo] : series.slice(Math.max(0, index - 8), index + 9),
+      }}
+    />
+  );
+}
+
 const button = 'icon-button';
 export function PhotoInfo({
   photo,
@@ -396,6 +455,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  review,
   albumId,
   offline,
   candidate,
@@ -411,7 +471,7 @@ function PhotoView({
   close,
   navigate,
   onSaved,
-}: PhotoViewProps) {
+}: PhotoViewProps & { review: Review }) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [openedWithSavedFrame] = useState(!!savedFrame);
@@ -617,6 +677,7 @@ function PhotoView({
     } else if (choices) setChoices(undefined);
     else if (plan) setPlan(undefined);
     else if (info) setInfo(false);
+    else if (review.active) review.toggle();
     else close();
   }
   useLayoutEffect(() => {
@@ -844,7 +905,7 @@ function PhotoView({
             </div>
           ) : (
             <>
-              {stack && (
+              {stack && !review.active && (
                 <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">
                   <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
                     {stack.photos.map((item) => (
@@ -891,6 +952,7 @@ function PhotoView({
                 </p>
               )}
               <ImmichActions
+                review={review}
                 albumId={albumId}
                 scope={scope}
                 photo={photo}

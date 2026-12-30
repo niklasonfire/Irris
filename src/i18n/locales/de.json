@@ -64,6 +64,15 @@
     "queue": {
       "saved": "Version lokal gespeichert. Der Upload zu Immich steht noch aus."
     },
+    "rating": {
+      "rate": "Bewerten",
+      "clear": "Bewertung entfernen",
+      "review": "Sichten",
+      "auto": "Automatisch weiter",
+      "failed": "Bewertung konnte nicht abgeglichen werden",
+      "notOwned": "Du kannst nur eigene Fotos bewerten.",
+      "mixed": "Gemischte Bewertungen"
+    },
     "savedPreviewUnavailable": "Bearbeitung gespeichert. Die Immich-Vorschau ist nicht verfügbar.",
     "remoteUnavailable": "Foto nicht verfügbar. Prüfe die Verbindung zu Immich.",
     "search": "Suche",

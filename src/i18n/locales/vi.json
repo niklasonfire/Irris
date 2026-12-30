@@ -63,6 +63,15 @@
     "queue": {
       "saved": "Đã lưu phiên bản trên thiết bị và đưa vào hàng đợi tải lên Immich."
     },
+    "rating": {
+      "rate": "Đánh giá",
+      "clear": "Xóa đánh giá",
+      "review": "Duyệt ảnh",
+      "auto": "Tự động chuyển ảnh",
+      "failed": "Không thể đồng bộ đánh giá",
+      "notOwned": "Bạn chỉ có thể đánh giá ảnh của mình.",
+      "mixed": "Nhiều mức đánh giá"
+    },
     "savedPreviewUnavailable": "Đã lưu chỉnh sửa. Không có bản xem trước từ Immich.",
     "remoteUnavailable": "Ảnh không khả dụng. Hãy kiểm tra kết nối với Immich.",
     "search": "Tìm kiếm",

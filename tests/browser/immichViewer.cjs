@@ -538,6 +538,15 @@ test('all loading modes keep transfer progress above portrait tools with reduced
     assert.equal(sheet.height, 360);
     const badge = await status.boundingBox();
     assert.ok(badge.y >= 80 && badge.y + badge.height <= sheet.y, mode);
+    await page.setViewportSize({ width: 320, height: 520 });
+    await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '256px'));
+    const compact = await status.boundingBox();
+    const percent = await status.locator('strong').boundingBox();
+    const top = (await picker.boundingBox()).y;
+    assert.ok(compact.y >= 80 && compact.y + compact.height <= top, mode);
+    assert.ok(percent.y >= 80 && percent.y + percent.height <= top, mode);
+    await page.evaluate(() => document.documentElement.style.removeProperty('--ime-bottom'));
+    await page.setViewportSize({ width: 320, height: 640 });
     await picker.getByRole('button', { name: 'Close', exact: true }).click();
     await button('Cancel').click();
   }

@@ -423,7 +423,7 @@
       --screen-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       --available: calc(100dvh - env(safe-area-inset-top) - var(--toolbox-bottom));
       /* Keep search and the first result stationary when the loading status disappears. */
-      --status-space: min(144px, var(--available) - 148px, 0.4 * var(--screen-height));
+      --status-space: min(144px, var(--available) - 132px, 0.4 * var(--screen-height));
       --toolbox-top: max(12px, var(--status-space), var(--available) - 0.6 * var(--screen-height));
     }
 
@@ -438,7 +438,11 @@
 
     /* Leave the preview fitted and move only the badge above the open toolbox. */
     .photo-screen:has(> .sheet-backdrop .editor-toolbox) .loading-status:not([data-mode='progress']) {
-      bottom: calc(100% + var(--bar) - var(--toolbox-top) + 12px);
+      --room: calc(var(--toolbox-top) - var(--bar));
+      --gap: clamp(0px, var(--room) - 44px, 12px);
+      bottom: calc(100% - var(--room) + var(--gap));
+      max-height: calc(var(--room) - var(--gap));
+      align-content: center;
     }
 
     .editor-tool-grid button {

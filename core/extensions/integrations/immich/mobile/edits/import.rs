@@ -152,7 +152,9 @@ pub async fn mobile_immich_upload_original(
         let _ = progress.send(sent.saturating_mul(100) / total.max(1));
     })
     .await?;
-    let photo = Photo::from(asset);
+    let photo = super::super::connection(&scope)?
+        .ok_or("offline")?
+        .photo(asset);
     timeline::remember(&app_handle, &scope, std::slice::from_ref(&photo), None)?;
     Ok(Uploaded { photo, existing })
 }

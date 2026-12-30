@@ -64,6 +64,12 @@ fn remember(
                 params![scope, photo.id],
             )
             .map_err(|_| STORAGE)?;
+            // A cached stack must not turn a remaining member back into its hidden cover.
+            tx.execute(
+                "DELETE FROM mobile_stacks WHERE scope=? AND cover=?",
+                params![scope, photo.id],
+            )
+            .map_err(|_| STORAGE)?;
             tx.execute(
                 "INSERT OR REPLACE INTO mobile_hidden(scope,id,collection,taken,photo)
                  VALUES (?,?,?,?,?)",
@@ -107,12 +113,13 @@ pub(super) async fn page(
              ORDER BY taken DESC, id DESC LIMIT ? OFFSET ?",
         );
     };
-    let query = match collection {
+    let mut query = match collection {
         Collection::Trash => {
             json!({"type": "IMAGE", "order": "desc", "withDeleted": true, "trashedAfter": "1970-01-01T00:00:00.000Z"})
         }
         Collection::Archive => json!({"type": "IMAGE", "order": "desc", "visibility": "archive"}),
     };
+    query["withExif"] = json!(true);
     let (assets, more) = online
         .client
         .search_page(&query, page, scan::PAGE_SIZE)

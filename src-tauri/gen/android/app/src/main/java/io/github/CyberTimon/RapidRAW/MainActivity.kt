@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -56,23 +57,12 @@ class MainActivity : TauriActivity() {
     rootView.setBackgroundColor(safeMarginBackgroundColor)
 
     ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
-      val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-      val bottomPadding = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
-        ime.bottom
-      } else {
-        systemBars.bottom
-      }
+      val safeArea = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      val bars = insets.getInsets(safeArea)
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
 
-      view.setPadding(
-        systemBars.left,
-        systemBars.top,
-        systemBars.right,
-        bottomPadding
-      )
-
-      // The WebView already lies inside the safe area. Avoid applying these insets again in CSS.
-      WindowInsetsCompat.CONSUMED
+      // Let WebView reveal focused fields without moving the bottom bar or applying the safe area twice.
+      WindowInsetsCompat.Builder(insets).setInsets(safeArea, Insets.NONE).build()
     }
 
     ViewCompat.requestApplyInsets(rootView)

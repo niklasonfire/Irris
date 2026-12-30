@@ -9,6 +9,7 @@ import type { ImageFile } from '@rapidraw/types/library';
 import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
+import clsx from 'clsx';
 import { ArrowLeft, Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
@@ -370,6 +371,7 @@ export function ImmichLibrary({
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;
+  const showTimeRail = !local?.selecting && months.length > 1;
   useEffect(() => {
     if (local?.selecting) return;
     const windowRows = range(0, hashScreens);
@@ -496,7 +498,10 @@ export function ImmichLibrary({
               onTouchMove={zoom}
               onTouchEnd={zoom}
               onTouchCancel={zoom}
-              className="relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]"
+              className={clsx(
+                'relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]',
+                showTimeRail && 'scrollbar-none [&::-webkit-scrollbar]:hidden',
+              )}
               onScroll={viewport.measure}
             >
               {local?.toolbar}
@@ -573,9 +578,7 @@ export function ImmichLibrary({
             {busy && (
               <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
             )}
-            {!local?.selecting && months.length > 1 && (
-              <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />
-            )}
+            {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
           </div>
         </>
       )}

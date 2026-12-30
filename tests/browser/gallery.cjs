@@ -188,6 +188,8 @@ test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer
   const bounded = async () => assert.ok((await page.locator('button[aria-label$=".jpg"]').count()) < 100);
   await bounded();
   const grid = page.locator('div.touch-pan-y').first();
+  await page.getByRole('slider').waitFor();
+  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
   await grid.evaluate((el) => {
     for (const fraction of [0.8, 0.1, 0.6, 1]) el.scrollTop = el.scrollHeight * fraction;
   });
@@ -206,6 +208,7 @@ test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer
   await bounded();
   await grid.evaluate((el) => (el.scrollTop = 0));
   await button('Select items').click();
+  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'auto');
   await button('local-0.jpg').click();
   await grid.evaluate((el) => (el.scrollTop = el.scrollHeight));
   await button('local-299.jpg').click();

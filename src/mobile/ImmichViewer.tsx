@@ -627,6 +627,7 @@ function PhotoView({
   useEffect(() => {
     if (original || conflict) return;
     function back(event: Event) {
+      if (dialog.current?.querySelector('dialog[open]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       dismiss();

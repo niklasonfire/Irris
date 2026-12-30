@@ -1,3 +1,4 @@
+import { forEachPhoto } from './immichMutations';
 import { useEffect, useState } from 'react';
 import { readFavorite, writeFavorite, useFavoriteRevision, type Favorite } from './immichFavorites';
 import type { Photo } from './ImmichThumbnail';
@@ -19,15 +20,6 @@ function favoriteError(reason: unknown) {
     default:
       return 'mobile.actions.failed' as const;
   }
-}
-
-// A large selection shouldn't start an unbounded number of requests.
-async function forEachPhoto(photos: Photo[], work: (photo: Photo) => Promise<void>) {
-  const queue = photos.values();
-  async function worker() {
-    for (const photo of queue) await work(photo);
-  }
-  await Promise.all(Array.from({ length: Math.min(4, photos.length) }, worker));
 }
 
 export function useFavorites(scope: string, photos: Photo[], offline: boolean) {

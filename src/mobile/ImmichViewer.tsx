@@ -585,7 +585,9 @@ function PhotoView({
   function setMessage(text: string, role: 'status' | 'alert' = 'alert') {
     setNotice(text ? { text, role } : undefined);
   }
-  const [progress, setProgress] = useState<number | null>();
+  const [progress, setProgress] = useState<number | null | 'opening'>();
+  const [editing, setEditing] = useState(false);
+  const editorOpen = !!original || (editing && progress !== undefined);
   const downloading = progress !== undefined || !!choices || !!plan;
   const request = useRef<string | null>(null);
   function cancel() {
@@ -603,11 +605,12 @@ function PhotoView({
     const requestId = uuid();
     request.current = requestId;
     setMessage('');
-    setProgress(null);
+    setEditing(action === 'edit');
+    setProgress(action === 'edit' ? 'opening' : null);
     setChoices(undefined);
     setPlanning(action === 'plan');
     setPlan(undefined);
-    const progress = new Channel<number>();
+    const progress = new Channel<number | null>();
     progress.onmessage = (value) => {
       if (request.current === requestId) setProgress(value);
     };
@@ -694,7 +697,7 @@ function PhotoView({
     return () => target.close();
   }, []);
   useEffect(() => {
-    if (original || conflict) return;
+    if (editorOpen || conflict) return;
     function back(event: Event) {
       if (dialog.current?.querySelector('dialog[open]')) return;
       event.preventDefault();
@@ -703,19 +706,19 @@ function PhotoView({
     }
     window.addEventListener('mobile-back', back, true);
     return () => window.removeEventListener('mobile-back', back, true);
-  }, [dismiss, original, conflict]);
+  }, [dismiss, editorOpen, conflict]);
   return (
     <dialog
       ref={dialog}
       onCancel={(event) => {
         event.preventDefault();
-        if (original) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
+        if (editorOpen) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
         else dismiss();
       }}
       aria-label={displayName}
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
-      <div inert={!!original} className="viewer-area" {...handlers}>
+      <div inert={editorOpen} className="viewer-area" {...handlers}>
         {fallbackImage && (!missing || savedFrame) && (
           <img
             className="viewer-image transition-opacity data-[ready=true]:opacity-0"
@@ -812,14 +815,16 @@ function PhotoView({
           <Info />
         </button>
       </div>
-      {original && (
+      {editorOpen && (
         <MobileEditor
-          key={original.path}
-          path={original.path}
-          preview={previewImage || fallbackImage}
-          onClose={() => setOriginal(undefined)}
+          path={original?.path}
+          filename={displayName}
+          progress={progress === 'opening' ? undefined : progress}
+          preview={(previewState.ready && previewImage) || fallbackImage || undefined}
+          onClose={() => (original ? setOriginal(undefined) : dismiss())}
           onPersist={persist}
           onSave={async (adjustments, frame) => {
+            if (!original) return;
             setMessage('');
             try {
               const saved = await invoke<Saved>('mobile_immich_save', {
@@ -865,12 +870,12 @@ function PhotoView({
           {message.text}
         </div>
       )}
-      {!original && !info && downloading && (
+      {!editorOpen && !info && downloading && (
         <div className="viewer-sheet mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet">
           {progress !== undefined ? (
             <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
               <LoaderCircle size={18} className="animate-spin" />
-              {progress !== null && progress + '%'} {t('library.jobs.cancelDownload')}
+              {typeof progress === 'number' && progress + '%'} {t('library.jobs.cancelDownload')}
               <X />
             </button>
           ) : choices ? (
@@ -909,7 +914,7 @@ function PhotoView({
         </div>
       )}
       {/* Preserve the exact space used by the bar, review and any wrapped labels during downloads. */}
-      {!original && (
+      {!editorOpen && (
         <div
           className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
           inert={downloading || info}

@@ -66,6 +66,8 @@
       "pin": "Make available offline",
       "unpin": "Unpin offline photo"
     },
+    "loadingOriginal": "Loading original",
+    "preparingImage": "Preparing image…",
     "openFailed": "Could not open photo",
     "queue": {
       "saved": "Version saved locally and queued for upload to Immich."

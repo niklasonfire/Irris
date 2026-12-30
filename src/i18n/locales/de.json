@@ -66,6 +66,8 @@
       "pin": "Offline verfügbar machen",
       "unpin": "Offline-Markierung entfernen"
     },
+    "loadingOriginal": "Original wird geladen",
+    "preparingImage": "Bild wird vorbereitet …",
     "openFailed": "Foto konnte nicht geöffnet werden",
     "queue": {
       "saved": "Version lokal gespeichert. Der Upload zu Immich steht noch aus."

@@ -65,6 +65,8 @@
       "pin": "Padaryti pasiekiamą neprisijungus",
       "unpin": "Atsegti nuotrauką"
     },
+    "loadingOriginal": "Įkeliamas originalas",
+    "preparingImage": "Ruošiamas vaizdas…",
     "openFailed": "Nepavyko atverti nuotraukos",
     "queue": {
       "saved": "Versija išsaugota įrenginyje ir laukia įkėlimo į „Immich“."

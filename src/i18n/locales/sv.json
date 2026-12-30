@@ -65,6 +65,8 @@
       "pin": "Gör tillgänglig offline",
       "unpin": "Ta bort offlinemarkering"
     },
+    "loadingOriginal": "Läser in originalet",
+    "preparingImage": "Förbereder bilden…",
     "openFailed": "Kunde inte öppna fotot",
     "queue": {
       "saved": "Versionen har sparats lokalt och väntar på uppladdning till Immich."

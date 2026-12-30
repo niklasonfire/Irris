@@ -65,6 +65,8 @@
       "pin": "Disponibilizar offline",
       "unpin": "Desafixar foto offline"
     },
+    "loadingOriginal": "Carregando o original",
+    "preparingImage": "Preparando a imagem…",
     "openFailed": "Não foi possível abrir a foto",
     "queue": {
       "saved": "Versão guardada localmente e a aguardar envio para o Immich."

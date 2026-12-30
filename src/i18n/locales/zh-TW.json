@@ -65,6 +65,8 @@
       "pin": "設為離線可用",
       "unpin": "取消離線釘選"
     },
+    "loadingOriginal": "正在載入原圖",
+    "preparingImage": "正在準備影像…",
     "openFailed": "無法開啟相片",
     "queue": {
       "saved": "版本已儲存在裝置上，等待上傳至 Immich。"

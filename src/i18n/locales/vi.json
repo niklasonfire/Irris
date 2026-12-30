@@ -65,6 +65,8 @@
       "pin": "Cho phép dùng ngoại tuyến",
       "unpin": "Bỏ ghim ảnh ngoại tuyến"
     },
+    "loadingOriginal": "Đang tải ảnh gốc",
+    "preparingImage": "Đang chuẩn bị ảnh…",
     "openFailed": "Không thể mở ảnh",
     "queue": {
       "saved": "Đã lưu phiên bản trên thiết bị và đưa vào hàng đợi tải lên Immich."

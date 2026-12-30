@@ -65,6 +65,8 @@
       "pin": "Çevrimdışı kullanılabilir yap",
       "unpin": "Çevrimdışı sabitlemeyi kaldır"
     },
+    "loadingOriginal": "Orijinal yükleniyor",
+    "preparingImage": "Görüntü hazırlanıyor…",
     "openFailed": "Fotoğraf açılamadı",
     "queue": {
       "saved": "Sürüm cihaza kaydedildi ve Immich’e yüklenmeyi bekliyor."

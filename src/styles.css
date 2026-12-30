@@ -205,7 +205,7 @@
     margin-bottom: var(--bar);
   }
 
-  .editor-loading {
+  .viewer-header + .editor-loading {
     margin-bottom: calc(var(--bar) + var(--dock));
   }
 

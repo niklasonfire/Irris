@@ -65,6 +65,8 @@
       "pin": "オフラインで利用可能にする",
       "unpin": "オフラインの固定を解除"
     },
+    "loadingOriginal": "オリジナルを読み込み中",
+    "preparingImage": "画像を準備中…",
     "openFailed": "写真を開けませんでした",
     "queue": {
       "saved": "バージョンを端末に保存しました。Immich へのアップロード待ちです。"

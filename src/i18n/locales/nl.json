@@ -65,6 +65,8 @@
       "pin": "Offline beschikbaar maken",
       "unpin": "Offline vastzetten opheffen"
     },
+    "loadingOriginal": "Origineel laden",
+    "preparingImage": "Afbeelding voorbereiden…",
     "openFailed": "Kan foto niet openen",
     "queue": {
       "saved": "Versie lokaal opgeslagen en in de wachtrij voor upload naar Immich."

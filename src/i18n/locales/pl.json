@@ -65,6 +65,8 @@
       "pin": "Udostępnij offline",
       "unpin": "Odepnij zdjęcie offline"
     },
+    "loadingOriginal": "Wczytywanie oryginału",
+    "preparingImage": "Przygotowywanie obrazu…",
     "openFailed": "Nie można otworzyć zdjęcia",
     "queue": {
       "saved": "Wersja zapisana na urządzeniu oczekuje na przesłanie do Immich."

@@ -65,6 +65,8 @@
       "pin": "Guardar sin conexión",
       "unpin": "Quitar la marca sin conexión"
     },
+    "loadingOriginal": "Cargando el original",
+    "preparingImage": "Preparando la imagen…",
     "openFailed": "No se pudo abrir la foto",
     "queue": {
       "saved": "Versión guardada en el dispositivo y pendiente de subir a Immich."

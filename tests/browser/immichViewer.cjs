@@ -178,8 +178,8 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   await button('Reset Zoom').tap();
   assert.deepEqual(await bounds(preview), opened);
   await button('Edit Image').tap();
-  await button('Cancel Download').waitFor();
-  const downloading = await bounds(preview);
+  await editor.getByRole('status').waitFor();
+  const downloading = await bounds(image);
   await page.evaluate(() => window.finishDownload());
   await page.waitForFunction(() => !!window.finishLoad);
   const loading = await bounds(image);
@@ -188,12 +188,12 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
     function sample() {
       const { x, y, width, height } = dialog.querySelector('img').getBoundingClientRect();
       window.startupFrames.push({ x, y, width, height });
-      if (!dialog.querySelector('nav button:enabled')) requestAnimationFrame(sample);
+      if (!dialog.querySelector('nav button:last-child:enabled')) requestAnimationFrame(sample);
     }
     sample();
     window.finishLoad();
   });
-  await editor.locator('nav button:enabled').first().waitFor();
+  await editor.getByRole('button', { name: 'Export', disabled: false }).waitFor();
   const ready = await bounds(image);
   await button('Tools').tap();
   await button('Auto Adjust').tap();
@@ -210,8 +210,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   assert.ok(Math.abs(opened.y + opened.height / 2 - (top + bottom) / 2) < 0.5);
   assert.ok(Math.abs(opened.x + opened.width / 2 - viewport.width / 2) < 0.5);
   assert.ok(Math.abs(opened.height - height) < 0.5);
-  assert.deepEqual(downloading, opened);
-  for (const [phase, rect] of Object.entries({ loading, ...startup, ready, editing, confirmed })) {
+  for (const [phase, rect] of Object.entries({ downloading, loading, ...startup, ready, editing, confirmed })) {
     assert.ok(Math.abs(rect.x + rect.width / 2 - (expected.centerX ?? viewport.width / 2)) < 0.5, phase);
     assert.ok(Math.abs(rect.y - expected.y) < 0.5, phase + ' top ' + rect.y);
     assert.ok(Math.abs(rect.height - expected.height) < 0.5, phase);
@@ -219,7 +218,7 @@ async function checkPhotoPosition(t, viewport, insets, expected) {
   }
 }
 
-test('download keeps the centred viewer frame and editor startup uses the tool frame', async (t) => {
+test('download and preparation already use the final editor frame', async (t) => {
   await checkPhotoPosition(t, { width: 360, height: 810 }, { top: 34, bottom: 14 }, { y: 190.9, height: 270 });
 });
 

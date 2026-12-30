@@ -65,6 +65,8 @@
       "pin": "Desa per a ús sense connexió",
       "unpin": "Treu la marca sense connexió"
     },
+    "loadingOriginal": "S’està carregant l’original",
+    "preparingImage": "S’està preparant la imatge…",
     "openFailed": "No s’ha pogut obrir la foto",
     "queue": {
       "saved": "Versió desada localment i pendent de pujar a Immich."

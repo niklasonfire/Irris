@@ -16,6 +16,7 @@ import { ResourceAlert, useResources } from './MobileResources';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
+  CloudDownload,
   ChartNoAxesCombined,
   ArrowLeft,
   ArrowDownUp,
@@ -68,7 +69,9 @@ import {
 } from './MobileTools';
 
 interface MobileEditorProps extends OutputActions {
-  path: string;
+  path?: string;
+  filename?: string;
+  progress?: number | null;
   onCopyCreated?: (path: string) => void;
   preview?: string;
   onClose: () => void;
@@ -201,14 +204,17 @@ const badge = 'rounded-control bg-sheet/90 px-4 py-2';
 const alertStyle = 'absolute bottom-3 mx-4 rounded-control bg-sheet/95 p-3 text-center text-error';
 
 export default function MobileEditor(props: MobileEditorProps) {
-  const { path, preview, onClose } = props;
+  const { path, preview, onClose, filename, progress } = props;
+  const [rendered, setRendered] = useState(false);
+  const opening = filename !== undefined && !rendered;
   const { t } = useTranslation();
   const [session, setSession] = useState<Session>();
   const [failed, setFailed] = useState<string>();
   useEffect(() => {
+    if (!path) return;
     let active = true;
     let stage = t('settings.processing.imageCache');
-    async function open() {
+    async function open(path: string) {
       await clearSessionCaches();
       if (!active) return;
       stage = t('editor.metadata.title');
@@ -233,7 +239,7 @@ export default function MobileEditor(props: MobileEditorProps) {
       steps[steps.length - 1].state = base;
       setSession({ image, steps });
     }
-    void open().catch((error) => {
+    void open(path).catch((error) => {
       if (active) {
         const detail = [stage, failureDetail(error)].filter(Boolean).join(' · ');
         setFailed(detail);
@@ -245,14 +251,14 @@ export default function MobileEditor(props: MobileEditorProps) {
     };
   }, [path, t]);
   useEffect(() => {
-    if (session) return;
+    if (session && !opening) return;
     function back(event: Event) {
       event.preventDefault();
       onClose();
     }
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [session, onClose]);
+  }, [session, opening, onClose]);
   return (
     <div
       role="dialog"
@@ -260,9 +266,27 @@ export default function MobileEditor(props: MobileEditorProps) {
       aria-label={t('contextMenus.editor.editImage')}
       className="photo-screen z-20 flex select-none"
     >
-      {session ? (
-        <Studio {...props} session={session} />
-      ) : (
+      {opening && (
+        <OpeningEditor
+          preparing={!!path || progress === 100}
+          filename={filename}
+          preview={preview}
+          progress={progress}
+          onClose={onClose}
+          failed={failed}
+        />
+      )}
+      {session && path && (
+        <Studio
+          {...props}
+          path={path}
+          session={session}
+          opening={opening}
+          onRendered={() => setRendered(true)}
+          onFailure={setFailed}
+        />
+      )}
+      {!session && !opening && (
         <>
           <div className="viewer-header">
             <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={onClose}>
@@ -293,6 +317,109 @@ export default function MobileEditor(props: MobileEditorProps) {
   );
 }
 
+function OpeningEditor({
+  preparing,
+  filename,
+  preview,
+  progress,
+  onClose,
+  failed,
+}: Pick<MobileEditorProps, 'filename' | 'preview' | 'progress' | 'onClose'> & { preparing: boolean; failed?: string }) {
+  const { t } = useTranslation();
+  const [order] = useToolOrder();
+  const aiDisabled = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  return (
+    <div className="safe-area absolute inset-0 flex flex-col">
+      <header className="screen-header gap-0">
+        <button className={iconButton} aria-label={t('modals.confirm.cancel')} onClick={onClose}>
+          <ArrowLeft className="rtl:rotate-180" />
+        </button>
+        <span className="mx-2 flex-1 truncate">{filename}</span>
+        {[ChartNoAxesCombined, Undo2, Redo2, History].map((Icon, i) => (
+          <span key={i} className="icon-button opacity-40" aria-hidden="true">
+            <Icon />
+          </span>
+        ))}
+      </header>
+      <div className="editor-workspace">
+        <div className="viewer-area editor-loading">
+          {preview && (
+            <img
+              className="viewer-image"
+              src={preview}
+              alt=""
+              onLoad={({ currentTarget }) => setPreviewAspect(currentTarget)}
+            />
+          )}
+          {failed ? (
+            <p role="alert" className={alertStyle}>
+              {t('mobile.openFailed')} · {failed}
+            </p>
+          ) : (
+            <div
+              role="status"
+              className="absolute inset-x-0 top-0 flex min-h-8 items-center justify-center gap-2 bg-panel px-4 py-1 text-[13px] font-medium"
+            >
+              {preparing ? (
+                <>
+                  <LoaderCircle size={18} className="animate-spin" />
+                  {t('mobile.preparingImage')}
+                </>
+              ) : (
+                <>
+                  <CloudDownload size={18} />
+                  {t('mobile.loadingOriginal')}
+                  {typeof progress === 'number' && (
+                    <>
+                      <strong className="tabular-nums">{progress} %</strong>
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-neutral-600">
+                        <span className="block h-full bg-marker" style={{ width: progress + '%' }} />
+                      </span>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="editor-controls" inert>
+          {order !== undefined && <ToolShortcuts order={order} aiDisabled={aiDisabled} openTool={() => {}} />}
+        </div>
+      </div>
+      <EditorNav />
+    </div>
+  );
+}
+
+function EditorNav({
+  openLooks,
+  openTools,
+  openExport,
+}: {
+  openLooks?: () => void;
+  openTools?: () => void;
+  openExport?: () => void;
+}) {
+  const { t } = useTranslation();
+  const nav = [
+    { label: looks.label, Icon: looks.Icon, action: openLooks },
+    { label: 'mobile.studio.tools', Icon: LayoutGrid, action: openTools },
+    { label: 'export.title', Icon: Upload, action: openExport },
+  ] as const;
+  return (
+    <nav className="bottom-bar">
+      {nav.map(({ label, Icon, action }) => (
+        <button key={label} disabled={!action} className="px-1 active:bg-control" onClick={action}>
+          <span className="bottom-bar-icon">
+            <Icon size={22} />
+          </span>
+          <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const parameterHeight = 44;
 const display = (p: Parameter, a: Adjustments) =>
@@ -315,6 +442,9 @@ type Gesture = Point & {
 };
 
 function Studio({
+  opening,
+  onRendered,
+  onFailure,
   path,
   session,
   preview,
@@ -323,7 +453,13 @@ function Studio({
   onCopyCreated,
   onSave,
   ...actions
-}: MobileEditorProps & { session: Session }) {
+}: MobileEditorProps & {
+  path: string;
+  session: Session;
+  opening: boolean;
+  onRendered: () => void;
+  onFailure: (detail: string) => void;
+}) {
   const { t } = useTranslation();
   const { image } = session;
   const [steps, setSteps] = useState(session.steps);
@@ -416,7 +552,10 @@ function Studio({
     [tool, draft, resources.revision, details.revision, showClipping],
   );
   const { frame, before, failed } = usePreview(shown, dragging, original, resolution, image, path, analytics);
-  const ready = !!frame && !failed && !saving && !pending;
+  useEffect(() => {
+    if (opening && failed) onFailure(failed);
+  }, [opening, failed, onFailure]);
+  const ready = !opening && !!frame && !failed && !saving && !pending;
   const confirmable =
     ready &&
     !details.message &&
@@ -470,6 +609,7 @@ function Studio({
     } else onClose();
   }
   useEffect(() => {
+    if (opening) return;
     function back(event: Event) {
       event.preventDefault();
       cancel();
@@ -640,11 +780,6 @@ function Studio({
       setScale(view.scale);
     }
   }
-  const nav = [
-    { label: looks.label, Icon: looks.Icon, action: () => openTool(looks) },
-    { label: 'mobile.studio.tools', Icon: LayoutGrid, action: () => setSheet('tools') },
-    { label: 'export.title', Icon: Upload, action: () => setSheet('export') },
-  ] as const;
   const titles = {
     tools: 'mobile.studio.tools',
     order: 'mobile.toolOrder.title',
@@ -661,9 +796,9 @@ function Studio({
   return (
     <>
       <div
-        inert={!!sheet || saving}
-        aria-hidden={!!sheet}
-        className="editor-studio relative isolate flex min-h-0 flex-1 flex-col"
+        inert={opening || !!sheet || saving}
+        aria-hidden={opening || !!sheet}
+        className={'editor-studio relative isolate flex min-h-0 flex-1 flex-col' + (opening ? ' invisible' : '')}
       >
         <header
           className="screen-header touch-none gap-0"
@@ -789,13 +924,19 @@ function Studio({
                 transform: 'translate(' + horizontalPosition(view) + 'px,' + view.y + 'px) scale(' + view.scale + ')',
               }}
             >
-              {(frame || preview) && (
+              {(frame || (!opening && preview)) && (
                 <img
                   className="pointer-events-none absolute inset-0 h-full w-full object-contain"
                   src={frame?.url ?? preview}
+                  onError={() => {
+                    if (opening && frame) onFailure('JPEG');
+                  }}
                   alt=""
                   onLoad={({ currentTarget: img }) => {
-                    if (frame) setAspect(img.naturalWidth / img.naturalHeight);
+                    if (frame) {
+                      setAspect(img.naturalWidth / img.naturalHeight);
+                      if (opening) onRendered();
+                    }
                   }}
                 />
               )}
@@ -957,16 +1098,11 @@ function Studio({
             </button>
           </footer>
         ) : (
-          <nav className="bottom-bar">
-            {nav.map(({ label, Icon, action }) => (
-              <button key={label} disabled={!ready} className="px-1 active:bg-control" onClick={action}>
-                <span className="bottom-bar-icon">
-                  <Icon size={22} />
-                </span>
-                <span className="max-w-full [overflow-wrap:anywhere]">{t(label)}</span>
-              </button>
-            ))}
-          </nav>
+          <EditorNav
+            openLooks={ready ? () => openTool(looks) : undefined}
+            openTools={ready ? () => setSheet('tools') : undefined}
+            openExport={ready ? () => setSheet('export') : undefined}
+          />
         )}
       </div>
       {sheet && (

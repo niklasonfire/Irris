@@ -65,6 +65,8 @@
       "pin": "Zpřístupnit offline",
       "unpin": "Zrušit připnutí offline"
     },
+    "loadingOriginal": "Načítání originálu",
+    "preparingImage": "Příprava obrázku…",
     "openFailed": "Fotku nelze otevřít",
     "queue": {
       "saved": "Verze je uložená v zařízení a čeká na nahrání do Immich."

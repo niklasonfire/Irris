@@ -43,7 +43,7 @@ export function ActionFeedback({ message, error, failed, undo, retry }: ActionNo
         )}
       </span>
       {(retry || undo) && (
-        <div className="flex max-w-[48%] shrink-0 flex-wrap justify-end gap-x-2 font-semibold">
+        <div className="flex max-w-[42vw] shrink-0 flex-wrap justify-end gap-x-2 font-semibold">
           {retry && (
             <button className="px-1" onClick={retry}>
               {t('ui.errors.retry')}

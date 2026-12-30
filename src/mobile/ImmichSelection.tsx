@@ -6,7 +6,7 @@ import { ImmichActions } from './ImmichActions';
 
 export const SelectionMode = createContext<(selecting: boolean) => void>(() => {});
 
-export function useImmichSelection(items: GalleryItem[]) {
+export function useImmichSelection(items: GalleryItem[], compact = false) {
   const { t } = useTranslation();
   const setSelecting = useContext(SelectionMode);
   const [picked, setPicked] = useState<Set<string>>();
@@ -39,7 +39,7 @@ export function useImmichSelection(items: GalleryItem[]) {
         aria-label={t('mobile.selection.select')}
         onClick={() => setPicked(new Set())}
       >
-        <Cloud size={18} className="shrink-0" aria-hidden />
+        {!compact && <Cloud size={18} className="shrink-0" aria-hidden />}
         {t('library.tooltips.select')}
       </button>
     ),

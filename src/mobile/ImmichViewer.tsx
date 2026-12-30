@@ -61,7 +61,7 @@ interface ViewerProps {
   onSaved: (saved: Saved) => void;
   scope: string;
   navigate: (id: string, step: number, select: (photo?: Photo) => void) => void;
-  children: (open: (photo?: Photo, stack?: boolean) => void) => ReactNode;
+  children: (open: (photo?: Photo, stack?: boolean) => void, viewing: boolean) => ReactNode;
 }
 
 export function ImmichViewer({
@@ -106,7 +106,7 @@ export function ImmichViewer({
   });
   return (
     <>
-      {children(select)}
+      {children(select, !!photo)}
       {photo && (
         <ViewerSession
           key={scope}

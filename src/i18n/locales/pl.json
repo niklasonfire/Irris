@@ -123,6 +123,21 @@
       "edit": "Edytuj tę wersję",
       "stack": "Stos",
       "unlinked": "Brak powiązanej migawki"
+    },
+    "organize": {
+      "archive": "Archiwum",
+      "archiveAction": "Archiwizuj",
+      "unarchive": "Przywróć z archiwum",
+      "trash": "Kosz",
+      "archived": "Zarchiwizowano",
+      "unarchived": "Przywrócono z archiwum",
+      "move": "Przenieś do kosza",
+      "confirm": "Przenieść zaznaczone elementy ({{number}}) do kosza Immich? Lokalne kopie i pozostałe wersje zostaną zachowane.",
+      "trashed": "Przeniesiono do kosza",
+      "restore": "Przywróć",
+      "restored": "Przywrócono",
+      "pending": "Najpierw zsynchronizuj oczekujące zmiany.",
+      "unsupported": "Kosz Immich jest niedostępny."
     }
   }
 }

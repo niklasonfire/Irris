@@ -405,7 +405,7 @@ export function ImmichLibrary({
     archive,
     stacks,
   ]);
-  const selection = useImmichSelection(items);
+  const selection = useImmichSelection(items, !!collection);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;
@@ -506,7 +506,7 @@ export function ImmichLibrary({
         navigate={navigate}
         onSaved={applySaved}
       >
-        {(open) => (
+        {(open, viewing) => (
           <>
             {local?.viewer(
               (step) => navigate(local.selected!, step, open),
@@ -632,9 +632,11 @@ export function ImmichLibrary({
               {busy && (
                 <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
               )}
-              <ActionNotices selection>
-                <ArchiveFeedback />
-              </ActionNotices>
+              {!viewing && (
+                <ActionNotices selection>
+                  <ArchiveFeedback />
+                </ActionNotices>
+              )}
               {selection.actions(scope, offline, albumId)}
               {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
             </div>

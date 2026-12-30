@@ -133,7 +133,7 @@
       "archived": "Archiviert",
       "unarchived": "Aus Archiv geholt",
       "move": "In den Papierkorb",
-      "confirm": "Anzahl der Fotos oder Versionen für den Immich-Papierkorb: {{number}}. Lokale Dateien und andere Versionen bleiben erhalten.",
+      "confirm": "Auswahl ({{number}}) in den Immich-Papierkorb verschieben? Lokale Dateien und andere Versionen bleiben erhalten.",
       "trashed": "Im Papierkorb",
       "restore": "Wiederherstellen",
       "restored": "Wiederhergestellt",

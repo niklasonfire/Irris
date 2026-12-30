@@ -123,6 +123,21 @@
       "edit": "이 버전 편집",
       "stack": "스택",
       "unlinked": "연결된 스냅샷 없음"
+    },
+    "organize": {
+      "archive": "보관함",
+      "archiveAction": "보관",
+      "unarchive": "보관 취소",
+      "trash": "휴지통",
+      "archived": "보관했습니다",
+      "unarchived": "보관을 취소했습니다",
+      "move": "휴지통으로 이동",
+      "confirm": "선택한 항목 {{number}}개를 Immich 휴지통으로 이동할까요? 기기의 사본과 다른 버전은 유지됩니다.",
+      "trashed": "휴지통으로 이동했습니다",
+      "restore": "복원",
+      "restored": "복원했습니다",
+      "pending": "먼저 대기 중인 편집 내용을 동기화하세요.",
+      "unsupported": "Immich 휴지통을 사용할 수 없습니다."
     }
   }
 }

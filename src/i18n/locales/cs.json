@@ -123,6 +123,21 @@
       "edit": "Upravit tuto verzi",
       "stack": "Stoh",
       "unlinked": "Žádný propojený snímek"
+    },
+    "organize": {
+      "archive": "Archiv",
+      "archiveAction": "Archivovat",
+      "unarchive": "Vyjmout z archivu",
+      "trash": "Koš",
+      "archived": "Archivováno",
+      "unarchived": "Vyjmuto z archivu",
+      "move": "Přesunout do koše",
+      "confirm": "Přesunout výběr ({{number}}) do koše Immich? Místní kopie a ostatní verze zůstanou zachovány.",
+      "trashed": "Přesunuto do koše",
+      "restore": "Obnovit",
+      "restored": "Obnoveno",
+      "pending": "Nejprve synchronizujte čekající úpravy.",
+      "unsupported": "Koš Immich není dostupný."
     }
   }
 }

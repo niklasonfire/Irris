@@ -123,6 +123,21 @@
       "edit": "このバージョンを編集",
       "stack": "スタック",
       "unlinked": "関連付けられたスナップショットはありません"
+    },
+    "organize": {
+      "archive": "アーカイブ",
+      "archiveAction": "アーカイブする",
+      "unarchive": "アーカイブを解除",
+      "trash": "ゴミ箱",
+      "archived": "アーカイブしました",
+      "unarchived": "アーカイブを解除しました",
+      "move": "ゴミ箱に移動",
+      "confirm": "選択した {{number}} 件を Immich のゴミ箱に移動しますか？端末上のコピーと他のバージョンは残ります。",
+      "trashed": "ゴミ箱に移動しました",
+      "restore": "復元",
+      "restored": "復元しました",
+      "pending": "まず保留中の編集を同期してください。",
+      "unsupported": "Immich のゴミ箱は利用できません。"
     }
   }
 }

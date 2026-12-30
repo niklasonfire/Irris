@@ -123,6 +123,21 @@
       "edit": "Redigera den här versionen",
       "stack": "Stapel",
       "unlinked": "Ingen länkad ögonblicksbild"
+    },
+    "organize": {
+      "archive": "Arkiv",
+      "archiveAction": "Arkivera",
+      "unarchive": "Ta bort från arkivet",
+      "trash": "Papperskorg",
+      "archived": "Arkiverat",
+      "unarchived": "Borttaget från arkivet",
+      "move": "Flytta till papperskorgen",
+      "confirm": "Flytta markeringen ({{number}}) till papperskorgen i Immich? Lokala kopior och andra versioner finns kvar.",
+      "trashed": "Flyttat till papperskorgen",
+      "restore": "Återställ",
+      "restored": "Återställt",
+      "pending": "Synkronisera väntande redigeringar först.",
+      "unsupported": "Papperskorgen i Immich är inte tillgänglig."
     }
   }
 }

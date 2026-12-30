@@ -123,6 +123,21 @@
       "edit": "Modifier cette version",
       "stack": "Pile",
       "unlinked": "Aucun instantané associé"
+    },
+    "organize": {
+      "archive": "Archives",
+      "archiveAction": "Archiver",
+      "unarchive": "Désarchiver",
+      "trash": "Corbeille",
+      "archived": "Archivage effectué",
+      "unarchived": "Désarchivage effectué",
+      "move": "Mettre à la corbeille",
+      "confirm": "Mettre la sélection ({{number}}) dans la corbeille d’Immich ? Les copies locales et les autres versions seront conservées.",
+      "trashed": "Déplacement vers la corbeille effectué",
+      "restore": "Restaurer",
+      "restored": "Restauration effectuée",
+      "pending": "Synchronisez d’abord les modifications en attente.",
+      "unsupported": "La corbeille d’Immich est indisponible."
     }
   }
 }

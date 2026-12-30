@@ -123,6 +123,21 @@
       "edit": "Edita aquesta versió",
       "stack": "Pila",
       "unlinked": "Cap instantània vinculada"
+    },
+    "organize": {
+      "archive": "Arxiu",
+      "archiveAction": "Arxiva",
+      "unarchive": "Desarxiva",
+      "trash": "Paperera",
+      "archived": "S’ha arxivat",
+      "unarchived": "S’ha desarxivat",
+      "move": "Mou a la paperera",
+      "confirm": "Vols moure la selecció ({{number}}) a la paperera de l’Immich? Es conservaran les còpies locals i les altres versions.",
+      "trashed": "S’ha mogut a la paperera",
+      "restore": "Restaura",
+      "restored": "S’ha restaurat",
+      "pending": "Sincronitza primer els canvis pendents.",
+      "unsupported": "La paperera de l’Immich no està disponible."
     }
   }
 }

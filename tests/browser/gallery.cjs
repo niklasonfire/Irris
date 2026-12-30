@@ -176,6 +176,42 @@ test('slow downloads prioritize visible photos on jumps and reverse the three-sc
   assert.equal(await page.evaluate(() => window.requested.filter((id) => id === '165').length), 1);
 });
 
+test('the timeline frees the photo edge when idle, returns on scroll and stays visible while dragging', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(installBackend, true);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const rail = page.getByRole('slider');
+  await rail.waitFor();
+  const idle = () =>
+    page.waitForFunction(() => {
+      const style = getComputedStyle(document.querySelector('input[type="range"]'));
+      return style.opacity === '0' && style.pointerEvents === 'none';
+    });
+  await idle();
+  const grid = page.locator('div.touch-pan-y').first();
+  await grid.evaluate((el) => (el.scrollTop = 500));
+  await page.waitForFunction(() => {
+    const style = getComputedStyle(document.querySelector('input[type="range"]'));
+    return Number(style.opacity) > 0 && style.pointerEvents !== 'none';
+  });
+  const { x, y, width, height } = await rail.boundingBox();
+  assert.ok(width >= 48);
+  await page.mouse.move(x + width - 12, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 12, y + height - 8);
+  await page.getByText('December 2025', { exact: true }).waitFor();
+  await page.waitForTimeout(2000);
+  assert.equal(await rail.evaluate((el) => getComputedStyle(el).opacity), '1');
+  await page.mouse.up();
+  await page.getByRole('heading', { name: 'December 31, 2025' }).waitFor();
+  await idle();
+  await rail.press('Home');
+  await page.getByRole('heading', { name: 'January 31, 2026' }).waitFor();
+});
+
 test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer and selection', async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());

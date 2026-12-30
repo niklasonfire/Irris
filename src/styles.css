@@ -82,6 +82,12 @@
 }
 
 @layer components {
+  /* The native WebView track ignores padding. Centre it with the thumb in the padded hit area. */
+  .time-rail {
+    background: linear-gradient(var(--color-muted), var(--color-muted)) center / 4px 100% no-repeat content-box;
+    filter: drop-shadow(0 0 1px black);
+  }
+
   .gallery-action {
     @apply flex min-h-16 min-w-touch flex-[1_1_min-content] flex-col items-center justify-start gap-1 rounded-xl bg-control px-1 pt-3 pb-2 text-center leading-4 transition-colors active:bg-line;
     overflow-wrap: break-word;

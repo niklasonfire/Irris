@@ -22,8 +22,10 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import irrisIcon from '../assets/irris.svg';
-import { productName } from '../../src-tauri/tauri.conf.json';
-import { CircleUserRound, Images, LoaderCircle, Library, Search } from 'lucide-react';
+import { productName, version } from '../../src-tauri/tauri.conf.json';
+import { version as rapidRawVersion } from '../../.rapidraw/src-tauri/tauri.conf.json';
+import rapidRawRevision from '../../.rapidraw/.source-revision?raw';
+import { CircleUserRound, Images, Info, LoaderCircle, Library, Search } from 'lucide-react';
 import { useSettingsStore } from '@rapidraw/store/useSettingsStore';
 import type { AppSettings } from '@rapidraw/types/settings';
 import { Invokes } from '@rapidraw/types/invokes';
@@ -399,6 +401,18 @@ export default function MobileApp() {
           {profile && <LoadingAnimationSettings />}
           {profile && <MobileAiSettings />}
           {profile && updates.settings}
+          {profile && (
+            <section className="settings-group select-text">
+              <h2>
+                <Info />
+                {productName}
+              </h2>
+              <p>{t('library.splash.version', { version: import.meta.env.IRRIS_VERSION_NAME ?? version })}</p>
+              <p dir="ltr" className="text-sm text-muted">
+                {t('library.splash.brand') + ' ' + rapidRawVersion + ' · ' + rapidRawRevision.slice(0, 8)}
+              </p>
+            </section>
+          )}
         </section>
       )}
       <nav hidden={selecting} inert={!!selected} className="bottom-bar">

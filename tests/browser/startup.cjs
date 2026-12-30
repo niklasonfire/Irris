@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
 
 function installBackend(mode) {
   window.connections = 0;
@@ -102,6 +103,23 @@ test('cached photos scroll and open before the server replies', async (t) => {
   await page.evaluate(() => window.finishConnect());
   await page.getByRole('button', { name: 'new.jpg' }).waitFor({ state: 'attached' });
   assert.equal(await photo.count(), 1);
+});
+
+test('the offline profile identifies the installed build and its pinned RapidRAW source', async (t) => {
+  const page = await start(t, 'offline');
+  await page.evaluate(() => window.finishConnect());
+  await buttons(page)('Immich').click();
+  const version =
+    process.env.IRRIS_UNSIGNED_RELEASE === 'true'
+      ? process.env.IRRIS_VERSION_NAME
+      : require('../../src-tauri/tauri.conf.json').version;
+  const revision = execFileSync('git', ['rev-parse', ':vendor/rapidraw'], { encoding: 'utf8' }).slice(0, 8);
+  const core = require('../../vendor/rapidraw/src-tauri/tauri.conf.json').version;
+  const info = page.getByRole('heading', { name: 'Irris', level: 2 }).locator('..');
+  await info.getByText('Version ' + version, { exact: true }).waitFor();
+  await info.getByText(`RapidRAW ${core} · ${revision}`, { exact: true }).waitFor();
+  await buttons(page)('Preview').click();
+  assert.ok(await info.getByText('Version ' + version, { exact: true }).isVisible());
 });
 
 test('offline startup keeps the saved photos and local imports', async (t) => {

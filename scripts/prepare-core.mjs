@@ -47,6 +47,7 @@ try {
     pin,
     'src',
     'src-tauri/Cargo.toml',
+    'src-tauri/tauri.conf.json',
     'src-tauri/src',
     'src-tauri/icc',
     'src-tauri/resources',

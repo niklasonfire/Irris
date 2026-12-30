@@ -20,6 +20,7 @@ import {
   createContext,
   useContext,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -659,7 +660,7 @@ export function ImmichLibrary({
                 </ActionNotices>
               )}
               {selection.actions(scope, offline, albumId)}
-              {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
+              {showTimeRail && <TimeRail grid={grid} months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
             </div>
           </>
         )}
@@ -669,16 +670,37 @@ export function ImmichLibrary({
 }
 
 function TimeRail({
+  grid,
   months,
   visibleMonth,
   jump,
 }: {
+  grid: RefObject<HTMLDivElement | null>;
   months: string[];
   visibleMonth: string;
   jump: (index: number) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [drag, setDrag] = useState<number>();
+  const [visible, setVisible] = useState(true);
+  const dragging = drag !== undefined;
+  useEffect(() => {
+    const node = grid.current;
+    if (!node || dragging) return;
+    let timer: number;
+    function show() {
+      setVisible(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setVisible(false), 1500);
+    }
+    show();
+    node.addEventListener('scroll', show);
+    return () => {
+      node.removeEventListener('scroll', show);
+      clearTimeout(timer);
+    };
+  }, [grid, dragging]);
+
   const selected = drag ?? Math.max(0, months.indexOf(visibleMonth));
   const monthLabel =
     months[selected] &&
@@ -702,7 +724,11 @@ function TimeRail({
         dir="ltr"
         aria-label={t('immich.section.timeline')}
         aria-valuetext={monthLabel}
-        className="absolute top-[5%] right-0 h-[90%] w-8 touch-none opacity-60 [writing-mode:vertical-lr] active:opacity-100"
+        className={clsx(
+          'time-rail slider-input absolute top-[5%] right-0 h-[90%] w-touch touch-none appearance-none pl-6 [writing-mode:vertical-lr]',
+          'focus-visible:pointer-events-auto focus-visible:opacity-100 motion-safe:transition-opacity',
+          dragging ? 'opacity-100' : visible ? 'opacity-60' : 'pointer-events-none opacity-0',
+        )}
         min={0}
         max={months.length - 1}
         value={selected}

@@ -6,6 +6,12 @@ import tailwindcss from '@tailwindcss/vite';
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(() => ({
+  // Match Android's versionName override for both local previews and CI releases.
+  define: {
+    'import.meta.env.IRRIS_VERSION_NAME': JSON.stringify(
+      process.env.IRRIS_UNSIGNED_RELEASE === 'true' ? process.env.IRRIS_VERSION_NAME : null,
+    ),
+  },
   resolve: { alias: { '@rapidraw': fileURLToPath(new URL('./.rapidraw/src', import.meta.url)) } },
   plugins: [tailwindcss(), react()],
 

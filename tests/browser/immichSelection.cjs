@@ -161,6 +161,41 @@ test('holding at an edge keeps extending the range past virtual rows until relea
   assert.equal(await count.innerText(), afterRelease);
 });
 
+test('a stationary hold at the top scrolls back and restores the previous picks on focus loss', async (t) => {
+  const { page, button } = await openLibrary(t, { many: true });
+  await longPress(page, button('a.jpg'));
+  const start = button('11.jpg');
+  await start.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const { x, y, width } = await start.boundingBox();
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: x + width / 2, y: y + 8 }],
+  });
+  await button('5.jpg', true).waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.getByText('1 selected').waitFor();
+  await button('a.jpg', true).waitFor();
+});
+
+test('the lift position includes the last photo even without a final move event', async (t) => {
+  const { page, button } = await openLibrary(t);
+  const start = button('a.jpg');
+  const end = await center(button('c.jpg'));
+  // Chromium's touch driver always lifts at the previous move position.
+  await start.evaluate(async (target, end) => {
+    const point = (x, y) => new Touch({ target, identifier: 1, clientX: x, clientY: y });
+    const { x, y, width, height } = target.getBoundingClientRect();
+    target.dispatchEvent(
+      new TouchEvent('touchstart', { bubbles: true, touches: [point(x + width / 2, y + height / 2)] }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [point(end.x, end.y)] }));
+  }, end);
+  await page.getByText('3 selected').waitFor();
+});
+
 test('the same row stays in place when selecting and going back in a scrolled gallery', async (t) => {
   const { page, button } = await openLibrary(t, { many: true });
   for (const id of ['9.jpg', '90.jpg']) {

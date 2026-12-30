@@ -23,7 +23,7 @@ export function useImmichSelection(
       ),
     [days],
   );
-  const holding = useSelectionGesture(grid, available, picked, setPicked, localSelection);
+  const enteringSelection = useSelectionGesture(grid, available, picked, setPicked, localSelection);
   if (picked && available.length === 0) setPicked(undefined);
   const photos = useMemo(() => available.filter(({ id }) => picked?.has(id)), [available, picked]);
 
@@ -45,7 +45,7 @@ export function useImmichSelection(
   return {
     selecting,
     available,
-    hideControls: selecting && !holding,
+    hideControls: selecting && !enteringSelection,
     header: selecting && (
       <div className="screen-header">
         <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => setPicked(undefined)}>

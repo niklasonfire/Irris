@@ -6,6 +6,11 @@ interface Range {
   before?: Set<string>;
 }
 
+function selectableTile(target: EventTarget | null) {
+  if (!(target instanceof Element) || target.closest('[data-stack]')) return;
+  return target.closest<HTMLElement>('[data-selectable]');
+}
+
 export function useSelectionGesture(
   grid: RefObject<HTMLDivElement | null>,
   photos: Photo[],
@@ -42,10 +47,9 @@ export function useSelectionGesture(
 
     function keyboard(event: KeyboardEvent) {
       if (!event.shiftKey || event.key !== ' ' || event.repeat) return;
-      const target = event.target as HTMLElement;
-      const tile = target.closest<HTMLElement>('[data-selectable]');
+      const tile = selectableTile(event.target);
       const id = tile?.dataset.selectable;
-      if (!id || target.closest('[data-stack]')) return;
+      if (!id) return;
       event.preventDefault();
       select({ start: id, before: currentPicks() }, id);
       requestAnimationFrame(() =>
@@ -56,19 +60,24 @@ export function useSelectionGesture(
     function start(event: TouchEvent) {
       finish?.(true);
       const target = event.target as HTMLElement;
-      const id = target.closest<HTMLElement>('[data-selectable]')?.dataset.selectable;
-      if (!id || event.touches.length !== 1 || target.closest('[data-stack]')) return;
+      const id = selectableTile(target)?.dataset.selectable;
+      if (!id || event.touches.length !== 1) return;
 
-      const { clientX, clientY } = event.touches[0];
+      const origin = event.touches[0];
+      let finger = origin;
       const controller = new AbortController();
       const { signal } = controller;
       let range: Range | undefined;
+      let interrupted = false;
       let last = id;
       let frame = 0;
       let previous = 0;
       const timer = window.setTimeout(() => {
         range = begin(id);
-        if (range) select(range, id);
+        if (!range) return;
+        select(range, id);
+        previous = performance.now();
+        frame = requestAnimationFrame(track);
       }, 420);
 
       finish = (cancel = false) => {
@@ -82,29 +91,34 @@ export function useSelectionGesture(
         }
       };
       function move(e: TouchEvent) {
-        const { clientX: x, clientY: y } = e.touches[0];
+        if (interrupted) return;
+        finger = e.touches[0];
         if (!range) {
-          if (Math.hypot(x - clientX, y - clientY) > 9) finish?.();
+          if (Math.hypot(finger.clientX - origin.clientX, finger.clientY - origin.clientY) > 9) finish?.();
           return;
         }
         if (e.cancelable) e.preventDefault();
         cancelAnimationFrame(frame);
-        track(x, y, performance.now());
+        track(performance.now());
       }
-      function track(x: number, y: number, now: number) {
+      function track(now: number) {
         if (!range) return;
+        const { clientY: y } = finger;
         const { top, bottom } = node.getBoundingClientRect();
         const edge = 36;
         const direction = Math.max(0, y - bottom + edge) - Math.max(0, top + edge - y);
         if (direction) {
           const speed = Math.max(-1, Math.min(1, direction / edge)) * 0.6;
           node.scrollTop += speed * Math.max(0, Math.min(now - previous, 32));
-          frame = requestAnimationFrame((time) => track(x, y, time));
+          frame = requestAnimationFrame(track);
         }
         previous = now;
-        const tile = document
-          .elementFromPoint(x, Math.max(top + 2, Math.min(bottom - 2, y)))
-          ?.closest<HTMLElement>('[data-selectable]');
+        extend(finger.clientX, Math.max(top + 2, Math.min(bottom - 2, y)));
+      }
+
+      function extend(x: number, y: number) {
+        if (!range) return;
+        const tile = selectableTile(document.elementFromPoint(x, y));
         const end = tile?.dataset.selectable;
         if (end && end !== last && node.contains(tile)) {
           last = end;
@@ -117,7 +131,9 @@ export function useSelectionGesture(
       target.addEventListener(
         'touchend',
         (e) => {
-          if (range && e.cancelable) e.preventDefault();
+          if ((range || interrupted) && e.cancelable) e.preventDefault();
+          const lift = e.changedTouches[0];
+          if (lift) extend(lift.clientX, lift.clientY);
           finish?.();
         },
         { signal },
@@ -131,18 +147,29 @@ export function useSelectionGesture(
       );
       target.addEventListener('touchcancel', () => finish?.(true), { signal });
       target.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+      window.addEventListener(
+        'blur',
+        () => {
+          if (!range) return finish?.();
+          // Keep the touchend listener to suppress the tap after an interrupted hold.
+          interrupted = true;
+          cancelAnimationFrame(frame);
+          setEntering(false);
+          setPicked(range.before);
+          range = undefined;
+        },
+        { signal, once: true },
+      );
     }
     const stop = () => finish?.();
     node.addEventListener('keydown', keyboard);
     node.addEventListener('touchstart', start);
     window.addEventListener('mobile-back', stop);
-    window.addEventListener('blur', stop);
     return () => {
       stop();
       node.removeEventListener('keydown', keyboard);
       node.removeEventListener('touchstart', start);
       window.removeEventListener('mobile-back', stop);
-      window.removeEventListener('blur', stop);
     };
   }, [grid, disabled, setPicked]);
   return entering;

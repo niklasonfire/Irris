@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Изменения сохранены. Предпросмотр в Immich недоступен.",
     "remoteUnavailable": "Фото недоступно. Проверьте подключение к Immich.",
     "search": "Поиск",
+    "selection": {
+      "select": "Выбрать фото Immich",
+      "count": "Выбрано {{number}}",
+      "hint": "Нажимайте на фотографии для выбора.",
+      "mixed": "В избранном только часть фото"
+    },
     "storage": {
       "exportPair": "Экспорт фото и .rrdata",
       "importPair": "Импортировать с {{name}}.rrdata",

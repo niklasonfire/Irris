@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "編集を保存しました。Immich のプレビューを表示できません。",
     "remoteUnavailable": "写真を表示できません。Immich への接続を確認してください。",
     "search": "検索",
+    "selection": {
+      "select": "Immich の写真を選択",
+      "count": "{{number}} 枚選択中",
+      "hint": "写真をタップして選択します。",
+      "mixed": "一部の写真がお気に入りです"
+    },
     "storage": {
       "exportPair": "写真と .rrdata を書き出す",
       "importPair": "次のファイルと一緒に読み込む {{name}}.rrdata",

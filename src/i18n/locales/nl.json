@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Bewerking opgeslagen. Het Immich-voorbeeld is niet beschikbaar.",
     "remoteUnavailable": "Foto niet beschikbaar. Controleer de verbinding met Immich.",
     "search": "Zoeken",
+    "selection": {
+      "select": "Immich-foto’s selecteren",
+      "count": "{{number}} geselecteerd",
+      "hint": "Tik op foto’s om ze te selecteren.",
+      "mixed": "Sommige foto’s zijn favoriet"
+    },
     "storage": {
       "exportPair": "Foto en .rrdata exporteren",
       "importPair": "Importeren met {{name}}.rrdata",

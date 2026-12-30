@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Pakeitimai išsaugoti. „Immich“ peržiūra nepasiekiama.",
     "remoteUnavailable": "Nuotrauka nepasiekiama. Patikrinkite ryšį su „Immich“.",
     "search": "Paieška",
+    "selection": {
+      "select": "Pasirinkti „Immich“ nuotraukas",
+      "count": "Pasirinkta {{number}}",
+      "hint": "Bakstelėkite norimas pasirinkti nuotraukas.",
+      "mixed": "Tik dalis yra mėgstamos"
+    },
     "storage": {
       "exportPair": "Eksportuoti nuotrauką ir .rrdata",
       "importPair": "Importuoti su {{name}}.rrdata",

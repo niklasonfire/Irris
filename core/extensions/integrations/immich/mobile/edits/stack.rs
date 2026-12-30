@@ -13,12 +13,15 @@ use tauri::AppHandle;
 
 #[tauri::command]
 pub async fn mobile_immich_stacks(app_handle: AppHandle, scope: String) -> Result<Vec<Saved>> {
-    let Some(client) = active_session(&scope)? else {
+    let Some(online) = super::super::connection(&scope)? else {
         return timeline::cached_stacks(&app_handle, &scope);
     };
-    let stacks = client.stacks().await.map_err(request_error)?;
+    let stacks = online.client.stacks().await.map_err(request_error)?;
     active_session(&scope)?;
-    let saved: Vec<_> = stacks.into_iter().filter_map(Saved::from_stack).collect();
+    let saved: Vec<_> = stacks
+        .into_iter()
+        .filter_map(|stack| Saved::from_stack(stack, &online))
+        .collect();
     timeline::replace_stacks(&app_handle, &scope, &saved)?;
     Ok(saved)
 }
@@ -136,13 +139,17 @@ pub async fn mobile_immich_stack(scope: String, asset_id: String) -> Result<Stac
     if !is_asset_id(&asset_id) {
         return Err("invalid");
     }
-    let client = active_session(&scope)?.ok_or("offline")?;
-    let mut assets = members(&client, &asset_id).await?;
+    let online = super::super::connection(&scope)?.ok_or("offline")?;
+    let client = &online.client;
+    let mut assets = members(client, &asset_id).await?;
     assets.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    let snapshots = inspect(&client, &assets, None).await?;
+    let snapshots = inspect(client, &assets, None).await?;
     active_session(&scope)?;
     Ok(Stack {
-        photos: assets.into_iter().map(Photo::from).collect(),
+        photos: assets
+            .into_iter()
+            .map(|asset| online.photo(asset))
+            .collect(),
         snapshots,
     })
 }

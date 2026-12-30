@@ -1,0 +1,274 @@
+import { invoke } from '@tauri-apps/api/core';
+import { Archive, Trash2 } from 'lucide-react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActionFeedback } from './ImmichActionUI';
+import type { Saved } from './ImmichViewer';
+import type { Timeline } from './ImmichLibrary';
+import type { Photo } from './ImmichThumbnail';
+import { createImmichMutation, forEachPhoto } from './immichMutations';
+
+export type Collection = 'archive' | 'trash';
+type View = Collection | 'timeline' | 'results';
+export const ArchiveView = createContext<View>('timeline');
+
+interface Replay {
+  scope: string;
+  photo: Photo;
+  archived: boolean;
+  error?: unknown;
+}
+
+const archive = createImmichMutation<boolean>({
+  action: 'archive',
+  replayed: ({ scope, photo, value }, error) => {
+    if (photo)
+      window.dispatchEvent(
+        new CustomEvent<Replay>('immich-archive-sync', { detail: { scope, photo, archived: value, error } }),
+      );
+  },
+  valid: (value): value is boolean => typeof value === 'boolean',
+  request: (scope, assetId, archived) => invoke<boolean>('mobile_immich_archive', { scope, assetId, archived }),
+});
+
+export function ArchiveShortcuts({ open }: { open: (collection: Collection) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <button className="mode-button flex items-center gap-2" onClick={() => open('archive')}>
+        <Archive size={20} /> {t('mobile.organize.archive')}
+      </button>
+      <button className="mode-button flex items-center gap-2" onClick={() => open('trash')}>
+        <Trash2 size={20} /> {t('mobile.organize.trash')}
+      </button>
+    </div>
+  );
+}
+
+interface Update {
+  photo: Photo;
+  archived: boolean;
+  pending?: boolean;
+  trashed?: boolean;
+}
+
+type Move = 'archive' | 'unarchive' | 'trash' | 'restore';
+interface Feedback {
+  message: string;
+  failed: Photo[];
+  undo?: { photos: Photo[]; move: Move };
+}
+
+function useArchiveState(timeline?: Timeline) {
+  const { t } = useTranslation();
+  const scope = timeline?.scope ?? '';
+  const offline = !!timeline?.offline;
+  const [updates, setUpdates] = useState(new Map<string, Update>());
+  const [source, setSource] = useState(scope);
+  const [feedback, setFeedback] = useState<Feedback>();
+  const [busy, setBusy] = useState(false);
+  const revision = archive.useRevision(scope);
+  const active = useRef(scope);
+  useLayoutEffect(() => {
+    active.current = scope;
+    return () => {
+      active.current = '';
+    };
+  }, [scope]);
+  if (scope !== source) {
+    setSource(scope);
+    setBusy(false);
+    setUpdates(new Map());
+    setFeedback(undefined);
+  }
+  useLayoutEffect(() => {
+    function replay(event: Event) {
+      const result = (event as CustomEvent<Replay>).detail;
+      if (result.scope !== scope) return;
+      const { photo, archived, error } = result;
+      setUpdates((current) => new Map(current).set(photo.id, { photo, archived: error ? !archived : archived }));
+      if (error)
+        setFeedback({
+          message: t(error === 'forbidden' ? 'mobile.connection.forbidden' : 'mobile.diagnostics.failed'),
+          failed: [photo],
+        });
+    }
+    window.addEventListener('immich-archive-sync', replay);
+    return () => window.removeEventListener('immich-archive-sync', replay);
+  }, [scope, t]);
+
+  useEffect(() => {
+    if (!scope) return;
+    let active = true;
+    void archive
+      .queuedPhotos(scope)
+      .then((pending) => {
+        if (!active) return;
+        setUpdates((current) => {
+          const next = new Map(current);
+          for (const [id, update] of current) if (update.pending) next.delete(id);
+          for (const { photo, value } of pending) {
+            if (photo) next.set(photo.id, { photo, archived: value, pending: true });
+          }
+          return next;
+        });
+        if (revision) window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: true } }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [scope, revision]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(undefined), 6000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  function status(photo: Photo) {
+    return updates.get(photo.id)?.archived ?? photo.archived;
+  }
+
+  function visible(photos: Photo[], view: View) {
+    if (!updates.size) return photos;
+    const items = new Map(photos.map((p) => [p.id, p]));
+    for (const [id, update] of updates) {
+      const belongs = update.trashed
+        ? view === 'trash'
+        : view === 'results' || view === (update.archived ? 'archive' : 'timeline');
+      if (!belongs) items.delete(id);
+      else if (view !== 'results' && !items.has(id)) items.set(id, update.photo);
+    }
+    return Array.from(items.values());
+  }
+
+  function visibleStacks(stacks: Map<string, Saved>, view: View) {
+    // Inside a collection each version is an independent action target. Never
+    // replace a visible stack member with a cover that just left this view.
+    if (view === 'trash' || view === 'archive') return new Map<string, Saved>();
+    return new Map(
+      [...stacks].filter(([, { cover }]) => {
+        const current = updates.get(cover.id);
+        return !current?.trashed && (view === 'results' || !status(cover));
+      }),
+    );
+  }
+
+  async function apply(photos: Photo[], move: Move, undo = false) {
+    const remote = move === 'trash' || move === 'restore';
+    const archived = move === 'archive';
+    if (busy || (remote && offline)) return;
+    setBusy(true);
+    setFeedback(undefined);
+    const changed: Update[] = [];
+    const failed: Photo[] = [];
+    let message = '';
+    await forEachPhoto(photos, async (photo) => {
+      if (active.current !== scope) return;
+      try {
+        if (remote) {
+          if (updates.get(photo.id)?.pending) throw 'pending';
+          const value = await invoke<boolean>('mobile_immich_trash', {
+            scope,
+            assetId: photo.id,
+            restore: move === 'restore',
+          });
+          if (typeof value !== 'boolean') throw 'unsupported';
+          changed.push({ photo, archived: value, trashed: move === 'trash' });
+        } else {
+          const current = status(photo);
+          if (current === archived || current == null) return;
+          const result = await archive.write(scope, photo.id, archived, offline, '', current, photo);
+          changed.push({ photo, archived, pending: result.pending });
+        }
+      } catch (reason) {
+        failed.push(photo);
+        switch (reason) {
+          case 'pending':
+            message = t('mobile.organize.pending');
+            break;
+          case 'unsupported':
+            message = t('mobile.organize.unsupported');
+            break;
+          case 'offline':
+            window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+            message = t('mobile.disconnected');
+            break;
+          case 'forbidden':
+          case 'not-owned':
+            message = t('mobile.connection.forbidden');
+            break;
+          case 'unauthorized':
+            message = t('mobile.connection.unauthorized');
+            break;
+          default:
+            message = t('mobile.diagnostics.failed');
+        }
+      }
+    });
+    if (active.current !== scope) return;
+    const successful = changed.map(({ photo }) => photo);
+    if (successful.length) {
+      const view = move === 'trash' ? 'all' : move === 'restore' ? 'trash' : archived ? 'timeline' : 'archive';
+      window.dispatchEvent(new CustomEvent('immich-moved', { detail: { photos: successful, view } }));
+      if (remote) window.dispatchEvent(new CustomEvent('immich-albums-changed', { detail: { scope } }));
+      if (changed.some((x) => !x.pending))
+        window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: true } }));
+      setUpdates((current) => {
+        const next = new Map(current);
+        for (const update of changed) next.set(update.photo.id, update);
+        return next;
+      });
+    }
+    const labels = { archive: 'archived', unarchive: 'unarchived', trash: 'trashed', restore: 'restored' } as const;
+    const inverse = { archive: 'unarchive', unarchive: 'archive', trash: 'restore' } as const;
+    setFeedback({
+      message:
+        message || (changed.some((x) => x.pending) ? t('mobile.sync.pending') : t(`mobile.organize.${labels[move]}`)),
+      failed,
+      undo: !undo && successful.length && move !== 'restore' ? { photos: successful, move: inverse[move] } : undefined,
+    });
+    setBusy(false);
+  }
+  return { busy, feedback, status, visible, visibleStacks, apply };
+}
+
+const State = createContext<ReturnType<typeof useArchiveState> | null>(null);
+
+export function ImmichArchive({ timeline, children }: { timeline?: Timeline; children: ReactNode }) {
+  const value = useArchiveState(timeline);
+  return <State.Provider value={value}>{children}</State.Provider>;
+}
+
+export function useArchive() {
+  return useContext(State)!;
+}
+
+export function ArchiveFeedback({ selection }: { selection?: boolean }) {
+  const { feedback, apply } = useArchive();
+  if (!feedback) return null;
+  const { undo, message, failed } = feedback;
+  return (
+    <ActionFeedback
+      selection={selection}
+      message={message}
+      failed={failed}
+      error={!!failed.length}
+      undo={undo ? () => void apply(undo.photos, undo.move, true) : undefined}
+    />
+  );
+}
+
+export function useRemovedPhoto(photo: Photo | undefined, removed: () => void) {
+  const current = useContext(ArchiveView);
+  useLayoutEffect(() => {
+    if (!photo) return;
+    function moved(event: Event) {
+      const { view, photos } = (event as CustomEvent<{ view: View | 'all'; photos: Photo[] }>).detail;
+      if ((view === current || view === 'all') && photos.some((item) => item.id === photo!.id)) removed();
+    }
+    window.addEventListener('immich-moved', moved);
+    return () => window.removeEventListener('immich-moved', moved);
+  }, [current, photo, removed]);
+}

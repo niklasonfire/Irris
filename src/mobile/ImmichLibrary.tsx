@@ -1,3 +1,4 @@
+import { ArchiveFeedback, ArchiveView, useArchive, type Collection } from './ImmichArchive';
 import { useImmichSelection } from './ImmichSelection';
 import type { DevicePhoto } from './DeviceAlbums';
 import MobileDiagnostics from './MobileDiagnostics';
@@ -129,6 +130,7 @@ export function LibraryHeader({
 export function ImmichLibrary({
   timeline,
   albumId,
+  collection,
   search,
   local,
   header,
@@ -153,12 +155,16 @@ export function ImmichLibrary({
     viewer: (navigate: (step: number) => void, open: (photo?: Photo) => void, remote?: Photo) => ReactNode;
   };
   albumId?: string;
+  collection?: Collection;
   search?: SearchSelection;
 }) {
-  const filtered = !!(albumId || search);
+  const filtered = !!(albumId || search || collection);
+  const archive = useArchive();
+  const view = collection ?? (filtered ? 'results' : 'timeline');
   const { t, i18n } = useTranslation();
   const scope = timeline?.scope ?? '';
-  const { stacks, applySaved } = useContext(StackContext)!;
+  const { stacks: allStacks, applySaved } = useContext(StackContext)!;
+  const stacks = useMemo(() => archive.visibleStacks(allStacks, view), [archive, allStacks, view]);
   const [months, setMonths] = useState<string[]>([]);
   const [result, setResult] = useState(() => firstPage(timeline, filtered));
   const [busy, setBusy] = useState(false);
@@ -294,7 +300,14 @@ export function ImmichLibrary({
       setBusy(true);
       setFailed(undefined);
       try {
-        const next = await invoke<Page>('mobile_immich_page', { scope, month: month || null, page, albumId, search });
+        const next = await invoke<Page>('mobile_immich_page', {
+          scope,
+          month: month || null,
+          page,
+          albumId,
+          search,
+          collection,
+        });
         if (current !== generation.current) return;
         const previous = page === 1 ? [] : result.items;
         const items = Array.from(new Map([...previous, ...next.items].map((photo) => [photo.id, photo])).values());
@@ -313,7 +326,7 @@ export function ImmichLibrary({
         if (current === generation.current) setBusy(false);
       }
     },
-    [scope, timeline, albumId, search, result.items],
+    [scope, timeline, albumId, search, collection, result.items],
   );
 
   const [replay, setReplay] = useState<Replay>();
@@ -363,7 +376,7 @@ export function ImmichLibrary({
     const merged = mergeGallery(
       local?.images ?? [],
       local?.checksums ?? {},
-      result.items,
+      archive.visible(result.items, view),
       stacks,
       local?.cached,
       local?.unavailable,
@@ -378,6 +391,8 @@ export function ImmichLibrary({
     local?.unavailable,
     local?.selecting,
     result.items,
+    view,
+    archive,
     stacks,
   ]);
   const selection = useImmichSelection(items);
@@ -467,144 +482,152 @@ export function ImmichLibrary({
   }
 
   return (
-    <ImmichViewer
-      adjacent={adjacent}
-      selectedPath={local?.selected}
-      albumId={albumId}
-      offline={offline}
-      localPreview={local?.preview}
-      stacks={stacks}
-      scope={scope}
-      navigate={navigate}
-      onSaved={applySaved}
-    >
-      {(open) => (
-        <>
-          {local?.viewer(
-            (step) => navigate(local.selected!, step, open),
-            open,
-            local.selected
-              ? items.find((item) => !item.uncertainMatch && displayLocal(item)?.path === local.selected)?.remote
-              : undefined,
-          )}
-          <div inert={local?.inert} className="relative flex h-full flex-col">
-            {header && <div hidden={selection.selecting}>{header(selection.start)}</div>}
-            {selection.header}
-            {timeline?.offline && (
-              <div role="status" className="px-4 py-1 text-sm text-accent">
-                {t('immich.sync.offline')}
-              </div>
+    <ArchiveView.Provider value={view}>
+      <ImmichViewer
+        adjacent={adjacent}
+        selectedPath={local?.selected}
+        albumId={albumId}
+        offline={offline}
+        localPreview={local?.preview}
+        stacks={stacks}
+        scope={scope}
+        navigate={navigate}
+        onSaved={applySaved}
+      >
+        {(open) => (
+          <>
+            {local?.viewer(
+              (step) => navigate(local.selected!, step, open),
+              open,
+              local.selected
+                ? items.find((item) => !item.uncertainMatch && displayLocal(item)?.path === local.selected)?.remote
+                : undefined,
             )}
-            {!filtered && (problem || !!replay?.pending) && (
-              <button
-                className="min-h-touch px-4 text-sm text-accent"
-                onClick={() => window.dispatchEvent(new Event('immich-retry'))}
+            <div inert={local?.inert} className="relative flex h-full flex-col">
+              {header && <div hidden={selection.selecting}>{header(selection.start)}</div>}
+              {selection.header}
+              {timeline?.offline && (
+                <div role="status" className="px-4 py-1 text-sm text-accent">
+                  {t('immich.sync.offline')}
+                </div>
+              )}
+              {!filtered && (problem || !!replay?.pending) && (
+                <button
+                  className="min-h-touch px-4 text-sm text-accent"
+                  onClick={() => window.dispatchEvent(new Event('immich-retry'))}
+                >
+                  {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
+                  {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
+                  {t('ui.errors.retry')}
+                </button>
+              )}
+              {failed && (
+                <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
+                  {t(failed.message)} · {t('ui.errors.retry')}
+                </button>
+              )}
+              <div
+                ref={grid}
+                onTouchStart={zoom}
+                onTouchMove={zoom}
+                onTouchEnd={zoom}
+                onTouchCancel={zoom}
+                className={clsx(
+                  'relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]',
+                  showTimeRail && 'scrollbar-none [&::-webkit-scrollbar]:hidden',
+                )}
+                onScroll={viewport.measure}
               >
-                {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
-                {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
-                {t('ui.errors.retry')}
-              </button>
-            )}
-            {failed && (
-              <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
-                {t(failed.message)} · {t('ui.errors.retry')}
-              </button>
-            )}
-            <div
-              ref={grid}
-              onTouchStart={zoom}
-              onTouchMove={zoom}
-              onTouchEnd={zoom}
-              onTouchCancel={zoom}
-              className={clsx(
-                'relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]',
-                showTimeRail && 'scrollbar-none [&::-webkit-scrollbar]:hidden',
-              )}
-              onScroll={viewport.measure}
-            >
-              {!selection.selecting && local?.toolbar(selection.start)}
-              {!items.length && !result.more && (!local || local.images) && (
-                <p className="p-gutter text-muted">
-                  {t(
-                    search
-                      ? 'library.search.noResults'
-                      : albumId
-                        ? 'library.grid.emptyAlbum'
-                        : 'library.grid.emptyViews.all',
-                  )}
-                </p>
-              )}
-              <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
-                {viewport.rows.map(({ top, day, photos, heading }) => (
-                  <div className="absolute inset-x-0" style={{ top }} key={photos[0].key} data-month={day.slice(0, 7)}>
-                    {heading && (
-                      <h2 style={{ height: headingHeight }} className="px-4 pt-4 pb-2 text-sm font-medium">
-                        {dates.format(new Date(day))}
-                      </h2>
+                {!selection.selecting && local?.toolbar(selection.start)}
+                {!items.length && !result.more && (!local || local.images) && (
+                  <p className="p-gutter text-muted">
+                    {t(
+                      search
+                        ? 'library.search.noResults'
+                        : albumId
+                          ? 'library.grid.emptyAlbum'
+                          : 'library.grid.emptyViews.all',
                     )}
+                  </p>
+                )}
+                <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
+                  {viewport.rows.map(({ top, day, photos, heading }) => (
                     <div
-                      className="grid gap-[2px]"
-                      style={{ gridTemplateColumns: `repeat(${viewport.columns},minmax(0,1fr))` }}
+                      className="absolute inset-x-0"
+                      style={{ top }}
+                      key={photos[0].key}
+                      data-month={day.slice(0, 7)}
                     >
-                      {photos.map((item) => {
-                        const { key, cloud, remote: photo } = item;
-                        const image = local?.selecting ? item.local : displayLocal(item);
-                        return (
-                          <div className="relative aspect-square" key={key} data-key={key} data-remote={photo?.id}>
-                            <div inert={selection.selecting} aria-hidden={selection.selecting}>
-                              {image
-                                ? local?.tile(image)
-                                : photo && (
-                                    <button
-                                      className="block w-full"
-                                      aria-label={photo.originalFileName}
-                                      onClick={() => open(photo)}
-                                    >
-                                      <Thumbnail
-                                        defer={local?.scanning && !!photo.checksum}
-                                        offline={offline}
-                                        scope={scope}
-                                        photo={photo}
-                                        priority={viewport.priority(top, heading)}
-                                      />
-                                    </button>
-                                  )}
+                      {heading && (
+                        <h2 style={{ height: headingHeight }} className="px-4 pt-4 pb-2 text-sm font-medium">
+                          {dates.format(new Date(day))}
+                        </h2>
+                      )}
+                      <div
+                        className="grid gap-[2px]"
+                        style={{ gridTemplateColumns: `repeat(${viewport.columns},minmax(0,1fr))` }}
+                      >
+                        {photos.map((item) => {
+                          const { key, cloud, remote: photo } = item;
+                          const image = local?.selecting ? item.local : displayLocal(item);
+                          return (
+                            <div className="relative aspect-square" key={key} data-key={key} data-remote={photo?.id}>
+                              <div inert={selection.selecting} aria-hidden={selection.selecting}>
+                                {image
+                                  ? local?.tile(image)
+                                  : photo && (
+                                      <button
+                                        className="block w-full"
+                                        aria-label={photo.originalFileName}
+                                        onClick={() => open(photo)}
+                                      >
+                                        <Thumbnail
+                                          defer={local?.scanning && !!photo.checksum}
+                                          offline={offline}
+                                          scope={scope}
+                                          photo={photo}
+                                          priority={viewport.priority(top, heading)}
+                                        />
+                                      </button>
+                                    )}
+                              </div>
+                              {cloud && (
+                                <Cloud
+                                  aria-label={t('immich.settings.title')}
+                                  role="img"
+                                  size={23}
+                                  className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
+                                />
+                              )}
+                              {selection.tile(item)}
+                              {photo && !selection.selecting && !local?.selecting && stacks.has(photo.id) && (
+                                <button
+                                  aria-label={t('mobile.versions.stack')}
+                                  className="absolute end-0 top-0 icon-button"
+                                  onClick={() => open(photo, true)}
+                                >
+                                  <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
+                                </button>
+                              )}
                             </div>
-                            {cloud && (
-                              <Cloud
-                                aria-label={t('immich.settings.title')}
-                                role="img"
-                                size={23}
-                                className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
-                              />
-                            )}
-                            {selection.tile(item)}
-                            {photo && !selection.selecting && !local?.selecting && stacks.has(photo.id) && (
-                              <button
-                                aria-label={t('mobile.versions.stack')}
-                                className="absolute end-0 top-0 icon-button"
-                                onClick={() => open(photo, true)}
-                              >
-                                <Layers size={23} className="rounded bg-black/60 p-0.5 text-white" />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
+              {busy && (
+                <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
+              )}
+              <ArchiveFeedback selection />
+              {selection.actions(scope, offline, albumId)}
+              {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
             </div>
-            {busy && (
-              <LoaderCircle className="pointer-events-none absolute bottom-4 left-1/2 animate-spin text-accent" />
-            )}
-            {selection.actions(scope, offline, albumId)}
-            {showTimeRail && <TimeRail months={months} visibleMonth={viewport.month ?? ''} jump={jump} />}
-          </div>
-        </>
-      )}
-    </ImmichViewer>
+          </>
+        )}
+      </ImmichViewer>
+    </ArchiveView.Provider>
   );
 }
 

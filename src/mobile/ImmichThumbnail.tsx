@@ -9,6 +9,7 @@ window.addEventListener('irris-trim-memory', clearThumbnailMemory);
 window.addEventListener('irris-trim-memory', clearPlaceholders);
 
 export interface Photo {
+  archived?: boolean | null;
   favorite?: boolean | null;
   checksum?: string | null;
   id: string;

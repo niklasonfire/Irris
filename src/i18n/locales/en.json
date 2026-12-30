@@ -109,6 +109,21 @@
       "edit": "Edit this version",
       "stack": "Stack",
       "unlinked": "No linked snapshot"
+    },
+    "organize": {
+      "archive": "Archive",
+      "archiveAction": "Archive",
+      "unarchive": "Unarchive",
+      "trash": "Trash",
+      "archived": "Archived",
+      "unarchived": "Unarchived",
+      "move": "Move to trash",
+      "confirm": "Move {{number}} selected photo(s) to the Immich trash? Device copies and other versions are kept.",
+      "trashed": "Moved to trash",
+      "restore": "Restore",
+      "restored": "Restored",
+      "pending": "Sync pending edits first.",
+      "unsupported": "The Immich trash is unavailable."
     }
   }
 }

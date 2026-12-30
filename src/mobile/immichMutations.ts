@@ -40,7 +40,7 @@ interface Key {
   target: string;
 }
 
-type Pending<T> = Key & { status: 'pending'; value: T; previous?: T };
+type Pending<T> = Key & { status: 'pending'; value: T; previous?: T; photo?: Photo };
 type Change<T> =
   | Pending<T>
   | (Key &
@@ -93,9 +93,10 @@ interface Options<T> {
   action: string;
   request: (scope: string, assetId: string, value?: T, target?: string) => Promise<T>;
   valid: (value: unknown) => value is T;
+  replayed?: (change: Pending<T>, error?: unknown) => void;
 }
 
-export function createImmichMutation<T extends number | boolean>({ action, request, valid }: Options<T>) {
+export function createImmichMutation<T extends number | boolean>({ action, request, valid, replayed }: Options<T>) {
   const operations = new Map<string, Promise<unknown>>();
   const reads = new Map<string, Promise<MutationState<T>>>();
   const listeners = new Set<() => void>();
@@ -184,13 +185,21 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     return result;
   }
 
-  function write(scope: string, assetId: string, value: T, offline: boolean, target = '', knownValue?: T) {
+  function write(
+    scope: string,
+    assetId: string,
+    value: T,
+    offline: boolean,
+    target = '',
+    knownValue?: T,
+    photo?: Photo,
+  ) {
     return run<MutationState<T>>(scope, assetId, target, async (current) => {
       if (denied) throw denied;
       if (!valid(value)) throw 'changed';
       const confirmed = knownValue ?? (current?.status === 'confirmed' ? current.value : undefined);
       const previous = current?.status === 'pending' ? current.previous : confirmed;
-      const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending' };
+      const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending', photo };
       if (current?.status === 'pending' && previous === value) {
         await save({ ...change, status: 'confirmed' });
         return { value, changed: true };
@@ -217,15 +226,25 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     return { pending, errors };
   }
 
+  function queuedPhotos(scope: string) {
+    return lookup<Pending<T>[]>((changes) => changes.index('status').getAll([scope, action, 'pending']));
+  }
+
   async function sync(scope: string) {
-    const queued = await lookup<Pending<T>[]>((changes) => changes.index('status').getAll([scope, action, 'pending']));
+    const queued = await queuedPhotos(scope);
     if (!queued.length) return;
     for (const { assetId, target } of queued) {
       if (scope !== connected) return;
       const result = await run(scope, assetId, target, async (change) => {
         if (scope !== connected || change?.status !== 'pending') return;
         // A denied or deleted asset must not block other changes.
-        return send(change, true).catch(() => undefined);
+        try {
+          const result = await send(change, true);
+          if (!result.pending) replayed?.(change);
+          return result;
+        } catch (reason) {
+          replayed?.(change, reason);
+        }
       });
       if (result?.pending) break;
     }
@@ -248,5 +267,5 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
 
   syncActions.add(sync);
   refreshActions.add(refresh);
-  return { read, write, pending, sync, useRevision };
+  return { read, write, pending, sync, useRevision, queuedPhotos };
 }

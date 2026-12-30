@@ -1,3 +1,4 @@
+import { ArchiveFeedback, useRemovedPhoto } from './ImmichArchive';
 import { useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
 import { v4 as uuid } from 'uuid';
@@ -82,6 +83,12 @@ export function ImmichViewer({
     setStack(undefined);
     setSelected(item);
   }
+  useRemovedPhoto(photo, () => {
+    const id = cover?.id ?? photo!.id;
+    const step = adjacent(id, 1) ? 1 : -1;
+    if (adjacent(id, step)) navigate(id, step, select);
+    else select();
+  });
   return (
     <>
       {children(select)}
@@ -890,6 +897,7 @@ function PhotoView({
                   {t('video.mediaPool.missing')} · {pinned.join(', ')}
                 </p>
               )}
+              <ArchiveFeedback />
               <ImmichActions
                 albumId={albumId}
                 scope={scope}

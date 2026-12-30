@@ -12,6 +12,7 @@ export function useImmichSelection(items: GalleryItem[]) {
   const [picked, setPicked] = useState<Set<string>>();
   const selecting = !!picked;
   const available = useMemo(() => items.flatMap((item) => (item.uncertainMatch ? [] : (item.remote ?? []))), [items]);
+  if (picked && available.length === 0) setPicked(undefined);
   const photos = useMemo(() => available.filter(({ id }) => picked?.has(id)), [available, picked]);
 
   useLayoutEffect(() => {

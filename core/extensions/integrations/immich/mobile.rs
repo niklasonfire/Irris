@@ -16,6 +16,7 @@ use std::{
 use tauri::{AppHandle, ipc::Response};
 use tokio::sync::{Mutex, Semaphore, oneshot};
 
+pub mod archive;
 pub mod edits;
 pub mod gallery;
 pub mod idle;
@@ -160,6 +161,7 @@ impl Connection {
             .is_favorite
             .filter(|_| item.owner_id == self.user_id.as_ref());
         Photo {
+            archived: archive::status(self, &item.id, &item).ok(),
             favorite,
             ..Photo::from(item)
         }
@@ -169,6 +171,7 @@ impl Connection {
 impl From<Asset> for Photo {
     fn from(item: Asset) -> Self {
         Self {
+            archived: None,
             favorite: None,
             checksum: gallery::checksum(&item),
             id: item.id,

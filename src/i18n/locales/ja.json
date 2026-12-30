@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "読み込みアニメーション",
       "progress": "進捗のみ",
-      "focus": "フォーカス"
+      "focus": "フォーカス",
+      "islands": "ピクセルの島"
     },
     "actions": {
       "favorite": "お気に入り",

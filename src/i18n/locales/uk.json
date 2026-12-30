@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Анімація завантаження",
       "progress": "Лише прогрес",
-      "focus": "Фокусування"
+      "focus": "Фокусування",
+      "islands": "Піксельні острови"
     },
     "actions": {
       "favorite": "Обране",

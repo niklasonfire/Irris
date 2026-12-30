@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Animation de chargement",
       "progress": "Progression seule",
-      "focus": "Mise au point"
+      "focus": "Mise au point",
+      "islands": "Îlots de pixels"
     },
     "actions": {
       "favorite": "Favori",

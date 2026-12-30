@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Ladeanimation",
       "progress": "Nur Fortschritt",
-      "focus": "Fokus"
+      "focus": "Fokus",
+      "islands": "Pixelinseln"
     },
     "actions": {
       "favorite": "Favorit",

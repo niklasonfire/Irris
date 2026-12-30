@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Animazione di caricamento",
       "progress": "Solo avanzamento",
-      "focus": "Messa a fuoco"
+      "focus": "Messa a fuoco",
+      "islands": "Isole di pixel"
     },
     "actions": {
       "favorite": "Preferita",

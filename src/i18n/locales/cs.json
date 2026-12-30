@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Animace načítání",
       "progress": "Pouze průběh",
-      "focus": "Zaostření"
+      "focus": "Zaostření",
+      "islands": "Pixelové ostrovy"
     },
     "actions": {
       "favorite": "Oblíbené",

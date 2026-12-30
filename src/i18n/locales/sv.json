@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Inläsningsanimering",
       "progress": "Endast förlopp",
-      "focus": "Fokus"
+      "focus": "Fokus",
+      "islands": "Pixelöar"
     },
     "actions": {
       "favorite": "Favorit",

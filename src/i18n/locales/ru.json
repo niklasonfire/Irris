@@ -3,7 +3,8 @@
     "loadingAnimation": {
       "title": "Анимация загрузки",
       "progress": "Только прогресс",
-      "focus": "Фокусировка"
+      "focus": "Фокусировка",
+      "islands": "Пиксельные островки"
     },
     "actions": {
       "favorite": "Избранное",

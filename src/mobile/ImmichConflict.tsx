@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { LoaderCircle, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ResourceAlert } from './MobileResources';
 import type { Adjustments } from '@rapidraw/utils/adjustments';
@@ -46,6 +46,7 @@ export function syncError(reason: unknown) {
 
 export default function ImmichConflict({ scope, assetId, close, resolved, error }: Props) {
   const { t, i18n } = useTranslation();
+  const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [comparison, setComparison] = useState<{ token: string; variants: { url: string; label: string }[] }>();
   const [revision, setRevision] = useState(0);
@@ -141,13 +142,20 @@ export default function ImmichConflict({ scope, assetId, close, resolved, error 
     <dialog
       ref={dialog}
       onCancel={(event) => dismiss(event.nativeEvent)}
-      aria-label={revision ? t('mobile.compare.updated') : t('mobile.compare.choose')}
+      aria-labelledby={headingId}
       className="safe-area fixed inset-0 size-full max-h-none max-w-none bg-canvas text-ink"
     >
       <div className="flex h-full flex-col gap-3 px-gutter pb-4">
         <div className="screen-header -mx-gutter ps-gutter [overflow-wrap:anywhere]">
-          <h2 className="grow">{revision ? t('mobile.compare.updated') : t('mobile.compare.choose')}</h2>
-          <button disabled={saving} className="icon-button" onClick={close} aria-label={t('modals.confirm.cancel')}>
+          <h2 id={headingId} className="grow py-2 text-sm">
+            {revision ? t('mobile.compare.updated') : t('mobile.compare.choose')}
+          </h2>
+          <button
+            disabled={saving}
+            className="icon-button mt-1 self-start"
+            onClick={close}
+            aria-label={t('modals.confirm.cancel')}
+          >
             <X />
           </button>
         </div>

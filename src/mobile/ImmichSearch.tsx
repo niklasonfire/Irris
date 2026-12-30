@@ -1,9 +1,9 @@
-import { LoaderCircle, MapPin, Users, ArrowLeft, Search } from 'lucide-react';
+import { LoaderCircle, MapPin, Users, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Thumbnail } from './ImmichThumbnail';
-import { ImmichLibrary, connectionError, type ConnectionError, type Timeline } from './ImmichLibrary';
+import { ImmichLibrary, LibraryHeader, connectionError, type ConnectionError, type Timeline } from './ImmichLibrary';
 
 export interface SearchSelection {
   kind: 'smart' | 'person' | 'city';
@@ -72,12 +72,7 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
       </div>
       {selection && (
         <div className="flex h-full flex-col">
-          <div className="screen-header">
-            <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => onSelect()}>
-              <ArrowLeft className="rtl:rotate-180" />
-            </button>
-            <h2 className="truncate">{selection.label}</h2>
-          </div>
+          <LibraryHeader title={selection.label} onBack={() => onSelect()} />
           <div className="min-h-0 flex-1">
             <ImmichLibrary timeline={timeline} search={selection} />
           </div>

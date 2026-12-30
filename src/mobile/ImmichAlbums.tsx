@@ -1,8 +1,8 @@
-import { ImmichLibrary, connectionError, type ConnectionError, type Timeline } from './ImmichLibrary';
+import { ImmichLibrary, LibraryHeader, connectionError, type ConnectionError, type Timeline } from './ImmichLibrary';
 import { OfflineAlbum, type AlbumStatus } from './OfflineAlbum';
 import { Thumbnail } from './ImmichThumbnail';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
-import { ArrowLeft, CloudAlert, CloudCheck, Images, LoaderCircle } from 'lucide-react';
+import { CloudAlert, CloudCheck, Images, LoaderCircle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
@@ -130,12 +130,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
       </div>
       {selected && (
         <div className="flex h-full flex-col">
-          <div className="screen-header">
-            <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => onSelect()}>
-              <ArrowLeft className="rtl:rotate-180" />
-            </button>
-            <h2 className="truncate">{selected.albumName}</h2>
-          </div>
+          <LibraryHeader title={selected.albumName} onBack={() => onSelect()} />
           <OfflineAlbum
             key={selected.id}
             scope={scope}

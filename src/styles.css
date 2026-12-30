@@ -53,6 +53,10 @@
     @apply min-h-touch min-w-touch;
   }
 
+  button:enabled:active {
+    @apply bg-control;
+  }
+
   progress {
     appearance: none;
     height: 4px;
@@ -300,15 +304,11 @@
   }
 
   .viewer-actions button {
-    @apply bg-transparent text-ink;
+    @apply bg-transparent text-ink active:bg-control;
   }
 }
 
 @layer utilities {
-  :where(button:enabled:active) {
-    @apply bg-control;
-  }
-
   .gallery-action:disabled {
     @apply bg-control;
   }

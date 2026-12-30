@@ -9,7 +9,7 @@ import type { ImageFile } from '@rapidraw/types/library';
 import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
-import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
+import { ArrowLeft, Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -101,6 +101,18 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
     });
   }, []);
   return <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>;
+}
+
+export function LibraryHeader({ title, onBack }: { title: string; onBack: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="screen-header">
+      <button className="icon-button" aria-label={t('video.nesting.back')} onClick={onBack}>
+        <ArrowLeft className="rtl:rotate-180" />
+      </button>
+      <h2 className="truncate">{title}</h2>
+    </div>
+  );
 }
 
 export function ImmichLibrary({

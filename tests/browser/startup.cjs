@@ -343,9 +343,20 @@ test('Import remains legible while pressed', async (t) => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const style = getComputedStyle(el);
-    const a = luminance(style.color);
-    const b = luminance(style.backgroundColor);
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const text = luminance(style.color);
+    const background = luminance(style.backgroundColor);
+    return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
   });
   assert.ok(contrast >= 4.5, 'pressed Import contrast: ' + contrast);
+});
+
+test('neutral gallery buttons give visible press feedback', async (t) => {
+  const page = await start(t, 'offline');
+  const folder = buttons(page)('Open Folder');
+  const color = () => folder.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await folder.hover();
+  const idle = await color();
+  await page.mouse.down();
+  await folder.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
+  assert.notEqual(await color(), idle);
 });

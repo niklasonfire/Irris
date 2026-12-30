@@ -729,35 +729,42 @@ test('photo title and back target stay aligned from viewer to editor', async (t)
   assert.deepEqual(await editor.getByRole('button', { name: 'Close' }).boundingBox(), close);
 });
 
+async function galleryWithSystemNavigation(t) {
+  const viewport = { width: 360, height: 780 };
+  const bottom = 48;
+  const gallery = await openGallery(t, viewport, { width: 450, height: 300 }, 1, bottom);
+  return { ...gallery, navigationTop: viewport.height - bottom };
+}
+
 test('Metadata indicates expansion and keeps details above system navigation', async (t) => {
-  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1, 48);
+  const { page, button, navigationTop } = await galleryWithSystemNavigation(t);
   await button('sample.NEF').click();
   const info = button('Metadata');
-  const paint = () => info.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const closed = await paint();
+  const readBackgroundColor = () => info.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const closed = await readBackgroundColor();
   await info.click();
   const details = await page.getByRole('definition').last().boundingBox();
-  assert.ok(details.y + details.height <= 780 - 48);
-  assert.notEqual(await paint(), closed);
+  assert.ok(details.y + details.height <= navigationTop);
+  assert.notEqual(await readBackgroundColor(), closed);
   await page.evaluate(() => window.__handleAndroidBack());
   await page.getByRole('definition').last().waitFor({ state: 'hidden' });
-  assert.equal(await paint(), closed);
+  assert.equal(await readBackgroundColor(), closed);
 });
 
 async function openMerge(t) {
-  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1, 48);
+  const { page, button, navigationTop } = await galleryWithSystemNavigation(t);
   await button('Select items').click();
   await button('sample.NEF').click();
   await button('Merge · 1').click();
-  return { page, button };
+  return { page, button, navigationTop };
 }
 
 test('Merge keeps Cancel clear of Android navigation and disabled choices readable', async (t) => {
-  const { page } = await openMerge(t);
+  const { page, navigationTop } = await openMerge(t);
   const dialog = page.getByRole('dialog', { name: 'Merge' });
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
   const bounds = await cancel.boundingBox();
-  assert.ok(bounds.y + bounds.height <= 780 - 48);
+  assert.ok(bounds.y + bounds.height <= navigationTop);
   const hdr = dialog.getByRole('button', { name: 'Merge to HDR' });
   assert.equal(await hdr.isDisabled(), true);
   assert.equal(await hdr.evaluate((el) => getComputedStyle(el).opacity), '1');
@@ -766,12 +773,23 @@ test('Merge keeps Cancel clear of Android navigation and disabled choices readab
 });
 
 test('Frame Editor keeps its error footer above Android navigation', async (t) => {
-  const { page, button } = await openMerge(t);
+  const { page, button, navigationTop } = await openMerge(t);
   await page.evaluate(() => (window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: 'android' }));
   await button('Frame Editor').click();
   const close = button('Close');
   await close.waitFor();
   await close.hover();
   const bounds = await close.boundingBox();
-  assert.ok(bounds.y + bounds.height <= 780 - 48);
+  assert.ok(bounds.y + bounds.height <= navigationTop);
+});
+
+test('Edit Image gives press feedback in the viewer bar', async (t) => {
+  const { page, button } = await galleryWithSystemNavigation(t);
+  await button('sample.NEF').click();
+  const edit = button('Edit Image');
+  const color = () => edit.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await edit.hover();
+  const idle = await color();
+  await page.mouse.down();
+  assert.notEqual(await color(), idle);
 });

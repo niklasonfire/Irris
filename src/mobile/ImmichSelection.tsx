@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleCheck } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Cloud } from 'lucide-react';
 import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GalleryItem } from './gallery';
@@ -32,8 +32,13 @@ export function useImmichSelection(items: GalleryItem[]) {
   return {
     selecting,
     start: available.length > 0 && (
-      <button className="mode-button ms-auto" onClick={() => setPicked(new Set())}>
-        {t('mobile.selection.select')}
+      <button
+        className="mode-button ms-auto flex max-w-[55%] items-center gap-1 [overflow-wrap:anywhere]"
+        aria-label={t('mobile.selection.select')}
+        onClick={() => setPicked(new Set())}
+      >
+        <Cloud size={18} className="shrink-0" aria-hidden />
+        {t('library.tooltips.select')}
       </button>
     ),
     header: selecting && (
@@ -42,8 +47,12 @@ export function useImmichSelection(items: GalleryItem[]) {
           <ArrowLeft className="rtl:rotate-180" />
         </button>
         <h2 className="flex-1 truncate">{t('mobile.selection.count', { number: photos.length })}</h2>
-        <button className="mode-button" onClick={() => setPicked(new Set(all ? [] : available.map(({ id }) => id)))}>
-          {t(all ? 'library.header.deselectAll' : 'library.header.selectAll')}
+        <button
+          className="mode-button"
+          aria-label={t(all ? 'library.header.deselectAll' : 'library.header.selectAll')}
+          onClick={() => setPicked(new Set(all ? [] : available.map(({ id }) => id)))}
+        >
+          {t(all ? 'library.culling.none' : 'video.mediaPool.all')}
         </button>
       </div>
     ),

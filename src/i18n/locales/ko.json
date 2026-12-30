@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "편집 내용을 저장했습니다. Immich 미리보기를 사용할 수 없습니다.",
     "remoteUnavailable": "사진을 불러올 수 없습니다. Immich 연결을 확인하세요.",
     "search": "검색",
+    "selection": {
+      "select": "Immich 사진 선택",
+      "count": "{{number}}장 선택됨",
+      "hint": "사진을 탭하여 선택하세요.",
+      "mixed": "일부만 즐겨찾기에 포함됨"
+    },
     "storage": {
       "exportPair": "사진과 .rrdata 내보내기",
       "importPair": "함께 가져올 파일 {{name}}.rrdata",

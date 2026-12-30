@@ -74,6 +74,7 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
   const pressed = known.some((value) => value !== known[0]) ? ('mixed' as const) : known[0];
   const changed = photos.filter(({ id }) => values.get(id)?.changed);
   const failed = photos.filter(({ id }) => values.get(id)?.error);
+  const unresolved = failed.some(({ id }) => values.get(id)?.retry !== undefined);
 
   useEffect(() => {
     if (!changed.length || busy || failed.length) return;
@@ -115,8 +116,8 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
   const last = changed.length ? values.get(changed[0].id) : undefined;
   return {
     busy,
-    pressed,
-    disabled: !eligible.length,
+    pressed: unresolved ? undefined : pressed,
+    disabled: unresolved || !eligible.length,
     failed,
     error: failed.length ? values.get(failed[0].id)?.error : undefined,
     changed: last?.value,

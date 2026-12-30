@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Ändringarna har sparats. Förhandsvisningen från Immich är inte tillgänglig.",
     "remoteUnavailable": "Fotot är inte tillgängligt. Kontrollera anslutningen till Immich.",
     "search": "Sök",
+    "selection": {
+      "select": "Välj bilder i Immich",
+      "count": "{{number}} valda",
+      "hint": "Tryck på bilderna för att välja dem.",
+      "mixed": "Några bilder är favoriter"
+    },
     "storage": {
       "exportPair": "Exportera foto och .rrdata",
       "importPair": "Importera med {{name}}.rrdata",

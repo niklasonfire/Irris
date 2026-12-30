@@ -162,7 +162,7 @@ export function ActionFeedback({ selection, message, error, failed, undo, retry 
     <div
       role={error ? 'alert' : 'status'}
       className={
-        'action-feedback mx-auto flex w-fit max-w-full items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere]' +
+        'action-feedback mx-auto flex w-fit max-w-full items-center gap-2 rounded-control bg-sheet/95 px-3 py-1 text-start text-sm [overflow-wrap:anywhere] before:shrink-0' +
         (selection
           ? ' max-h-[28dvh] shrink-0 overflow-y-auto'
           : ' absolute inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-20')

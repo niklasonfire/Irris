@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Modifiche salvate. Anteprima di Immich non disponibile.",
     "remoteUnavailable": "Foto non disponibile. Controlla la connessione a Immich.",
     "search": "Cerca",
+    "selection": {
+      "select": "Seleziona foto di Immich",
+      "count": "Selezionate: {{number}}",
+      "hint": "Tocca le foto per selezionarle.",
+      "mixed": "Solo alcune sono preferite"
+    },
     "storage": {
       "exportPair": "Esporta foto e .rrdata",
       "importPair": "Importa con {{name}}.rrdata",

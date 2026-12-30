@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Đã lưu chỉnh sửa. Không có bản xem trước từ Immich.",
     "remoteUnavailable": "Ảnh không khả dụng. Hãy kiểm tra kết nối với Immich.",
     "search": "Tìm kiếm",
+    "selection": {
+      "select": "Chọn ảnh Immich",
+      "count": "Đã chọn {{number}}",
+      "hint": "Nhấn vào ảnh để chọn.",
+      "mixed": "Chỉ một số ảnh được yêu thích"
+    },
     "storage": {
       "exportPair": "Xuất ảnh và .rrdata",
       "importPair": "Nhập cùng {{name}}.rrdata",

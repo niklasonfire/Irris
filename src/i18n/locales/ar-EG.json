@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "تم حفظ التعديل. معاينة Immich غير متاحة.",
     "remoteUnavailable": "الصورة غير متاحة. تحقّق من الاتصال بـ Immich.",
     "search": "بحث",
+    "selection": {
+      "select": "تحديد صور Immich",
+      "count": "تم تحديد {{number}}",
+      "hint": "اضغط على الصور لتحديدها.",
+      "mixed": "بعض الصور في المفضلة"
+    },
     "storage": {
       "exportPair": "تصدير الصورة وملف ‎.rrdata",
       "importPair": "استيراد مع {{name}}.rrdata",

@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "已儲存編輯。無法顯示 Immich 預覽。",
     "remoteUnavailable": "相片無法使用。請檢查與 Immich 的連線。",
     "search": "搜尋",
+    "selection": {
+      "select": "選取 Immich 相片",
+      "count": "已選取 {{number}} 張",
+      "hint": "輕觸相片以選取。",
+      "mixed": "已將部分相片加入收藏"
+    },
     "storage": {
       "exportPair": "匯出照片與 .rrdata",
       "importPair": "同時匯入 {{name}}.rrdata",

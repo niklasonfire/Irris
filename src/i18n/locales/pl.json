@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Zapisano zmiany. Podgląd z Immich jest niedostępny.",
     "remoteUnavailable": "Zdjęcie niedostępne. Sprawdź połączenie z Immich.",
     "search": "Szukaj",
+    "selection": {
+      "select": "Wybierz zdjęcia z Immich",
+      "count": "Wybrano {{number}}",
+      "hint": "Dotknij zdjęć, aby je wybrać.",
+      "mixed": "Tylko niektóre są w ulubionych"
+    },
     "storage": {
       "exportPair": "Eksportuj zdjęcie i .rrdata",
       "importPair": "Importuj z {{name}}.rrdata",

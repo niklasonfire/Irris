@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
-function installBackend({ local }) {
+function installBackend({ local, paged, language = 'en' }) {
   const items = ['a', 'b', 'c'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
@@ -26,7 +26,7 @@ function installBackend({ local }) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org' };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, offline: false };
+          return { items: paged ? items.slice(0, 2) : items, scope: 'photos', more: !!paged, offline: false };
         case 'list_images_recursive':
           return local
             ? ['local', 'merged'].map((name) => ({ path: '/photos/' + name + '.jpg', modified: 1760000000 }))
@@ -37,9 +37,16 @@ function installBackend({ local }) {
           return local
             ? [{ cover: { ...items[2], id: 'cover', originalFileName: 'cover.jpg' }, members: ['cover', 'c'] }]
             : [];
+        case 'mobile_immich_months':
+          return paged ? ['2026-01', '2025-12'] : [];
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: 2 }];
         case 'mobile_immich_page':
+          if (paged && args.page === 2)
+            return new Promise((resolve) => {
+              window.append = () =>
+                resolve({ items: [{ ...items[1], originalFileName: 'renamed.jpg' }, items[2]], more: false });
+            });
           return {
             items: args.albumId === 'travel' || args.search?.value === 'lake' ? items.slice(1) : [],
             more: false,
@@ -61,7 +68,7 @@ function installBackend({ local }) {
         case 'get_or_create_internal_library_root':
           return '/photos';
         case 'load_settings':
-          return { language: 'en' };
+          return { language };
         case 'mobile_immich_thumbnail':
           return new Promise((resolve) =>
             document.createElement('canvas').toBlob((blob) => resolve(blob.arrayBuffer())),
@@ -150,12 +157,15 @@ test('a partial failure names the photo and retries only the missing change', as
   await button('Select All').tap();
   await button('Favorite').tap();
   await page.getByRole('alert').filter({ hasText: 'c.jpg' }).waitFor();
+  assert.equal(await button('Favorite').getAttribute('aria-pressed'), null);
+  assert.ok(await button('Favorite').isDisabled());
   await page.evaluate(() => {
     window.failed = undefined;
   });
   await button('Retry').tap();
+  await page.getByRole('alert').waitFor({ state: 'hidden' });
   await button('Favorite', true).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.writes), [
+  assert.deepEqual(await page.evaluate(() => window.writes.sort()), [
     ['photos', 'b', true],
     ['photos', 'c', true],
     ['photos', 'c', true],
@@ -213,3 +223,66 @@ test('selection skips local-only and ambiguous matches, targets the stack cover 
   assert.ok(await button('Upload originals to Immich · 2').isEnabled());
   assert.equal(await button('Favorite').count(), 0);
 });
+
+test('a later page can rename a selected photo without changing its target', async (t) => {
+  const { page, button } = await openLibrary(t, { paged: true });
+  await button('Select Immich photos').tap();
+  await button('b.jpg').tap();
+  assert.equal(await page.getByRole('slider').count(), 0);
+  await page.waitForFunction(() => window.append);
+  await page.evaluate(() => window.append());
+  await button('renamed.jpg', true).waitFor();
+  await button('c.jpg', false).tap();
+  await button('Favorite', false).tap();
+  await button('Favorite', true).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes.sort()), [
+    ['photos', 'b', true],
+    ['photos', 'c', true],
+  ]);
+});
+
+for (const bottom of [24, 48]) {
+  test('selection at 320px with 125% German text and ' + bottom + 'px Android navigation', async (t) => {
+    const { page, button } = await openLibrary(t, { language: 'de' });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '125%';
+    });
+    for (const entry of ['gallery', 'album', 'search']) {
+      if (entry === 'album') {
+        await button('Alben').tap();
+        await button('Travel').tap();
+      } else if (entry === 'search') {
+        await button('Suche').tap();
+        await page.getByRole('searchbox').fill('lake');
+        await page.getByRole('searchbox').press('Enter');
+      }
+      const start = button('Immich-Fotos auswählen');
+      assert.ok(await start.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await start.tap();
+      await button(entry === 'gallery' ? 'a.jpg' : 'c.jpg').tap();
+      await button('b.jpg').tap();
+      await page.getByText('Gemischter Favoritenstatus').waitFor();
+      const count = page.getByRole('heading', { name: '2 ausgewählt' });
+      assert.ok(await count.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      const favorite = button('Favorit');
+      const bar = await favorite.locator('..').boundingBox();
+      assert.equal(bar.y + bar.height, 640 - bottom);
+      assert.ok(bar.height >= 56);
+      assert.equal(await page.getByRole('navigation').count(), 0);
+      for (const element of await page.getByRole('button').all()) {
+        const bounds = await element.boundingBox();
+        assert.ok(bounds.width >= 48 && bounds.height >= 48);
+        assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320.01);
+        assert.ok(bounds.y >= 24 && bounds.y + bounds.height <= 640 - bottom);
+      }
+      if (entry === 'gallery') {
+        await favorite.tap();
+        await button('Favorit', true).waitFor();
+        assert.deepEqual(await favorite.locator('..').boundingBox(), bar);
+      }
+      await button('Zurück').tap();
+    }
+  });
+}

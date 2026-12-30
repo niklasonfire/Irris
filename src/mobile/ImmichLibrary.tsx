@@ -384,7 +384,7 @@ export function ImmichLibrary({
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
   const viewport = useGalleryViewport(grid, days, columns, pinch);
   const { range, direction, rows } = viewport;
-  const showTimeRail = !local?.selecting && months.length > 1;
+  const showTimeRail = !local?.selecting && !selection.selecting && months.length > 1;
   useEffect(() => {
     if (local?.selecting) return;
     const windowRows = range(0, hashScreens);

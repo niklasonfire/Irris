@@ -66,6 +66,12 @@
     "savedPreviewUnavailable": "Düzenleme kaydedildi. Immich önizlemesi kullanılamıyor.",
     "remoteUnavailable": "Fotoğraf kullanılamıyor. Immich bağlantınızı kontrol edin.",
     "search": "Arama",
+    "selection": {
+      "select": "Immich fotoğraflarını seç",
+      "count": "{{number}} seçildi",
+      "hint": "Seçmek için fotoğraflara dokunun.",
+      "mixed": "Yalnızca bazıları favori"
+    },
     "storage": {
       "exportPair": "Fotoğrafı ve .rrdata dosyasını dışa aktar",
       "importPair": "Birlikte içe aktar {{name}}.rrdata",

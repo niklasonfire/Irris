@@ -50,7 +50,15 @@ function backend() {
         case 'mobile_immich_sync':
           if (localStorage.offline) throw 'offline';
           return;
+        case 'mobile_immich_import':
+          localStorage.rendered = 'yes';
+          return rendered;
         case 'mobile_immich_save':
+          if (localStorage.rendered)
+            return {
+              cover: { ...photo, id: 'later', originalFileName: 'later.jpg' },
+              members: [...rendered.members, 'later'],
+            };
           if (localStorage.offline) {
             localStorage.queued = 'yes';
             throw 'queued';
@@ -70,6 +78,7 @@ function backend() {
         case 'get_or_create_internal_library_root':
           return '/photos';
         case 'list_images_recursive':
+          if (localStorage.removed) return [];
           return ['local.jpg', 'other.jpg'].map((name, i) => ({ path: '/photos/' + name, modified: 1700001000 + i }));
         case 'mobile_gallery_checksums':
           return Object.fromEntries(args.paths.map((path) => [path, path]));
@@ -79,6 +88,11 @@ function backend() {
         case 'update_thumbnail_queue':
           window.thumbs?.({ payload: args.paths.map((path) => ({ path, previewPath: path, thumbnailPath: path })) });
           return;
+        case 'mobile_open_document': {
+          const path = '/data/external-edits/checksum/card.NEF';
+          if (args.path && (args.path !== path || window.denied)) throw 'permission';
+          return { path, token: 'working', linked: true, conflict: false };
+        }
         case 'mobile_document_status':
           return true;
         case 'load_metadata':
@@ -203,4 +217,86 @@ test('an offline Immich save resolves to its exact version without moving above 
   await recent(1);
   await button('local.jpg').waitFor();
   assert.equal(await button('rendered.jpg').count(), 0);
+});
+
+test('saved external edits reopen through the document grant and handle lost access', async (t) => {
+  const { page, button, back, recent } = await start(t);
+  await button('Menu').tap();
+  await button('Open photo').tap();
+  await button('Choose file').tap();
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  await editor.getByRole('button', { name: 'Export', disabled: false }).waitFor();
+  for (const name of ['Tools', 'Auto Adjust', 'Confirm']) await button(name).tap();
+  await editor.getByRole('button', { name: 'Export', disabled: false }).waitFor();
+  await back();
+  await editor.waitFor({ state: 'hidden' });
+  await page.reload();
+  await recent(1);
+  await button('card.NEF').tap();
+  await button('Edit Image').tap();
+  await editor.getByRole('button', { name: 'Export', disabled: false }).waitFor();
+  await back();
+  await editor.waitFor({ state: 'hidden' });
+  await page.evaluate(() => (window.denied = true));
+  await button('Edit Image').tap();
+  await page.getByRole('alert').filter({ hasText: 'Could not open photo' }).waitFor();
+  await back();
+  await button('Edit Image').waitFor();
+  await back();
+  await button('card.NEF').waitFor();
+});
+
+test('publishing a device edit changes its location and an independent stack version stays addressable', async (t) => {
+  const { page, button, back, edit, recent } = await start(t);
+  await page.evaluate(() => (localStorage.scope = 'home'));
+  await page.reload();
+  await button('cloud.jpg').waitFor();
+  await edit('local.jpg');
+  await edit('other.jpg');
+  await button('local.jpg').tap();
+  await button('Edit Image').tap();
+  await button('Export').tap();
+  await page.getByRole('button', { name: /Save to Immich/ }).tap();
+  await page.getByRole('button', { name: /Save to Immich/ }).waitFor({ state: 'hidden' });
+  await back();
+  await button('Edit Image').waitFor();
+  await back();
+  await recent(2);
+  await button('rendered.jpg').waitFor();
+  assert.ok((await button('other.jpg').boundingBox()).x < (await button('rendered.jpg').boundingBox()).x);
+  assert.equal(await button('local.jpg').count(), 0);
+  await page.evaluate(() => (window.exposure = 2));
+  await edit('rendered.jpg', 'Confirm', true);
+  await button('later.jpg').waitFor();
+  await button('rendered.jpg').tap();
+  await page.getByRole('dialog', { name: 'rendered.jpg' }).waitFor();
+  await back();
+  await button('later.jpg').tap();
+  await page.getByRole('dialog', { name: 'later.jpg' }).waitFor();
+});
+
+test('a failed save creates no entry and a missing original cannot be edited', async (t) => {
+  const { page, button, back, edit, recent } = await start(t);
+  await page.evaluate(() => (window.saveFailed = true));
+  await button('local.jpg').tap();
+  await button('Edit Image').tap();
+  for (const name of ['Tools', 'Auto Adjust', 'Confirm']) await button(name).tap();
+  await page.getByText('Could not save changes').waitFor();
+  await button('Cancel').tap();
+  await back();
+  await button('Edit Image').waitFor();
+  await back();
+  await recent(0);
+  await page.getByText('No photos', { exact: true }).waitFor();
+  await button('Photos').tap();
+  await page.evaluate(() => (window.saveFailed = false));
+  await edit('other.jpg');
+  await page.evaluate(() => (localStorage.removed = 'yes'));
+  await page.reload();
+  await recent(1);
+  await button('other.jpg').tap();
+  await page.getByRole('alert').filter({ hasText: 'Could not open photo' }).waitFor();
+  assert.equal(await button('Edit Image').count(), 0);
+  await back();
+  await button('other.jpg').waitFor();
 });

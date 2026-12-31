@@ -144,6 +144,7 @@ export function ImmichLibrary({
   onTimeline?: (page: { source?: Timeline; items: Photo[] }) => void;
   local?: SelectionTools & {
     select?: (items: GalleryItem[]) => GalleryItem[];
+    editPreviews?: ReadonlyMap<string, string>;
     images?: ImageFile[];
     checksums: Record<string, string>;
     cached?: Set<string>;
@@ -165,7 +166,7 @@ export function ImmichLibrary({
   const filtered = !!(albumId || search || collection || photos);
   const archive = useArchive();
   const rejected = useFavoriteRejections(filtered ? undefined : timeline?.scope);
-  const view = collection ?? (filtered && !local ? 'results' : 'timeline');
+  const view = collection ?? (filtered && (!local || local.editPreviews) ? 'results' : 'timeline');
   const { t, i18n } = useTranslation();
   const scope = timeline?.scope ?? '';
   const { stacks: allStacks, applySaved } = useContext(StackContext)!;
@@ -460,14 +461,19 @@ export function ImmichLibrary({
     const requests: ReturnType<typeof acquireThumbnail>[] = [];
     for (const row of extra) {
       for (const item of row.photos) {
-        if (item.remote && !displayLocal(item) && !(local?.scanning && item.remote.checksum)) {
+        if (
+          item.remote &&
+          !displayLocal(item) &&
+          !local?.editPreviews?.has(item.key) &&
+          !(local?.scanning && item.remote.checksum)
+        ) {
           const { id, version } = item.remote;
           requests.push(acquireThumbnail({ scope, assetId: id, version, offline }, 'ahead'));
         }
       }
     }
     return () => requests.forEach((request) => request.release?.());
-  }, [scope, range, direction, rows, local?.scanning, offline]);
+  }, [scope, range, direction, rows, local?.scanning, local?.editPreviews, offline]);
   useEffect(() => {
     if (!photos && result.more && !failed && !busy && viewport.nearEnd) void load(result.month, result.page + 1);
   }, [result, failed, busy, load, viewport.nearEnd, photos]);
@@ -533,6 +539,7 @@ export function ImmichLibrary({
         albumId={albumId}
         offline={offline}
         localPreview={local?.preview}
+        editPreviews={local?.editPreviews}
         stacks={stacks}
         scope={scope}
         navigate={navigate}
@@ -638,13 +645,21 @@ export function ImmichLibrary({
                                         aria-label={photo.originalFileName}
                                         onClick={() => open(photo)}
                                       >
-                                        <Thumbnail
-                                          defer={local?.scanning && !!photo.checksum}
-                                          offline={offline}
-                                          scope={scope}
-                                          photo={photo}
-                                          priority={viewport.priority(top, heading)}
-                                        />
+                                        {local?.editPreviews?.has(key) ? (
+                                          <img
+                                            className="aspect-square size-full object-cover"
+                                            alt=""
+                                            src={local.editPreviews.get(key)}
+                                          />
+                                        ) : (
+                                          <Thumbnail
+                                            defer={local?.scanning && !!photo.checksum}
+                                            offline={offline}
+                                            scope={scope}
+                                            photo={photo}
+                                            priority={viewport.priority(top, heading)}
+                                          />
+                                        )}
                                       </button>
                                     )}
                               </div>

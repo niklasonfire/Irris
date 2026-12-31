@@ -71,7 +71,7 @@ export default function MobileApp() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<ConnectionError>();
   const [timeline, setTimeline] = useState<Timeline>();
-  const recent = useRecentEdits(timeline?.scope);
+  const recent = useRecentEdits(timeline?.scope, pages.includes('recent'));
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
   const transfer = jobs.find((job) => job.id === jobId);
@@ -368,11 +368,11 @@ export default function MobileApp() {
                   device={device}
                   timeline={timeline}
                   active={showGrid}
-                  subset={pages.includes('recent') ? {
+                  subset={pages.includes('recent') && !album ? {
                     key: 'recent',
                     header: <LibraryHeader title={t('library.navigator.views.recentlyEdited')} onBack={back} />,
-                    photos: [],
-                    select: (items) => recentItems(recent, items),
+                    editPreviews: recent.previews,
+                    select: (items) => recentItems(recent.entries, items),
                   } : album && {
                     key: album.id,
                     header: (
@@ -396,7 +396,7 @@ export default function MobileApp() {
                 className="min-h-0 flex-1"
               >
                 <PhotoLibrary
-                  recent={{ count: recent.length, open: () => openPage('recent') }}
+                  recent={{ count: recent.entries.length, open: () => openPage('recent') }}
                   device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
                   timeline={timeline}
                   active={!page && tab === 'albums'}

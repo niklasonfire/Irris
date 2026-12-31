@@ -4,7 +4,12 @@
       "title": "Yükleme animasyonu",
       "progress": "Yalnızca ilerleme",
       "focus": "Odak",
-      "islands": "Piksel adaları"
+      "islands": "Piksel adaları",
+      "hint": {
+        "progress": "Düzenleyici açıldığında önizleme net kalır.",
+        "focus": "Orijinal yüklenirken önizleme netleşir.",
+        "islands": "Orijinal yüklenirken fotoğrafın bölümleri sırayla netleşir."
+      }
     },
     "actions": {
       "favorite": "Favori",
@@ -148,6 +153,22 @@
       "restored": "Geri yüklendi",
       "pending": "Önce bekleyen düzenlemeleri eşitleyin.",
       "unsupported": "Immich çöp kutusu kullanılamıyor."
+    },
+    "menu": {
+      "title": "Menü",
+      "connected": "Immich’e bağlı",
+      "local": "Yalnızca bu cihazda",
+      "open": "Fotoğraf aç",
+      "openHint": "Tek bir dosyayı düzenleyin.",
+      "upload": "Fotoğraf yükleme",
+      "uploadHint": "Kart veya klasördeki fotoğrafları Immich’e aktarın.",
+      "transfers": "Aktarımlar",
+      "transfersHint": "İlerlemeyi ve geçmişi görüntüleyin.",
+      "settingsHint": "Kitaplık görünümü ve yükleme animasyonu",
+      "help": "Yardım ve geri bildirim",
+      "about": "Irris hakkında",
+      "selectionHint": "Bir fotoğrafa basılı tutun ve seçmek istediğiniz diğer fotoğrafların üzerine sürükleyin.",
+      "connection": "Bağlantı"
     }
   }
 }

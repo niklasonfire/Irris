@@ -4,7 +4,12 @@
       "title": "Loading animation",
       "progress": "Progress only",
       "focus": "Focus",
-      "islands": "Pixel islands"
+      "islands": "Pixel islands",
+      "hint": {
+        "progress": "The preview stays sharp when you open the editor.",
+        "focus": "The preview gets sharper as the original loads.",
+        "islands": "Areas of the photo gradually come into focus as the original loads."
+      }
     },
     "actions": {
       "favorite": "Favorite",
@@ -163,7 +168,8 @@
       "settingsHint": "Library view and loading animation",
       "help": "Help & feedback",
       "about": "About Irris",
-      "selectionHint": "Hold a photo and drag across other photos to select them."
+      "selectionHint": "Hold a photo and drag across other photos to select them.",
+      "connection": "Connection"
     }
   }
 }

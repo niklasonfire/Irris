@@ -4,7 +4,12 @@
       "title": "Inläsningsanimering",
       "progress": "Endast förlopp",
       "focus": "Fokus",
-      "islands": "Pixelöar"
+      "islands": "Pixelöar",
+      "hint": {
+        "progress": "Förhandsvisningen förblir skarp när du öppnar redigeraren.",
+        "focus": "Förhandsvisningen blir skarpare när originalet läses in.",
+        "islands": "Delar av fotot blir gradvis skarpa när originalet läses in."
+      }
     },
     "actions": {
       "favorite": "Favorit",
@@ -148,6 +153,22 @@
       "restored": "Återställt",
       "pending": "Synkronisera väntande redigeringar först.",
       "unsupported": "Papperskorgen i Immich är inte tillgänglig."
+    },
+    "menu": {
+      "title": "Meny",
+      "connected": "Ansluten till Immich",
+      "local": "Bara på den här enheten",
+      "open": "Öppna foto",
+      "openHint": "Redigera en enskild fil.",
+      "upload": "Ladda upp foton",
+      "uploadHint": "Överför foton från ett kort eller en mapp till Immich.",
+      "transfers": "Överföringar",
+      "transfersHint": "Visa förlopp och historik.",
+      "settingsHint": "Biblioteksvy och inläsningsanimering",
+      "help": "Hjälp och feedback",
+      "about": "Om Irris",
+      "selectionHint": "Håll ned ett foto och dra över andra foton för att markera dem.",
+      "connection": "Anslutning"
     }
   }
 }

@@ -4,7 +4,12 @@
       "title": "載入動畫",
       "progress": "僅顯示進度",
       "focus": "對焦",
-      "islands": "像素島"
+      "islands": "像素島",
+      "hint": {
+        "progress": "開啟編輯器時，預覽圖會保持清晰。",
+        "focus": "載入原圖時，預覽圖會逐漸變清晰。",
+        "islands": "載入原圖時，相片的各個區域會逐漸變清晰。"
+      }
     },
     "actions": {
       "favorite": "收藏",
@@ -148,6 +153,22 @@
       "restored": "已還原",
       "pending": "請先同步待處理的編輯。",
       "unsupported": "無法使用 Immich 垃圾桶。"
+    },
+    "menu": {
+      "title": "選單",
+      "connected": "已連線至 Immich",
+      "local": "僅在此裝置上",
+      "open": "開啟相片",
+      "openHint": "編輯單一檔案。",
+      "upload": "上傳相片",
+      "uploadHint": "將記憶卡或資料夾中的相片傳輸到 Immich。",
+      "transfers": "傳輸",
+      "transfersHint": "查看進度和歷程記錄。",
+      "settingsHint": "圖庫檢視和載入動畫",
+      "help": "說明與意見回饋",
+      "about": "關於 Irris",
+      "selectionHint": "長按一張相片，再滑過其他相片即可選取它們。",
+      "connection": "連線"
     }
   }
 }

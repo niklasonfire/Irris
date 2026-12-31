@@ -4,7 +4,12 @@
       "title": "Ladeanimation",
       "progress": "Nur Fortschritt",
       "focus": "Fokus",
-      "islands": "Pixelinseln"
+      "islands": "Pixelinseln",
+      "hint": {
+        "progress": "Beim Öffnen des Editors bleibt die Vorschau scharf.",
+        "focus": "Beim Laden des Originals wird das Vorschaubild schärfer.",
+        "islands": "Beim Laden des Originals werden nach und nach einzelne Bereiche scharf."
+      }
     },
     "actions": {
       "favorite": "Favorit",
@@ -163,7 +168,8 @@
       "settingsHint": "Bibliotheksansicht und Ladeanimation",
       "help": "Hilfe & Feedback",
       "about": "Über Irris",
-      "selectionHint": "Halte ein Foto kurz gedrückt und ziehe über weitere Bilder, um sie auszuwählen."
+      "selectionHint": "Halte ein Foto kurz gedrückt und ziehe über weitere Bilder, um sie auszuwählen.",
+      "connection": "Verbindung"
     }
   }
 }

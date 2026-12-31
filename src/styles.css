@@ -130,7 +130,7 @@
   }
 
   .settings-group > h2 {
-    @apply flex items-center gap-3 text-lg font-medium;
+    @apply flex items-center gap-3 text-lg font-bold;
   }
 
   .settings-group > h2 svg {

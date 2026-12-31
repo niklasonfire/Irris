@@ -4,7 +4,12 @@
       "title": "로딩 애니메이션",
       "progress": "진행률만 표시",
       "focus": "초점",
-      "islands": "픽셀 섬"
+      "islands": "픽셀 섬",
+      "hint": {
+        "progress": "편집기를 열 때 미리보기가 선명하게 유지됩니다.",
+        "focus": "원본을 불러오는 동안 미리보기가 더 선명해집니다.",
+        "islands": "원본을 불러오는 동안 사진의 각 영역이 서서히 선명해집니다."
+      }
     },
     "actions": {
       "favorite": "즐겨찾기",
@@ -148,6 +153,22 @@
       "restored": "복원했습니다",
       "pending": "먼저 대기 중인 편집 내용을 동기화하세요.",
       "unsupported": "Immich 휴지통을 사용할 수 없습니다."
+    },
+    "menu": {
+      "title": "메뉴",
+      "connected": "Immich에 연결됨",
+      "local": "이 기기에서만 사용",
+      "open": "사진 열기",
+      "openHint": "파일 하나를 편집합니다.",
+      "upload": "사진 업로드",
+      "uploadHint": "카드나 폴더의 사진을 Immich로 전송합니다.",
+      "transfers": "전송",
+      "transfersHint": "진행 상황과 기록을 확인합니다.",
+      "settingsHint": "라이브러리 보기 및 로딩 애니메이션",
+      "help": "도움말 및 의견 보내기",
+      "about": "Irris 정보",
+      "selectionHint": "사진을 길게 누르고 다른 사진 위로 손가락을 끌어 선택하세요.",
+      "connection": "연결"
     }
   }
 }

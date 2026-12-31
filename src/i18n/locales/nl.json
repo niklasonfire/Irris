@@ -4,7 +4,12 @@
       "title": "Laadanimatie",
       "progress": "Alleen voortgang",
       "focus": "Scherpstellen",
-      "islands": "Pixeleilanden"
+      "islands": "Pixeleilanden",
+      "hint": {
+        "progress": "Het voorbeeld blijft scherp als je de editor opent.",
+        "focus": "Het voorbeeld wordt scherper terwijl het origineel wordt geladen.",
+        "islands": "Delen van de foto worden een voor een scherp terwijl het origineel wordt geladen."
+      }
     },
     "actions": {
       "favorite": "Favoriet",
@@ -148,6 +153,22 @@
       "restored": "Hersteld",
       "pending": "Synchroniseer eerst de openstaande bewerkingen.",
       "unsupported": "De prullenbak van Immich is niet beschikbaar."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Verbonden met Immich",
+      "local": "Alleen op dit apparaat",
+      "open": "Foto openen",
+      "openHint": "Eén bestand bewerken.",
+      "upload": "Foto’s uploaden",
+      "uploadHint": "Foto’s van een kaart of map naar Immich overzetten.",
+      "transfers": "Overdrachten",
+      "transfersHint": "Voortgang en geschiedenis bekijken.",
+      "settingsHint": "Bibliotheekweergave en laadanimatie",
+      "help": "Hulp en feedback",
+      "about": "Over Irris",
+      "selectionHint": "Houd een foto ingedrukt en sleep over andere foto’s om ze te selecteren.",
+      "connection": "Verbinding"
     }
   }
 }

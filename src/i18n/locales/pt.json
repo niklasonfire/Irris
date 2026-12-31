@@ -4,7 +4,12 @@
       "title": "Animação de carregamento",
       "progress": "Apenas progresso",
       "focus": "Foco",
-      "islands": "Ilhas de pixels"
+      "islands": "Ilhas de pixels",
+      "hint": {
+        "progress": "A prévia permanece nítida ao abrir o editor.",
+        "focus": "A prévia fica mais nítida enquanto o original é carregado.",
+        "islands": "As áreas da foto ficam nítidas aos poucos enquanto o original é carregado."
+      }
     },
     "actions": {
       "favorite": "Favorita",
@@ -148,6 +153,22 @@
       "restored": "Restaurado",
       "pending": "Sincronize as edições pendentes primeiro.",
       "unsupported": "A lixeira do Immich não está disponível."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Conectado ao Immich",
+      "local": "Somente neste dispositivo",
+      "open": "Abrir foto",
+      "openHint": "Editar um único arquivo.",
+      "upload": "Enviar fotos",
+      "uploadHint": "Transferir fotos de um cartão ou pasta para o Immich.",
+      "transfers": "Transferências",
+      "transfersHint": "Ver o progresso e o histórico.",
+      "settingsHint": "Visualização da biblioteca e animação de carregamento",
+      "help": "Ajuda e comentários",
+      "about": "Sobre o Irris",
+      "selectionHint": "Toque e segure uma foto e arraste o dedo sobre as outras fotos para selecioná-las.",
+      "connection": "Conexão"
     }
   }
 }

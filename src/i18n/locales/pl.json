@@ -4,7 +4,12 @@
       "title": "Animacja ładowania",
       "progress": "Tylko postęp",
       "focus": "Wyostrzanie",
-      "islands": "Wyspy pikseli"
+      "islands": "Wyspy pikseli",
+      "hint": {
+        "progress": "Po otwarciu edytora podgląd pozostaje ostry.",
+        "focus": "Podgląd staje się ostrzejszy podczas wczytywania oryginału.",
+        "islands": "Podczas wczytywania oryginału kolejne obszary zdjęcia stopniowo się wyostrzają."
+      }
     },
     "actions": {
       "favorite": "Ulubione",
@@ -148,6 +153,22 @@
       "restored": "Przywrócono",
       "pending": "Najpierw zsynchronizuj oczekujące zmiany.",
       "unsupported": "Kosz Immich jest niedostępny."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Połączono z Immich",
+      "local": "Tylko na tym urządzeniu",
+      "open": "Otwórz zdjęcie",
+      "openHint": "Edytuj pojedynczy plik.",
+      "upload": "Prześlij zdjęcia",
+      "uploadHint": "Przenieś zdjęcia z karty lub folderu do Immich.",
+      "transfers": "Transfery",
+      "transfersHint": "Wyświetl postęp i historię.",
+      "settingsHint": "Widok biblioteki i animacja wczytywania",
+      "help": "Pomoc i opinie",
+      "about": "O aplikacji Irris",
+      "selectionHint": "Przytrzymaj zdjęcie i przeciągnij palcem po innych zdjęciach, aby je zaznaczyć.",
+      "connection": "Połączenie"
     }
   }
 }

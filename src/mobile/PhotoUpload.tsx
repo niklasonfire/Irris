@@ -187,14 +187,19 @@ function SourceGrid({
           const batch = await Promise.all(
             scanned
               .slice(i, i + 4)
-              .map((file) => checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline')),
+              .map((file) =>
+                checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline').catch(() => ({
+                  ...file,
+                  unreadable: true,
+                })),
+              ),
           );
           if (!active) return;
           scanned.splice(i, batch.length, ...batch);
           setFiles([...scanned]);
           setChecked(i + batch.length);
         }
-        if (active) setState('ready');
+        if (active) setState(scanned.length && scanned.every((file) => file.unreadable) ? 'missing' : 'ready');
       } catch {
         if (active) setState('missing');
       }
@@ -219,18 +224,25 @@ function SourceGrid({
 
   const jobs = uploads!.jobs();
   const pairs = useMemo(() => sourcePairs(files), [files]);
-  const { rows, keys, total, existing, unknown } = useMemo(() => {
+  const { rows, keys, total, existing, unknown, skipped } = useMemo(() => {
     const reserved = reservedUploads(jobs);
     const keys: string[] = [];
     let total = 0,
       existing = 0,
+      skipped = 0,
       unknown = false;
     const tiles = pairs.flatMap(({ key, raw, jpeg }) => {
       const shown = [...(raw && filter !== 'jpeg' ? [raw] : []), ...(jpeg && filter !== 'raw' ? [jpeg] : [])];
       if (!shown.length) return [];
       let queued = false;
+      let unreadable = false;
       const available = shown.filter((file) => {
         total++;
+        if (file.unreadable) {
+          unreadable = true;
+          skipped++;
+          return false;
+        }
         const item = reserved.get(file.checksum ?? file.path) ?? reserved.get(file.path);
         if (file.existing || (item && confirmed(item))) {
           existing++;
@@ -245,9 +257,10 @@ function SourceGrid({
       });
       if (available.length) keys.push(key);
       const visible = available.length ? available : shown;
-      return [{ key, available, queued, visible, preview: jpeg?.path ?? raw!.path }];
+      const preview = jpeg && !jpeg.unreadable ? jpeg.path : shown[0].path;
+      return [{ key, available, queued, unreadable, visible, preview }];
     });
-    return { rows: new Map([['', tiles]]), keys, total, existing, unknown };
+    return { rows: new Map([['', tiles]]), keys, total, existing, unknown, skipped };
   }, [pairs, jobs, filter]);
   const selected = useMemo(() => {
     const unique = new Map<string, SourceFile>();
@@ -321,6 +334,11 @@ function SourceGrid({
               {t('mobile.uploadSource.access')}
             </p>
           )}
+          {state === 'ready' && skipped > 0 && (
+            <p className="px-gutter py-2 text-sm text-error" role="alert">
+              {t('library.opened.skipped', { count: skipped })}
+            </p>
+          )}
           {state === 'ready' && !files.length && (
             <p className="p-gutter text-muted">{t('library.grid.emptyViews.all')}</p>
           )}
@@ -347,8 +365,8 @@ function SourceGrid({
           <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
             {viewport.rows.map(({ top, photos }) => (
               <div key={photos[0].key} className="absolute inset-x-0 grid grid-cols-3 gap-[2px]" style={{ top }}>
-                {photos.map(({ key, preview, visible, available, queued }) => {
-                  const Mark = queued ? Clock : CloudCheck;
+                {photos.map(({ key, preview, visible, available, queued, unreadable }) => {
+                  const Mark = unreadable ? ImageOff : queued ? Clock : CloudCheck;
                   const name = visible.map((file) => file.name).join(' + ');
                   return (
                     <div
@@ -366,7 +384,7 @@ function SourceGrid({
                         <div className="absolute inset-0 bg-black/40">
                           <Mark
                             aria-label={name}
-                            className="absolute end-1.5 top-1.5 rounded bg-green-950/85 p-0.5 text-green-100"
+                            className={`absolute end-1.5 top-1.5 rounded p-0.5 ${unreadable ? 'bg-black/75 text-error' : 'bg-green-950/85 text-green-100'}`}
                           />
                         </div>
                       ) : (

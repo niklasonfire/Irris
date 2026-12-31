@@ -49,10 +49,12 @@ function provider({ pairs } = {}) {
         case 'mobile_immich_check_source': {
           const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           if (args.scope !== 'owner' || index < 0) throw 'unexpected source';
+          if (args.path === window.unreadable) throw 'source';
           return {
             checksum: String(index).repeat(40),
             size: files[index]?.size,
-            existing: args.online ? window.allPresent || (pairs && [0, 5].includes(index)) || false : null,
+            existing:
+              args.online && !window.unknown ? window.allPresent || (pairs && [0, 5].includes(index)) || false : null,
           };
         }
         case 'mobile_source_thumbnail':
@@ -316,4 +318,53 @@ test('RAW and JPEG share one tile per folder, only the new files in the chosen f
   assert.ok(await button('Weiter').isDisabled());
   await page.evaluate(() => window.__handleAndroidBack());
   await button('Fotos').waitFor();
+});
+
+test('one unreadable file does not prevent preparing the other originals with an unknown Immich status', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { pairs: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.evaluate(() => {
+    window.unknown = true;
+    window.unreadable = 'source:4';
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('6 Dateien · Immich-Status unbekannt').waitFor();
+  await page.getByText('1 Datei konnte nicht geöffnet werden').waitFor();
+  await page.getByText('5 Dateien ausgewählt · 16 MB').waitFor();
+  await button('RAW').tap();
+  await page.getByText('2 Dateien ausgewählt · 5 MB').waitFor();
+  await button('Weiter').tap();
+  await button('2 Dateien hochladen').tap();
+  await page.getByText('Upload bestätigt', { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:0', 'source:3']);
+});
+
+test('one pair with two new originals gets two confirmations, a partial pair gets one', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { pairs: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('6 Dateien · 2 bereits in Immich').waitFor();
+  await button('Weiter').tap();
+  await button('4 Dateien hochladen').tap();
+  await page.getByText('Upload bestätigt', { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:1', 'source:3', 'source:2', 'source:4']);
+  await button('In Fotos ansehen').tap();
+  for (const name of ['IMG.JPG', 'IMG.NEF', 'IMG.jpeg', 'solo.dng']) assert.equal(await button(name).count(), 1);
+  // Even a stale server response must not queue these confirmed files a second time.
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('Keine neuen Dateien').waitFor();
+  assert.ok(await button('Weiter').isDisabled());
 });

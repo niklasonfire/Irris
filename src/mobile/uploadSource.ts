@@ -9,6 +9,7 @@ export type SourceFile = {
   size?: number;
   checksum?: string;
   existing?: boolean | null;
+  unreadable?: boolean;
 };
 
 export function pickUploadSource() {

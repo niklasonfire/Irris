@@ -73,7 +73,12 @@
       "originals": "Subir originales a Immich",
       "save": "Guardar en Immich"
     },
+    "emptyCollection": {
+      "title": "Sin fotos",
+      "hint": "Ahora mismo no hay imágenes aquí."
+    },
     "offline": {
+      "title": "Disponible sin conexión",
       "pin": "Guardar sin conexión",
       "unpin": "Quitar la marca sin conexión"
     },

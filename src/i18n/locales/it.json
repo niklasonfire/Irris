@@ -73,7 +73,12 @@
       "originals": "Carica gli originali su Immich",
       "save": "Salva in Immich"
     },
+    "emptyCollection": {
+      "title": "Nessuna foto",
+      "hint": "Al momento qui non ci sono immagini."
+    },
     "offline": {
+      "title": "Disponibili offline",
       "pin": "Rendi disponibile offline",
       "unpin": "Rimuovi il contrassegno offline"
     },

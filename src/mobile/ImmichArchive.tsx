@@ -5,6 +5,7 @@ import { ActionFeedback } from './ImmichActionUI';
 import type { Saved } from './ImmichViewer';
 import type { Timeline } from './ImmichLibrary';
 import type { Photo } from './ImmichThumbnail';
+import { collectionPages } from './collectionPages';
 import { createImmichMutation, forEachPhoto } from './immichMutations';
 
 export type Collection = 'archive' | 'trash';
@@ -255,23 +256,15 @@ export function useCollectionCount(timeline: Timeline | undefined, active: boole
   useEffect(() => {
     if (!scope || !active) return;
     let current = true;
-    async function read() {
+    async function read(scope: string) {
       const result = new Set<string>();
-      for (let page = 1; current; page++) {
-        const { items, more } = await invoke<{ items: Photo[]; more: boolean }>('mobile_immich_page', {
-          scope,
-          page,
-          collection,
-        });
+      for await (const items of collectionPages(scope, collection, offline)) {
         if (!current) return;
         for (const item of items) result.add(item.id);
-        if (!more) {
-          setIds(result);
-          return;
-        }
       }
+      if (current) setIds(result);
     }
-    void read().catch((reason) => {
+    void read(scope).catch((reason) => {
       if (!current) return;
       setIds(undefined);
       if (reason === 'offline' && !offline) window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));

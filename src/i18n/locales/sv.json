@@ -73,7 +73,12 @@
       "originals": "Ladda upp original till Immich",
       "save": "Spara i Immich"
     },
+    "emptyCollection": {
+      "title": "Inga foton",
+      "hint": "Det finns inga bilder här just nu."
+    },
     "offline": {
+      "title": "Tillgängliga offline",
       "pin": "Gör tillgänglig offline",
       "unpin": "Ta bort offlinemarkering"
     },

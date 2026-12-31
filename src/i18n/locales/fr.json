@@ -73,7 +73,12 @@
       "originals": "Envoyer les originaux vers Immich",
       "save": "Enregistrer dans Immich"
     },
+    "emptyCollection": {
+      "title": "Aucune photo",
+      "hint": "Il n’y a pas d’images ici pour le moment."
+    },
     "offline": {
+      "title": "Disponible hors connexion",
       "pin": "Rendre disponible hors connexion",
       "unpin": "Retirer l’épingle hors connexion"
     },

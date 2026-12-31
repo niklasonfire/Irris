@@ -75,6 +75,7 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
     });
     setValues(next);
     setWriting(false);
+    window.dispatchEvent(new CustomEvent('immich-favorites-changed', { detail: scope }));
   }
 
   const last = changed.length ? values.get(changed[0].id) : undefined;

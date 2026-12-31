@@ -74,7 +74,12 @@
       "originals": "Upload originals to Immich",
       "save": "Save to Immich"
     },
+    "emptyCollection": {
+      "title": "No photos",
+      "hint": "No photos to show."
+    },
     "offline": {
+      "title": "Available offline",
       "pin": "Make available offline",
       "unpin": "Unpin offline photo"
     },

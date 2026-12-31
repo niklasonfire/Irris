@@ -73,7 +73,12 @@
       "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"
     },
+    "emptyCollection": {
+      "title": "Cap foto",
+      "hint": "Ara mateix no hi ha imatges aquí."
+    },
     "offline": {
+      "title": "Disponible fora de línia",
       "pin": "Desa per a ús sense connexió",
       "unpin": "Treu la marca sense connexió"
     },

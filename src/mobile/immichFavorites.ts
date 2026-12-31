@@ -8,6 +8,7 @@ export const {
   read: readFavorite,
   write: writeFavorite,
   useRevision: useFavoriteRevision,
+  queuedPhotos: queuedFavorites,
 } = createImmichMutation<boolean>({
   action: 'favorite',
   replayed: ({ scope, photo }, error) => {

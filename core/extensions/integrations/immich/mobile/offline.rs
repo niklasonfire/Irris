@@ -166,10 +166,10 @@ pub(super) async fn pin(
         timeline::remember(app, scope, std::slice::from_ref(photo), None)?;
     }
     let saved = timeline::index(app)?.execute(
-        "INSERT OR REPLACE INTO offline_photos(scope,asset,owner,cover,version,thumbnail,preview)
-         SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE ?3='' OR EXISTS(
+        "INSERT OR REPLACE INTO offline_photos(scope,asset,owner,cover,version,thumbnail,preview,photo)
+         SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE ?3='' OR EXISTS(
              SELECT 1 FROM offline_albums WHERE scope=?1 AND id=?3)",
-        params![scope, original.asset_id, owner, photo.id, photo.version, thumbnail, preview],
+        params![scope, original.asset_id, owner, photo.id, photo.version, thumbnail, preview, serde_json::to_string(photo).map_err(|_| STORAGE)?],
     ).map_err(|_| STORAGE)?;
     if saved == 0 {
         return Err("canceled");
@@ -187,11 +187,7 @@ pub async fn mobile_immich_pin_status(
         let db = timeline::index(&app_handle)?;
         let root = edits::root(&app_handle, &scope)?;
         let mut missing = Vec::new();
-        let member = Member {
-            photo,
-            source_id: None,
-        };
-        let pinned = inspect_member(&db, &root, &scope, "", &member, &mut missing)?;
+        let pinned = inspect_member(&db, &root, &scope, "", &photo, None, &mut missing)?;
         active_session(&scope)?;
         Ok(pinned.then(|| missing.into_iter().map(|(_, item)| item).collect()))
     })
@@ -433,19 +429,14 @@ fn inspect_member(
     root: &std::path::Path,
     scope: &str,
     owner: &str,
-    member: &Member,
+    photo: &Photo,
+    source_id: Option<&str>,
     missing: &mut Vec<(String, String)>,
 ) -> Result<bool> {
-    let photo = &member.photo;
     let Some(original) = edits::lookup_in(db, root, scope, &photo.id)? else {
         return Ok(false);
     };
-    if member
-        .source_id
-        .as_ref()
-        .is_some_and(|id| id != &original.asset_id)
-        || !complete_in(db, scope, &original)?
-    {
+    if source_id.is_some_and(|id| id != original.asset_id) || !complete_in(db, scope, &original)? {
         return Ok(false);
     }
     let pinned: bool = db.query_row(
@@ -490,6 +481,20 @@ fn inspect_member(
     Ok(true)
 }
 
+pub(super) async fn pinned_photos(app: &AppHandle, scope: &str) -> Result<Vec<Photo>> {
+    let app = app.clone();
+    let scope = scope.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = edits::root(&app, &scope)?;
+        let db = timeline::index(&app)?;
+        timeline::scan::pinned_photos(&db, &scope, |photo, owner| {
+            inspect_member(&db, &root, &scope, owner, photo, None, &mut Vec::new())
+        })
+    })
+    .await
+    .map_err(|_| STORAGE)?
+}
+
 #[tauri::command]
 pub async fn mobile_immich_offline_albums(
     app_handle: AppHandle,
@@ -531,7 +536,15 @@ fn album_status(app_handle: AppHandle, scope: String) -> Result<Vec<AlbumStatus>
                 photo: serde_json::from_str(&data).map_err(|_| STORAGE)?,
                 source_id,
             };
-            if !inspect_member(&db, &root, &scope, &album.id, &member, &mut missing)? {
+            if !inspect_member(
+                &db,
+                &root,
+                &scope,
+                &album.id,
+                &member.photo,
+                member.source_id.as_deref(),
+                &mut missing,
+            )? {
                 pending.push(member);
             } else if cover.is_none()
                 || album.album_thumbnail_asset_id.as_ref() == Some(&member.photo.id)

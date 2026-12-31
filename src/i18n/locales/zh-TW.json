@@ -73,7 +73,12 @@
       "originals": "將原圖上傳至 Immich",
       "save": "儲存至 Immich"
     },
+    "emptyCollection": {
+      "title": "沒有照片",
+      "hint": "這裡目前沒有圖片。"
+    },
     "offline": {
+      "title": "可離線使用",
       "pin": "設為離線可用",
       "unpin": "取消離線釘選"
     },

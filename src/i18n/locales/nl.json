@@ -73,7 +73,12 @@
       "originals": "Originelen uploaden naar Immich",
       "save": "Opslaan in Immich"
     },
+    "emptyCollection": {
+      "title": "Geen foto’s",
+      "hint": "Er zijn hier op dit moment geen afbeeldingen."
+    },
     "offline": {
+      "title": "Offline beschikbaar",
       "pin": "Offline beschikbaar maken",
       "unpin": "Offline vastzetten opheffen"
     },

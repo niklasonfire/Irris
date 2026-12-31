@@ -225,6 +225,78 @@ pub async fn mobile_immich_cities(scope: String) -> Result<Vec<String>, &'static
     Ok(result)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryCollection {
+    Favorites,
+    Offline,
+    #[serde(untagged)]
+    Hidden(super::archive::Collection),
+}
+
+// A search can span several requests. Serialize only publication, so it
+// cannot overwrite a more recent search or a confirmed favorite mutation.
+static FAVORITE_REVISION: Mutex<u64> = Mutex::const_new(0);
+
+pub(super) async fn favorite_changed(
+    app: &AppHandle,
+    scope: &str,
+    photo: Photo,
+) -> Result<(), &'static str> {
+    let mut revision = FAVORITE_REVISION.lock().await;
+    active_session(scope)?;
+    *revision += 1;
+    scan::update_favorites(&index(app)?, scope, &[photo])
+}
+
+async fn favorites(
+    app: &AppHandle,
+    scope: &str,
+    offline: bool,
+) -> Result<Vec<Photo>, &'static str> {
+    let Some(online) = connection(scope)?.filter(|_| !offline) else {
+        return scan::favorites(&index(app)?, scope);
+    };
+    let revision = {
+        let mut current = FAVORITE_REVISION.lock().await;
+        *current += 1;
+        *current
+    };
+    let mut items = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for visibility in ["timeline", "archive"] {
+        let query = json!({"type":"IMAGE", "isFavorite":true, "visibility":visibility, "withExif":true, "order":"desc"});
+        for page in 1.. {
+            let (assets, more) = online
+                .client
+                .search_page(&query, page, PAGE_SIZE)
+                .await
+                .map_err(request_error)?;
+            online.ensure_current(scope)?;
+            let previous = seen.len();
+            for asset in assets {
+                if seen.insert(asset.id.clone())
+                    && asset.is_favorite == Some(true)
+                    && online.check_asset(&asset.id, &asset).is_ok()
+                {
+                    items.push(online.photo(asset));
+                }
+            }
+            if !more {
+                break;
+            }
+            if seen.len() == previous {
+                return Err("changed");
+            }
+        }
+    }
+    let current = FAVORITE_REVISION.lock().await;
+    if revision == *current {
+        scan::replace_favorites(&mut index(app)?, scope, &items)?;
+    }
+    Ok(items)
+}
+
 #[tauri::command]
 pub async fn mobile_immich_page(
     app_handle: AppHandle,
@@ -232,7 +304,8 @@ pub async fn mobile_immich_page(
     month: Option<String>,
     album_id: Option<String>,
     search: Option<Search>,
-    collection: Option<super::archive::Collection>,
+    collection: Option<LibraryCollection>,
+    offline: Option<bool>,
     page: u32,
     pages: Option<u32>,
 ) -> Result<Page, &'static str> {
@@ -240,7 +313,19 @@ pub async fn mobile_immich_page(
         return Err("invalid");
     }
     if let Some(collection) = collection {
-        return super::archive::page(&app_handle, &scope, collection, page).await;
+        let items = match collection {
+            LibraryCollection::Hidden(view) => {
+                return super::archive::page(&app_handle, &scope, view, page).await;
+            }
+            LibraryCollection::Favorites => {
+                favorites(&app_handle, &scope, offline.unwrap_or(false)).await?
+            }
+            LibraryCollection::Offline => {
+                super::offline::pinned_photos(&app_handle, &scope).await?
+            }
+        };
+        active_session(&scope)?;
+        return Ok(Page { items, more: false });
     }
     if let Some(search) = search {
         let online = connection(&scope)?.ok_or("offline")?;

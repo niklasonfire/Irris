@@ -73,7 +73,12 @@
       "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"
     },
+    "emptyCollection": {
+      "title": "Žádné fotky",
+      "hint": "Momentálně tu nejsou žádné fotky."
+    },
     "offline": {
+      "title": "Dostupné offline",
       "pin": "Zpřístupnit offline",
       "unpin": "Zrušit připnutí offline"
     },

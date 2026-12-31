@@ -73,7 +73,12 @@
       "originals": "Prześlij oryginały do Immich",
       "save": "Zapisz w Immich"
     },
+    "emptyCollection": {
+      "title": "Brak zdjęć",
+      "hint": "Obecnie nie ma tu żadnych obrazów."
+    },
     "offline": {
+      "title": "Dostępne offline",
       "pin": "Udostępnij offline",
       "unpin": "Odepnij zdjęcie offline"
     },

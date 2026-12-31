@@ -73,7 +73,12 @@
       "originals": "Orijinalleri Immich’e yükle",
       "save": "Immich’e kaydet"
     },
+    "emptyCollection": {
+      "title": "Fotoğraf yok",
+      "hint": "Şu anda burada hiç görüntü yok."
+    },
     "offline": {
+      "title": "Çevrimdışı kullanılabilir",
       "pin": "Çevrimdışı kullanılabilir yap",
       "unpin": "Çevrimdışı sabitlemeyi kaldır"
     },

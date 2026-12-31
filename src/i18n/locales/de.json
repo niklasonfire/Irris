@@ -74,7 +74,12 @@
       "originals": "Originale zu Immich hochladen",
       "save": "In Immich speichern"
     },
+    "emptyCollection": {
+      "title": "Keine Fotos",
+      "hint": "Hier sind gerade keine Bilder vorhanden."
+    },
     "offline": {
+      "title": "Offline verfügbar",
       "pin": "Offline verfügbar machen",
       "unpin": "Offline-Markierung entfernen"
     },

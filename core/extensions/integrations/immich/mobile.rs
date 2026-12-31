@@ -391,17 +391,17 @@ async fn photo_property<T: Copy + Eq>(
     value: Option<T>,
     read: fn(&Asset) -> Option<T>,
     fields: fn(T, bool) -> Value,
-) -> Result<T, &'static str> {
+) -> Result<(T, Photo), &'static str> {
     if !is_asset_id(id) {
         return Err("changed");
     }
     let online = connection(scope)?.ok_or("offline")?;
-    let status = |asset: Asset| {
+    let status = |asset: Asset| -> Result<_, &'static str> {
         online.check_asset(id, &asset)?;
-        read(&asset).ok_or("changed")
+        Ok((read(&asset).ok_or("changed")?, online.photo(asset)))
     };
     let current = status(online.client.asset(id).await.map_err(action_error)?)?;
-    let Some(value) = value.filter(|value| *value != current) else {
+    let Some(value) = value.filter(|value| *value != current.0) else {
         return Ok(current);
     };
     online.ensure_current(scope)?;
@@ -417,18 +417,23 @@ async fn photo_property<T: Copy + Eq>(
 
 #[tauri::command]
 pub async fn mobile_immich_favorite(
+    app_handle: AppHandle,
     scope: String,
     asset_id: String,
     favorite: Option<bool>,
 ) -> Result<bool, &'static str> {
-    photo_property(
+    let (value, photo) = photo_property(
         &scope,
         &asset_id,
         favorite,
         |asset| asset.is_favorite,
         |value, _| json!({"isFavorite": value}),
     )
-    .await
+    .await?;
+    if favorite.is_some() {
+        timeline::favorite_changed(&app_handle, &scope, photo).await?;
+    }
+    Ok(value)
 }
 
 // Zero denotes an explicitly unrated photo in the local queue. A missing EXIF
@@ -452,6 +457,7 @@ pub async fn mobile_immich_rating(
         json!({"rating": (!patch || value != 0).then_some(value)})
     })
     .await
+    .map(|(rating, _)| rating)
 }
 
 #[tauri::command]

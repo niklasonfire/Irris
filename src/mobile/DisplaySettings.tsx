@@ -40,15 +40,15 @@ function Choice<Value extends string>({
   const title = t(`mobile.${preference}.title`);
   return (
     <section className="settings-group">
-      <h2>
-        <Icon />
+      <h2 className="leading-[1.3] font-[550]">
+        <Icon className="size-[22px]" />
         {title}
       </h2>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={title}>
+      <div className="flex flex-wrap gap-2 max-[366px]:gap-1" role="group" aria-label={title}>
         {options.map((option) => (
           <button
             key={option}
-            className="mode-button font-medium"
+            className="mode-button font-medium max-[366px]:px-[7px]"
             aria-pressed={selected === option}
             onClick={() => {
               localStorage.setItem(`irris.${preference}`, option);
@@ -59,7 +59,7 @@ function Choice<Value extends string>({
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted" aria-live="polite">
+      <p className="text-sm leading-normal text-pretty text-muted" aria-live="polite">
         {hint}
       </p>
     </section>

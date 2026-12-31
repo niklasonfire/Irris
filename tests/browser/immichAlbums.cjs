@@ -602,6 +602,9 @@ test('library view starts in Hybrid and survives restart independently of Fokus'
     await settings();
     assert.equal(await button(view).getAttribute('aria-pressed'), 'true');
     assert.equal(await button('Fokus').getAttribute('aria-pressed'), 'true');
+    await button('Nur Fortschritt').tap();
+    assert.equal(await button(view).getAttribute('aria-pressed'), 'true');
+    await button('Fokus').tap();
     await page.evaluate(() => window.__handleAndroidBack());
     await button('Travel').waitFor();
     assert.equal(await button('Travel').getAttribute('aria-description'), '2 Fotos');

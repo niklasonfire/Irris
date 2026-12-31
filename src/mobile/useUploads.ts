@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createUploadQueue, type UploadJob } from './uploadQueue';
@@ -33,11 +34,12 @@ async function history(scope: string) {
 export async function openUploads(scope: string, published: (saved: Saved) => void) {
   const storage = await history(scope);
   const preference = 'irris-mobile-data:' + scope;
+  const reconnecting = new Set<string>();
   const queue = createUploadQueue(
     async (path, report, job, signal) => {
       const progress = new Channel<number>();
       progress.onmessage = report;
-      const requestId = crypto.randomUUID();
+      const requestId = uuid();
       const cancel = () => void invoke('mobile_immich_cancel', { requestId }).catch(() => {});
       signal.addEventListener('abort', cancel);
       try {
@@ -48,10 +50,15 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           requestId,
           mobile: job.mobile,
         });
-        if (!signal.aborted) published({ cover: photo, members: [photo.id] });
+        signal.throwIfAborted();
+        reconnecting.delete(path);
+        published({ cover: photo, members: [photo.id] });
         return { status: existing ? 'existing' : 'uploaded', assetId: photo.id };
       } catch (reason) {
-        if (!signal.aborted && reason === 'offline') {
+        // A server can reconnect successfully but keep failing verification for one asset.
+        // Leave that file retryable instead of reconnecting forever and blocking the others.
+        if (!signal.aborted && reason === 'offline' && !reconnecting.delete(path)) {
+          reconnecting.add(path);
           window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
           throw 'disconnected';
         }

@@ -5,19 +5,24 @@ import {
   ChevronRight,
   CloudCheck,
   FileImage,
-  MemoryStick,
+  createLucideIcon,
   Pause,
   Play,
   TriangleAlert,
   WifiOff,
   type LucideIcon,
 } from 'lucide-react';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { syncError } from './ImmichConflict';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
 import { confirmed, type TransferOptions, type UploadItem, type UploadJob } from './uploadQueue';
+
+export const SdCard = createLucideIcon('SdCard', [
+  ['path', { d: 'M5 8 11 2h7a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Z', key: 'card' }],
+  ['path', { d: 'M10 7v1m3-3v3m3-3v3M5 17h14', key: 'contacts' }],
+]);
 
 export const Transfers = createContext<{
   uploads?: Queue;
@@ -112,7 +117,7 @@ export function TransferNote({
           ? 'bg-[#332020] text-error'
           : 'bg-control';
   return (
-    <div className={`flex items-start gap-2.5 rounded-lg p-[13px] text-[0.854rem] leading-[1.45] ${style}`}>
+    <div className={`flex items-start gap-2.5 rounded-[8px] p-[13px] text-[0.854rem] leading-[1.45] ${style}`}>
       <Icon className="size-5 shrink-0" />
       <div className="min-w-0">
         {title}
@@ -238,6 +243,7 @@ export function UploadDetails({
   photos: () => void;
 }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const total = job.items.length;
   const count = job.items.filter(confirmed).length;
   const done = total === count;
@@ -263,11 +269,11 @@ export function UploadDetails({
           options={job}
           target={'Immich · ' + t('video.timelapse.photos')}
         />
-        <section className="mt-[18px] mb-3 rounded-lg bg-panel px-3.5 pt-3.5 pb-2">
+        <section className="mt-[18px] mb-3 rounded-[8px] bg-panel px-3.5 pt-3.5 pb-2">
           <h2 role="status" className="text-[1.22rem] font-semibold leading-tight">
             {state}
           </h2>
-          <details>
+          <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
             <summary className="list-none">
               <TransferStage
                 number={1}
@@ -277,27 +283,28 @@ export function UploadDetails({
                 detail={detail}
               />
             </summary>
-            {job.items.map((row) => (
-              <div
-                key={row.path}
-                className="flex min-h-touch items-center justify-between gap-2 border-t border-line text-sm"
-              >
-                <bdi>{name(row)}</bdi>
-                {row.status === 'failed' ? (
-                  <button className="shrink-0 text-error" onClick={() => void queue.retry(row.path)}>
-                    {t('ui.errors.retry')}
-                  </button>
-                ) : row.status === 'existing' ? (
-                  t('library.navigator.alreadyInAlbum', { name: 'Immich' })
-                ) : confirmed(row) ? (
-                  <Check className="shrink-0 text-green-200" aria-label={t('mobile.transfers.done')} />
-                ) : row.status === 'uploading' ? (
-                  t('video.export.uploading', { percent: row.percent })
-                ) : (
-                  t('library.aiJobs.queuedItem')
-                )}
-              </div>
-            ))}
+            {expanded &&
+              job.items.map((row) => (
+                <div
+                  key={row.path}
+                  className="flex min-h-touch items-center justify-between gap-2 border-t border-line text-sm"
+                >
+                  <bdi>{name(row)}</bdi>
+                  {row.status === 'failed' ? (
+                    <button className="max-w-[50%] text-error" onClick={() => void queue.retry(row.path)}>
+                      {t('ui.errors.retry')}
+                    </button>
+                  ) : row.status === 'existing' ? (
+                    t('library.navigator.alreadyInAlbum', { name: 'Immich' })
+                  ) : confirmed(row) ? (
+                    <Check className="shrink-0 text-green-200" aria-label={t('mobile.transfers.done')} />
+                  ) : row.status === 'uploading' ? (
+                    t('video.export.uploading', { percent: row.percent })
+                  ) : (
+                    t('library.aiJobs.queuedItem')
+                  )}
+                </div>
+              ))}
           </details>
         </section>
         <div className="space-y-2.5">
@@ -331,7 +338,7 @@ export function UploadDetails({
             />
           ) : (
             job.card && (
-              <TransferNote Icon={MemoryStick} title={t('mobile.transfers.keep')} detail={t('mobile.transfers.read')} />
+              <TransferNote Icon={SdCard} title={t('mobile.transfers.keep')} detail={t('mobile.transfers.read')} />
             )
           )}
           {!done && !job.mobile && queue.network === 'mobile' && (

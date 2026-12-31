@@ -165,3 +165,26 @@ test('no bytes are sent until durable storage succeeds and mobile data requires 
   await queue.retryJob(id, 'source');
   assert.deepEqual(calls, ['a', 'b', 'a']);
 });
+
+test('a late cancellation after Wi-Fi has returned cannot strand a transfer', async () => {
+  const started = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  const calls = [];
+  const queue = createUploadQueue(async (path) => {
+    calls.push(path);
+    if (calls.length === 1) {
+      started.resolve();
+      await cancelled.promise;
+      throw 'wifi';
+    }
+    return 'existing';
+  });
+  const done = queue.add(['a']);
+  await started.promise;
+  await queue.connection('mobile');
+  await queue.connection('wifi');
+  cancelled.resolve();
+  await done;
+  assert.deepEqual(calls, ['a', 'a']);
+  assert.equal(queue.items()[0].status, 'existing');
+});

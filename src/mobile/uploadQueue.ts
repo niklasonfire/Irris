@@ -38,7 +38,7 @@ type Upload = (
 
 interface Options {
   jobs?: UploadJob[];
-  stage?: (path: string, job: UploadJob) => Promise<string>;
+  stage?: (path: string, job: UploadJob, checksum?: string) => Promise<string>;
   save?: (job: UploadJob) => Promise<void>;
   network?: Network;
   mobile?: boolean;
@@ -128,8 +128,9 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     const { path } = item;
     if (!item.verifying) replace({ path, status: 'copying' }, false);
     try {
-      const copy = await options.stage?.(path, job);
-      if (!copy) throw 'missing-copy';
+      const expected = item.copy ?? job.files?.[path]?.checksum;
+      const copy = await options.stage?.(path, job, expected);
+      if (!copy || (expected && copy !== expected)) throw 'missing-copy';
       const current = jobs.find((entry) => entry.id === job.id)?.items.find((row) => row.path === path);
       if (current) replace({ ...(item.verifying ? current : item), copy, verifying: undefined });
     } catch (reason) {

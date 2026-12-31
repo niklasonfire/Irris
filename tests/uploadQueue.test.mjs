@@ -292,3 +292,37 @@ test('partial card reads and space errors withhold all uploads, then recover onl
     assert.deepEqual(sent.sort(), ['a', 'b', 'c']);
   }
 });
+
+test('a different checksum after restart blocks the whole staged job until the missing original is copied again', async () => {
+  let saved;
+  const sent = [];
+  const upload = async (path) => {
+    sent.push(path);
+    return 'uploaded';
+  };
+  const options = {
+    network: 'offline',
+    save: async (job) => {
+      saved = structuredClone(job);
+    },
+    stage: async (path) => 'digest-' + path,
+  };
+  const queue = createUploadQueue(upload, options);
+  await queue.add(['a', 'b'], {
+    stage: true,
+    files: { a: { name: 'one.jpg', checksum: 'digest-a' }, b: { name: 'two.jpg', checksum: 'digest-b' } },
+  });
+  queue.clear();
+  let damaged = true;
+  const resumed = createUploadQueue(upload, {
+    ...options,
+    jobs: [saved],
+    stage: async (path) => (damaged && path === 'b' ? 'wrong-file' : 'digest-' + path),
+  });
+  await resumed.connection('wifi');
+  assert.deepEqual(sent, []);
+  assert.equal(resumed.items()[1].error, 'missing-copy');
+  damaged = false;
+  await resumed.retryJob(saved.id);
+  assert.deepEqual(sent, ['a', 'b']);
+});

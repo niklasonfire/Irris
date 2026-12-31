@@ -10,6 +10,14 @@ use tokio::sync::Mutex;
 static STAGING: Mutex<()> = Mutex::const_new(());
 const MISSING: &str = "missing-copy";
 
+fn storage_error(error: std::io::Error) -> &'static str {
+    if error.kind() == std::io::ErrorKind::StorageFull {
+        "no-space"
+    } else {
+        STORAGE
+    }
+}
+
 pub(super) fn job_dir(app: &AppHandle, scope: &str, job: &str) -> Result<PathBuf> {
     // The configured offline account also has an active session.
     active_session(scope)?;
@@ -95,12 +103,12 @@ pub async fn mobile_immich_stage_original(
         return Ok(verified);
     }
     let expected = checksum.or_else(|| receipt(&folder).ok().map(|(_, digest)| digest));
-    fs::create_dir_all(&job).map_err(|_| STORAGE)?;
+    fs::create_dir_all(&job).map_err(storage_error)?;
     let partial = job.join(".partial");
     if partial.exists() {
-        fs::remove_dir_all(&partial).map_err(|_| STORAGE)?;
+        fs::remove_dir_all(&partial).map_err(storage_error)?;
     }
-    fs::create_dir(&partial).map_err(|_| STORAGE)?;
+    fs::create_dir(&partial).map_err(storage_error)?;
     let result = async {
         app.state::<Documents>()
             .stage_source(&path, &partial, required)
@@ -117,12 +125,12 @@ pub async fn mobile_immich_stage_original(
         // Only a damaged copy can be here. Never replace it until its replacement
         // has passed both the provider revision and checksum checks.
         if folder.exists() {
-            fs::remove_dir_all(&folder).map_err(|_| STORAGE)?;
+            fs::remove_dir_all(&folder).map_err(storage_error)?;
         }
-        fs::rename(&partial, &folder).map_err(|_| STORAGE)?;
+        fs::rename(&partial, &folder).map_err(storage_error)?;
         fs::File::open(&job)
             .and_then(|directory| directory.sync_all())
-            .map_err(|_| STORAGE)?;
+            .map_err(storage_error)?;
         Ok(verified)
     }
     .await;

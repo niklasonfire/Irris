@@ -108,6 +108,7 @@ async fn upload_original(
     scope: &str,
     source: &Path,
     wifi_only: Option<&AppHandle>,
+    staged_checksum: Option<&str>,
     progress: impl Fn(u64, u64) + Send + 'static,
 ) -> Result<(Asset, [u8; 20], bool)> {
     let _guard = UPLOAD.lock().await;
@@ -117,8 +118,17 @@ async fn upload_original(
     let digest = tauri::async_runtime::spawn_blocking(move || files::sha1_file(&path))
         .await
         .map_err(|_| STORAGE)?
-        .map_err(|_| STORAGE)?;
+        .map_err(|_| {
+            if staged_checksum.is_some() {
+                "missing-copy"
+            } else {
+                STORAGE
+            }
+        })?;
     let checksum = hex::encode(digest);
+    if staged_checksum.is_some_and(|expected| expected != checksum) {
+        return Err("missing-copy");
+    }
     if let Some(app) = wifi_only
         && !idle::wifi(app).await
     {
@@ -164,13 +174,19 @@ pub async fn mobile_immich_upload_original(
     progress: Channel<u64>,
     request_id: String,
     mobile: bool,
+    staged_job: Option<String>,
 ) -> Result<Uploaded> {
     active_session(&scope)?.ok_or("offline")?;
     let (cancel, canceled) = oneshot::channel();
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let transfer = async {
         let staging;
-        let source = if path.starts_with("device:") {
+        let mut staged_checksum = None;
+        let source = if let Some(job) = staged_job {
+            let (file, digest) = super::staging::original(&app_handle, &scope, &job, &path)?;
+            staged_checksum = Some(digest);
+            file
+        } else if path.starts_with("device:") {
             // The version includes original access. Never upload a redacted replacement.
             if path.split(':').nth(2) != Some("true") {
                 return Err("permission");
@@ -183,7 +199,8 @@ pub async fn mobile_immich_upload_original(
                 .await
                 .map_err(|_| "permission")?
         } else if path.starts_with("source:") {
-            let cache = crate::platform::documents::source_cache(&app_handle).map_err(|_| STORAGE)?;
+            let cache =
+                crate::platform::documents::source_cache(&app_handle).map_err(|_| STORAGE)?;
             staging = tempfile::tempdir_in(cache).map_err(|_| STORAGE)?;
             app_handle
                 .state::<Documents>()
@@ -197,6 +214,7 @@ pub async fn mobile_immich_upload_original(
             &scope,
             &source,
             (!mobile).then_some(&app_handle),
+            staged_checksum.as_deref(),
             move |sent, total| {
                 let _ = progress.send(sent.saturating_mul(100) / total.max(1));
             },
@@ -231,7 +249,7 @@ pub async fn mobile_immich_import(
         serde_json::from_value::<ImageMetadata>(value.clone()).map_err(|_| STORAGE)?;
         value
     };
-    let (asset, digest, _) = upload_original(&scope, &source, None, |_, _| {}).await?;
+    let (asset, digest, _) = upload_original(&scope, &source, None, None, |_, _| {}).await?;
     let id = asset.id.clone();
     let original = original_for(&app_handle, &scope, &asset)?;
     if original.asset_id != id || !is_supported_image_file(&asset.original_file_name) {

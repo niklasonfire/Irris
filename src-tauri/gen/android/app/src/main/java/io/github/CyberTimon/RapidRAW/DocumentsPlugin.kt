@@ -166,7 +166,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   @Command
   fun copySource(invoke: Invoke) = run(invoke) {
     val args = invoke.getArgs()
-    sources.copy(args.getString("path"), File(args.getString("directory")))
+    sources.copy(args.getString("path"), File(args.getString("directory")), args.optLong("required", -1L))
   }
 
   @Command

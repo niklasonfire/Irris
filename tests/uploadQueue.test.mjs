@@ -188,3 +188,107 @@ test('a late cancellation after Wi-Fi has returned cannot strand a transfer', as
   assert.deepEqual(calls, ['a', 'a']);
   assert.equal(queue.items()[0].status, 'existing');
 });
+
+test('copying the card offline finishes before any upload, including a network change during the copy', async () => {
+  const events = [];
+  const first = Promise.withResolvers();
+  const next = Promise.withResolvers();
+  const queue = createUploadQueue(
+    async (path, _, job) => {
+      events.push('upload ' + path);
+      assert.deepEqual(
+        job.items.map((row) => row.copy),
+        ['digest-a', 'digest-b'],
+      );
+      return 'uploaded';
+    },
+    {
+      network: 'offline',
+      stage: async (path) => {
+        events.push('copy ' + path);
+        if (path === 'a') await first.promise;
+        else await next.promise;
+        return 'digest-' + path;
+      },
+    },
+  );
+  const done = queue.add(['a', 'b'], { stage: true, card: true });
+  assert.equal(queue.items()[0].status, 'copying');
+  await queue.connection('wifi');
+  first.resolve();
+  next.resolve();
+  await done;
+  assert.deepEqual(events, ['copy a', 'copy b', 'upload a', 'upload b']);
+  assert.deepEqual(
+    queue.items().map((row) => row.status),
+    ['uploaded', 'uploaded'],
+  );
+});
+
+test('after restart with no card the staged files are revalidated, then retried from the same copies on Wi-Fi', async () => {
+  let saved;
+  const copies = new Map();
+  const events = [];
+  let card = true;
+  const options = {
+    network: 'offline',
+    save: async (job) => {
+      saved = structuredClone(job);
+    },
+    stage: async (path, job) => {
+      const key = job.id + path;
+      if (!copies.has(key) && !card) throw 'source';
+      events.push((copies.has(key) ? 'verify ' : 'copy ') + path);
+      copies.set(key, 'digest-' + path);
+      return copies.get(key);
+    },
+  };
+  const upload = async (path) => {
+    events.push('send ' + path);
+    if (path === 'a' && events.filter((event) => event === 'send a').length === 1) throw 'offline';
+    return 'existing';
+  };
+  const queue = createUploadQueue(upload, options);
+  await queue.add(['a', 'b'], { stage: true });
+  assert.deepEqual(events, ['copy a', 'copy b']);
+  queue.clear();
+  card = false;
+  const resumed = createUploadQueue(upload, { ...options, jobs: [saved] });
+  await resumed.connection('mobile');
+  assert.deepEqual(events, ['copy a', 'copy b', 'verify a', 'verify b']);
+  await resumed.connection('wifi');
+  await resumed.retryJob(saved.id);
+  assert.deepEqual(events.slice(4), ['send a', 'send b', 'send a']);
+  assert.deepEqual(
+    saved.items.map((row) => row.copy),
+    ['digest-a', 'digest-b'],
+  );
+});
+
+test('partial card reads and space errors withhold all uploads, then recover only missing copies', async () => {
+  for (const reason of ['source', 'no-space', 'missing-copy']) {
+    let blocked = true;
+    const copies = [];
+    const sent = [];
+    const queue = createUploadQueue(
+      async (path) => {
+        sent.push(path);
+        return 'uploaded';
+      },
+      {
+        stage: async (path) => {
+          copies.push(path);
+          if (blocked && path === 'b') throw reason;
+          return 'digest-' + path;
+        },
+      },
+    );
+    await queue.add(['a', 'b', 'c'], { stage: true });
+    assert.deepEqual(sent, []);
+    assert.deepEqual(queue.items()[1], { path: 'b', status: 'failed', error: reason });
+    blocked = false;
+    await queue.retry('b');
+    assert.deepEqual(copies, ['a', 'b', 'c', 'b']);
+    assert.deepEqual(sent.sort(), ['a', 'b', 'c']);
+  }
+});

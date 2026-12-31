@@ -9,6 +9,7 @@ import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import PhotoLibrary, { type LibraryPage } from './Library';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
+import { OpenPhoto } from './OpenPhoto';
 import { PhotoImports } from './PhotoImports';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
@@ -400,8 +401,9 @@ export default function MobileApp() {
         )}
         {pages.map((entry) => (
           <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
-            {(entry === 'open' || entry === 'upload') &&
-              (entry === 'upload' && !timeline ? (
+            {entry === 'open' && <OpenPhoto active={entry === page} />}
+            {entry === 'upload' &&
+              (!timeline ? (
                 connectPrompt
               ) : (
                 <PhotoImports

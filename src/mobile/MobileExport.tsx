@@ -8,6 +8,7 @@ import { CloudUpload, Download, Save, Share2 } from 'lucide-react';
 import type { Adjustments } from '@rapidraw/utils/adjustments';
 
 export interface OutputActions {
+  exportPair?: boolean;
   localTarget?: { scope: string; published: (saved: Saved) => void };
   onSave?: (adjustments: Adjustments, preview: Blob) => Promise<void>;
 }
@@ -25,6 +26,7 @@ export default function MobileExport({
   path,
   adjustments,
   resources,
+  exportPair,
   localTarget,
   onSave,
   preview,
@@ -61,6 +63,15 @@ export default function MobileExport({
       : upload
         ? [{ label: 'mobile.localUpload.save' as const, Icon: CloudUpload, run: upload }]
         : []),
+    ...(exportPair
+      ? [
+          {
+            label: 'mobile.storage.exportPair' as const,
+            Icon: Download,
+            run: () => invoke<boolean | null>('mobile_export_pair', { path }),
+          },
+        ]
+      : []),
     { label: 'mobile.studio.share', Icon: Share2, run: () => output(true) },
     { label: 'mobile.studio.localExport', Icon: Download, run: () => output(false) },
     { label: 'export.file.tiffBitDepth16', Icon: Download, run: () => output(false, true) },

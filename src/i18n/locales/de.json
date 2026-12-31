@@ -119,6 +119,14 @@
       "available": "{{number}} auf dem Gerät verfügbar",
       "unclear": "{{number}} nicht zugeordnet"
     },
+    "openPhoto": {
+      "choose": "Datei auswählen",
+      "hint": "Eine Datei zum Bearbeiten öffnen. Sie wird nicht zu Immich hochgeladen.",
+      "folder": "Foto aus Ordner öffnen",
+      "folderHint": "Vorhandene .rrdata-Bearbeitung übernehmen und Änderungen im selben Ordner speichern.",
+      "local": "Bearbeitungen werden nur in Irris auf diesem Gerät gespeichert.",
+      "conflict": "Kein Zugriff auf den Ordner oder .rrdata geändert. Bearbeitungen bleiben nur in Irris."
+    },
     "storage": {
       "exportPair": "Bild und .rrdata exportieren",
       "importPair": "Importieren mit {{name}}.rrdata",

@@ -39,6 +39,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   private val resolver = activity.contentResolver
   private val sources = UploadSources(resolver)
   private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
+  private val external = ExternalPhotos(links)
   private var selected: Uri? = null
 
   // Tauri keeps plugin instances across activity recreation. A pending picker
@@ -128,7 +129,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       addCategory(Intent.CATEGORY_OPENABLE)
       // Some providers expose camera RAW files as application/octet-stream.
       type = "*/*"
-      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !invoke.getArgs().optBoolean("single"))
     }
     startActivityForResult(invoke, intent, "photosPicked")
   }
@@ -137,6 +138,14 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   fun photosPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
     if (result.resultCode != Activity.RESULT_OK) return@run null
     val data = result.data ?: return@run null
+    if (invoke.getArgs().optBoolean("single")) {
+      val uri = data.data ?: return@run null
+      check(uri.scheme == "content")
+      if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+        runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+      }
+      return@run listOf(uri.toString())
+    }
     val items = data.clipData
     if (items == null) listOfNotNull(data.data?.toString())
     else List(items.itemCount) { items.getItemAt(it).uri?.toString().orEmpty() }
@@ -177,10 +186,11 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   @ActivityCallback
   fun folderPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
     val data = result.data ?: return@run null
+    if (result.resultCode != Activity.RESULT_OK) return@run null
     val tree = data.data ?: return@run null
     val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
-      resolver.takePersistableUriPermission(tree, flags)
+      runCatching { resolver.takePersistableUriPermission(tree, flags) }
     }
     selected = tree
     children(tree).keys.toList()
@@ -204,23 +214,56 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   fun copyPhoto(invoke: Invoke) = run(invoke) {
     val args = invoke.getArgs()
     val file = File(args.getString("file"))
-    val tree = if (args.isNull("uri")) requireNotNull(selected) else null
+    val reopen = args.getString("reopen", null)
+    val tree = when {
+      reopen != null -> links.getString("$reopen/tree", null)?.let(Uri::parse)
+      args.isNull("uri") -> requireNotNull(selected)
+      else -> null
+    }
     val files = tree?.let { children(it) }
-    val photo = if (files != null) files.getValue(file.name) else Uri.parse(args.getString("uri"))
+    val photo = when {
+      files != null -> files.getValue(file.name)
+      reopen != null -> Uri.parse(requireNotNull(links.getString("$reopen/photo", null)))
+      else -> Uri.parse(args.getString("uri"))
+    }
+    if (reopen != null) check(photo.toString() == links.getString("$reopen/photo", null))
     val edits = files?.get(file.name + ".rrdata") ?: args.getString("sidecar", null)?.let { Uri.parse(it) }
+    val hash = MessageDigest.getInstance("SHA-1")
     requireNotNull(resolver.openAssetFileDescriptor(photo, "r")).use { descriptor ->
       val expected = descriptor.length
-      val copied = descriptor.createInputStream().use { source ->
+      val copied = DigestInputStream(descriptor.createInputStream(), hash).use { source ->
         file.outputStream().use { source.copyTo(it) }
       }
       check(copied > 0 && (expected < 0 || copied == expected))
     }
     val version = edits?.let { digest(input(it), File(file.path + ".rrdata")) }
+    if (args.optBoolean("external")) {
+      return@run mapOf("tree" to tree?.toString(), "photo" to photo.toString(), "version" to version,
+        "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
+    }
     if (tree != null) {
       val path = args.getString("path")
       check(links.edit().putString(path, tree.toString()).putString("$path/photo", photo.toString())
         .putString("$path/version", version).commit())
     }
+    null
+  }
+
+  private fun writable(tree: Uri) =
+    resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission } ||
+      host.checkUriPermission(tree, android.os.Process.myPid(), android.os.Process.myUid(),
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+  @Command
+  fun openDocument(invoke: Invoke) = run(invoke) {
+    val args = invoke.getArgs()
+    val tree = args.getString("tree", null)?.let(Uri::parse)
+    external.open(args, tree != null && writable(tree)) { digest(it.inputStream()) }
+  }
+
+  @Command
+  fun closeDocument(invoke: Invoke) = run(invoke) {
+    external.close(invoke.getArgs().getString("token"))
     null
   }
 
@@ -284,7 +327,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       val version = replace(tree, target, previous, invoke)
       check(links.edit().putString("$path/version", version).remove("$path/pending").commit())
     }
-    resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+    writable(tree)
   }
 
   @Command

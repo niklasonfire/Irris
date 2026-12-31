@@ -5,7 +5,6 @@ const { chromium } = require('playwright');
 
 function installBackend() {
   const handlers = new Map();
-  const imported = [];
   let indexed = [];
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
@@ -26,15 +25,6 @@ function installBackend() {
           return { language: 'en' };
         case 'get_or_create_internal_library_root':
           return '/photos';
-        case 'mobile_pick_photos':
-          return ['sunrise.jpg', 'mosaic.dng'];
-        case 'resolve_android_content_uri_name':
-          return args.uriStr;
-        case 'mobile_import_document': {
-          const path = '/photos/' + args.name;
-          imported.push({ path, modified: 1760000000 });
-          return path;
-        }
         case 'plugin:event|listen':
           if (args.event === 'library-folder-changed') {
             window.folderChanged = () => handlers.get(args.handler)?.({ payload: { path: '/photos' } });
@@ -42,9 +32,9 @@ function installBackend() {
           return args.handler;
         case 'list_images_recursive':
           // RapidRAW returns the previous index before its background verifier reports new files.
-          if (imported.length > indexed.length) {
+          if (!indexed.length) {
             window.finishScan = () => {
-              indexed = imported.slice();
+              indexed = [{ path: '/photos/sunrise.jpg' }, { path: '/photos/mosaic.dng' }];
               window.folderChanged?.();
             };
           }
@@ -57,7 +47,7 @@ function installBackend() {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
-test('new imports appear after the library index catches up without reopening the app', async (t) => {
+test('previous imports appear when the library index finishes loading', async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
@@ -65,10 +55,6 @@ test('new imports appear after the library index catches up without reopening th
   await page.addInitScript(installBackend);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   const button = (name) => page.getByRole('button', { name, exact: true });
-  await button('Menu').tap();
-  await button('Open photo').tap();
-  await button('Import').click();
-  await button('Close').click();
   await page.waitForFunction(() => !!window.finishScan);
   await page.evaluate(() => window.finishScan());
   await button('sunrise.jpg').waitFor();

@@ -119,6 +119,14 @@
       "available": "{{number}} available on device",
       "unclear": "{{number}} unidentified"
     },
+    "openPhoto": {
+      "choose": "Choose file",
+      "hint": "Open a file to edit it. It will not be uploaded to Immich.",
+      "folder": "Open photo from folder",
+      "folderHint": "Use existing .rrdata edits and save changes in the same folder.",
+      "local": "Edits are saved only in Irris on this device.",
+      "conflict": "The folder is unavailable or the .rrdata file changed. Edits are saved only in Irris."
+    },
     "storage": {
       "exportPair": "Export photo and .rrdata",
       "importPair": "Import with {{name}}.rrdata",

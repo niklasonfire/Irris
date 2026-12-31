@@ -238,17 +238,143 @@ pub async fn mobile_pick_folder(
 }
 
 #[tauri::command]
+pub async fn mobile_pick_edit_folder(
+    documents: State<'_, Documents>,
+) -> Result<Option<Vec<serde_json::Value>>, String> {
+    let names: Option<Vec<String>> = documents
+        .handle
+        .run_mobile_plugin_async("pickFolder", json!({}))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(names.map(|names| {
+        let files = names.into_iter().collect::<std::collections::BTreeSet<_>>();
+        files
+            .iter()
+            .filter(|name| valid_photo_name(name))
+            .map(|name| json!({"name": name, "sidecar": files.contains(&format!("{name}.rrdata"))}))
+            .collect()
+    }))
+}
+
+fn valid_photo_name(name: &str) -> bool {
+    Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name)
+        && is_supported_image_file(name)
+        && !name.contains("?vc=")
+}
+
+fn external_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("external-edits"))
+}
+
+// The editor sees a stable path so history, snapshots and the primary .rrdata
+// use their usual layout. Only the current session has a copy of the original.
+#[tauri::command]
+pub async fn mobile_open_document(
+    app: tauri::AppHandle,
+    documents: State<'_, Documents>,
+    name: Option<String>,
+    path: Option<String>,
+) -> Result<Option<serde_json::Value>, String> {
+    let root = external_root(&app)?;
+    let (name, uri) = match (&path, name) {
+        (Some(path), None) if Path::new(path).starts_with(&root) => {
+            let name = Path::new(path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("Missing name")?;
+            (name.to_owned(), None)
+        }
+        (None, Some(name)) => (name, None),
+        (None, None) => {
+            let files: Option<Vec<String>> = documents
+                .handle
+                .run_mobile_plugin_async("pickPhotos", json!({"single":true}))
+                .await
+                .map_err(|e| e.to_string())?;
+            let Some(uri) = files.and_then(|mut items| items.pop()) else {
+                return Ok(None);
+            };
+            (resolve_android_content_uri_name(&uri)?, Some(uri))
+        }
+        _ => return Err("Invalid selection".into()),
+    };
+    if !valid_photo_name(&name) {
+        return Err("Invalid photo".into());
+    }
+    let scratch = root.join(".opening");
+    static INITIALIZE: std::sync::Once = std::sync::Once::new();
+    INITIALIZE.call_once(|| {
+        let _ = std::fs::remove_dir_all(&scratch);
+    });
+    std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
+    let staging = tempfile::tempdir_in(scratch).map_err(|e| e.to_string())?;
+    let file = staging.path().join(name);
+    let mut args: serde_json::Value = documents
+        .handle
+        .run_mobile_plugin_async(
+            "copyPhoto",
+            json!({"external": true, "file": file, "uri": uri, "reopen": path}),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let checksum = args["checksum"].as_str().ok_or("Missing checksum")?;
+    if checksum.len() != 40 || !checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Invalid checksum".into());
+    }
+    let destination = root
+        .join(checksum)
+        .join(file.file_name().ok_or("Missing name")?);
+    if path
+        .as_ref()
+        .is_some_and(|source| Path::new(source) != destination)
+    {
+        return Err("Original changed".into());
+    }
+    let edits = get_primary_sidecar_path(&file);
+    let valid = args["version"].is_null()
+        || std::fs::read_to_string(edits)
+            .ok()
+            .and_then(|content| parse_sidecar(&content))
+            .is_some();
+    let token = Uuid::new_v4().to_string();
+    args["path"] = json!(destination);
+    args["file"] = json!(file);
+    args["token"] = json!(token);
+    args["valid"] = json!(valid);
+    let mut opened: serde_json::Value = documents
+        .handle
+        .run_mobile_plugin_async("openDocument", args)
+        .await
+        .map_err(|e| e.to_string())?;
+    opened["path"] = json!(destination);
+    opened["token"] = json!(token);
+    Ok(Some(opened))
+}
+
+#[tauri::command]
+pub async fn mobile_close_document(
+    documents: State<'_, Documents>,
+    token: String,
+) -> Result<(), String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("closeDocument", json!({"token":token}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn mobile_import_document(
     documents: State<'_, Documents>,
     name: String,
     uri: Option<String>,
     sidecar: Option<String>,
 ) -> Result<String, String> {
-    if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())
-        || !is_supported_image_file(&name)
-        || name.contains("?vc=")
-        || (uri.is_none() && sidecar.is_some())
-    {
+    if !valid_photo_name(&name) || (uri.is_none() && sidecar.is_some()) {
         return Err("Invalid photo".into());
     }
     if let Some(uri) = &uri
@@ -285,22 +411,22 @@ pub async fn mobile_import_document(
 }
 
 async fn access(
+    app: &tauri::AppHandle,
     documents: &Documents,
     path: String,
     operation: &str,
 ) -> Result<Option<bool>, String> {
-    let source = Path::new(&path);
-    if !source
-        .canonicalize()
-        .map_err(|e| e.to_string())?
-        .starts_with(
-            get_android_internal_library_root()?
-                .canonicalize()
-                .map_err(|e| e.to_string())?,
-        )
-        || !is_supported_image_file(source)
+    let source = Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
+    if !source.is_file()
+        || !is_supported_image_file(&source)
+        || !(source.starts_with(external_root(app)?)
+            || source.starts_with(
+                get_android_internal_library_root()?
+                    .canonicalize()
+                    .map_err(|e| e.to_string())?,
+            ))
     {
-        return Err("Invalid library photo".into());
+        return Err("Invalid photo".into());
     }
     let empty = serde_json::to_string(&ImageMetadata::default()).map_err(|e| e.to_string())?;
     documents
@@ -312,19 +438,27 @@ async fn access(
 
 #[tauri::command]
 pub async fn mobile_document_status(
+    app: tauri::AppHandle,
     documents: State<'_, Documents>,
     path: String,
     persist: bool,
 ) -> Result<Option<bool>, String> {
-    access(&documents, path, if persist { "persist" } else { "status" }).await
+    access(
+        &app,
+        &documents,
+        path,
+        if persist { "persist" } else { "status" },
+    )
+    .await
 }
 
 #[tauri::command]
 pub async fn mobile_export_pair(
+    app: tauri::AppHandle,
     documents: State<'_, Documents>,
     path: String,
 ) -> Result<Option<bool>, String> {
-    access(&documents, path, "exportPair").await
+    access(&app, &documents, path, "exportPair").await
 }
 
 #[tauri::command]

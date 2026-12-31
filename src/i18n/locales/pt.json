@@ -124,6 +124,17 @@
       "start": "Enviar {{quantity}}",
       "later": "Colocar na fila"
     },
+    "copyCleanup": {
+      "title": "Remover cópias automaticamente",
+      "hint": "Somente depois que o Immich confirmar todos os arquivos desta transferência.",
+      "wait": "As cópias só serão removidas quando o Immich confirmar toda a transferência.",
+      "keep": "As cópias ficarão no celular após a transferência.",
+      "preserved": "Todas as cópias temporárias permanecem no celular.",
+      "kept": "As cópias temporárias permanecem no celular.",
+      "remove": "Remover cópias do celular",
+      "removed": "Cópias temporárias removidas do celular.",
+      "failed": "Não foi possível remover as cópias"
+    },
     "cardCopy": {
       "method": "Copiar primeiro para o celular",
       "hint": "Remova o cartão após a cópia. O envio pode começar mais tarde.",

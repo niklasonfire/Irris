@@ -124,6 +124,17 @@
       "start": "Įkelti · {{quantity}}",
       "later": "Įtraukti į eilę"
     },
+    "copyCleanup": {
+      "title": "Automatiškai pašalinti kopijas",
+      "hint": "Tik kai „Immich“ patvirtins visus šio perkėlimo failus.",
+      "wait": "Kopijos bus pašalintos tik tada, kai „Immich“ patvirtins visą perkėlimą.",
+      "keep": "Baigus perkėlimą kopijos liks telefone.",
+      "preserved": "Visos laikinosios kopijos lieka telefone.",
+      "kept": "Laikinosios kopijos lieka telefone.",
+      "remove": "Pašalinti kopijas iš telefono",
+      "removed": "Laikinosios kopijos pašalintos iš telefono.",
+      "failed": "Nepavyko pašalinti kopijų"
+    },
     "cardCopy": {
       "method": "Pirmiausia kopijuoti į telefoną",
       "hint": "Nukopijavę išimkite kortelę. Įkelti galėsite vėliau.",

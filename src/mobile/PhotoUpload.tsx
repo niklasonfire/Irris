@@ -18,6 +18,7 @@ import { AlbumTargetPicker } from './AlbumPicker';
 import { SelectionTile } from './ImmichSelection';
 import { LibraryHeader } from './MobileNavigation';
 import { SdCard, MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
+import { SettingSwitch } from './SettingSwitch';
 import { confirmed, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
 import {
   checkSourceFile,
@@ -166,6 +167,7 @@ function SourceGrid({
   const { uploads } = useTransfers();
   const [mobile, setMobile] = useState(uploads!.mobile);
   const [stage, setStage] = useState(false);
+  const [autoRemove, setAutoRemove] = useState(true);
   const [album, setAlbum] = useState<AlbumTarget>();
   const [setup, setSetup] = useState(false);
   const [files, setFiles] = useState<SourceFile[]>([]);
@@ -449,6 +451,8 @@ function SourceGrid({
           source={source}
           stage={stage}
           setStage={setStage}
+          autoRemove={autoRemove}
+          setAutoRemove={setAutoRemove}
           album={album}
           setAlbum={setAlbum}
           mobile={mobile}
@@ -466,6 +470,8 @@ function TransferSetup({
   source: { card, tree, volume },
   stage,
   setStage,
+  autoRemove,
+  setAutoRemove,
   album,
   setAlbum,
   mobile,
@@ -477,6 +483,8 @@ function TransferSetup({
   source: UploadSource;
   stage: boolean;
   setStage: (value: boolean) => void;
+  autoRemove: boolean;
+  setAutoRemove: (value: boolean) => void;
   album?: AlbumTarget;
   setAlbum: (value?: AlbumTarget) => void;
   mobile: boolean;
@@ -496,6 +504,7 @@ function TransferSetup({
     volume,
     card,
     stage,
+    autoRemove,
     album,
     mobile,
     cover: cover ?? undefined,
@@ -538,6 +547,14 @@ function TransferSetup({
                     </button>
                   );
                 })}
+                {stage && (
+                  <SettingSwitch
+                    checked={autoRemove}
+                    onChange={setAutoRemove}
+                    title={t('mobile.copyCleanup.title')}
+                    hint={t('mobile.copyCleanup.hint')}
+                  />
+                )}
               </div>
             </>
           )}

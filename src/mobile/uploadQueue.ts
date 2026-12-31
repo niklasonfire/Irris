@@ -12,6 +12,7 @@ export type TransferOptions = {
   cover?: string;
   card?: boolean;
   stage?: boolean;
+  autoRemove?: boolean;
   mobile?: boolean;
   files?: Record<string, { name: string; size?: number; checksum?: string }>;
 };
@@ -27,6 +28,7 @@ export type UploadItem = {
 };
 export type UploadJob = TransferOptions & {
   album?: AlbumTarget & { remaining?: string[]; error?: string; creating?: boolean };
+  cleanup?: 'requested' | 'failed' | 'done';
   id: string;
   created: number;
   mobile: boolean;
@@ -49,6 +51,7 @@ interface Options {
     refresh?: () => void;
   };
   stage?: (path: string, job: UploadJob, checksum?: string) => Promise<string>;
+  removeCopies?: (job: UploadJob) => Promise<void>;
   save?: (job: UploadJob) => Promise<void>;
   network?: Network;
   mobile?: boolean;
@@ -76,6 +79,20 @@ export function jobDone(job: UploadJob) {
 
 export function copied(item: UploadItem) {
   return !!item.copy && !item.verifying;
+}
+
+function readyForCleanup(job: UploadJob) {
+  return (
+    !!job.stage &&
+    !job.paused &&
+    job.cleanup !== 'done' &&
+    job.items.some(copied) &&
+    job.items.every((item) => confirmed(item) && !!item.assetId && !item.verifying)
+  );
+}
+
+export function canRemoveCopies(job: UploadJob) {
+  return (job.cleanup === 'failed' || (!job.cleanup && !job.autoRemove)) && readyForCleanup(job);
 }
 
 export function needsCopy(job: UploadJob) {
@@ -243,6 +260,22 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           if (writing === pending) writing = undefined;
           continue;
         }
+        // Wait for the last confirmation (or manual removal request) to commit.
+        // Album membership can be retried independently, using only the verified asset IDs.
+        if (options.removeCopies) {
+          const pending = jobs.find(
+            (job) => (job.cleanup === 'requested' || (!job.cleanup && job.autoRemove)) && readyForCleanup(job),
+          );
+          if (pending) {
+            try {
+              await options.removeCopies(pending);
+              update(pending, { cleanup: 'done' });
+            } catch {
+              update(pending, { cleanup: 'failed' });
+            }
+            continue;
+          }
+        }
         // A staged job never starts sending until every local file has been verified.
         const job = jobs.find((job) => {
           if (needsCard(job) && job.volume && (!cards || access(job))) return false;
@@ -282,6 +315,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         progress(0);
         try {
           const result = await upload(path, progress, job, controller.signal);
+          controller.signal.throwIfAborted();
           replace({ path, ...(typeof result === 'string' ? { status: result } : result) });
         } catch (reason) {
           // A canceled request can report an older network after Wi-Fi has already returned.
@@ -365,6 +399,11 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     },
     pause: (id: string, paused: boolean) => configure(id, { paused }),
     allowMobile: (id: string, mobile: boolean) => configure(id, { mobile }),
+    removeCopies(id: string) {
+      const job = jobs.find((job) => job.id === id);
+      if (!job || storageError || !canRemoveCopies(job)) return;
+      return configure(id, { cleanup: 'requested' });
+    },
     retryAlbum(id: string, target: AlbumTarget) {
       const job = jobs.find((job) => job.id === id);
       if (!job?.album?.creating || !job.album.error) return;
@@ -408,6 +447,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       if (!additions.length) return;
       const job: UploadJob = {
         ...options,
+        autoRemove: options.stage && (options.autoRemove ?? true),
         id: uuid(),
         created: Date.now(),
         paused: false,

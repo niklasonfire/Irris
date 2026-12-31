@@ -124,6 +124,17 @@
       "start": "Tải lên {{quantity}}",
       "later": "Thêm vào hàng đợi"
     },
+    "copyCleanup": {
+      "title": "Tự động xóa bản sao",
+      "hint": "Chỉ sau khi Immich xác nhận tất cả các tệp trong lần chuyển này.",
+      "wait": "Các bản sao chỉ được xóa khi Immich xác nhận toàn bộ quá trình chuyển.",
+      "keep": "Các bản sao vẫn sẽ nằm trên điện thoại sau khi chuyển xong.",
+      "preserved": "Tất cả bản sao tạm thời vẫn nằm trên điện thoại.",
+      "kept": "Các bản sao tạm thời vẫn nằm trên điện thoại.",
+      "remove": "Xóa bản sao khỏi điện thoại",
+      "removed": "Đã xóa các bản sao tạm thời khỏi điện thoại.",
+      "failed": "Không thể xóa bản sao"
+    },
     "cardCopy": {
       "method": "Sao chép vào điện thoại trước",
       "hint": "Tháo thẻ sau khi sao chép. Bạn có thể tải lên sau.",

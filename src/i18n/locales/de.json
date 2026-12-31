@@ -125,6 +125,17 @@
       "start": "{{quantity}} hochladen",
       "later": "Upload vormerken"
     },
+    "copyCleanup": {
+      "title": "Kopien automatisch entfernen",
+      "hint": "Erst wenn Immich alle Dateien dieses Auftrags bestätigt hat.",
+      "wait": "Die Kopien werden erst entfernt, wenn Immich den gesamten Auftrag bestätigt hat.",
+      "keep": "Die Kopien bleiben auch nach Abschluss auf dem Handy.",
+      "preserved": "Alle temporären Kopien bleiben auf dem Handy.",
+      "kept": "Die temporären Kopien bleiben auf dem Handy.",
+      "remove": "Kopien vom Handy entfernen",
+      "removed": "Temporäre Kopien vom Handy entfernt.",
+      "failed": "Kopien konnten nicht entfernt werden"
+    },
     "cardCopy": {
       "method": "Erst aufs Handy kopieren",
       "hint": "Karte nach dem Kopieren entfernen. Der Upload kann später starten.",

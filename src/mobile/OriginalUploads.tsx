@@ -22,6 +22,7 @@ import { SettingSwitch } from './SettingSwitch';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
 import {
+  canRemoveCopies,
   confirmed,
   copied,
   jobDone,
@@ -185,7 +186,7 @@ export function UploadList({ queue, open }: { queue?: Queue; open: (id: string) 
         >
           <Cover src={job.cover} />
           <span className="min-w-0 flex-1">
-            {t(status(job, queue))}
+            {t(job.cleanup === 'failed' ? 'mobile.copyCleanup.failed' : status(job, queue))}
             <small className="mt-0.5 block text-sm text-muted">
               {job.source ?? t('mobile.compare.device')} ·{' '}
               {t('mobile.transfers.progress', { sent: job.items.filter(confirmed).length, total: job.items.length })}
@@ -262,6 +263,7 @@ export function UploadDetails({
   const uploaded = total === count;
   const done = jobDone(job);
   const copying = needsCopy(job);
+  const removable = !queue.storageError && canRemoveCopies(job);
   const failed = job.items.filter((row) => row.status === 'failed');
   const current = job.items.find((row) => row.status === 'uploading');
   const access = queue.access(job);
@@ -407,6 +409,7 @@ export function UploadDetails({
                   detail={
                     <>
                       {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
+                      {job.stage && t('mobile.copyCleanup.preserved')}{' '}
                       {row.error === 'permission'
                         ? t('mobile.device.original')
                         : connectionMessage(row.error) && t(connectionMessage(row.error)!)}
@@ -445,7 +448,16 @@ export function UploadDetails({
               Icon={CloudCheck}
               title={t('mobile.transfers.success')}
               tone="success"
-              detail={t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
+              detail={
+                removable && !job.cleanup ? (
+                  t('mobile.copyCleanup.kept')
+                ) : (
+                  <>
+                    {job.cleanup === 'done' && t('mobile.copyCleanup.removed')}{' '}
+                    {t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
+                  </>
+                )
+              }
             />
           ) : job.stage && !copying && !queue.storageError && !cardBusy ? (
             <TransferNote
@@ -467,6 +479,14 @@ export function UploadDetails({
               />
             )
           )}
+          {job.cleanup === 'failed' && (
+            <TransferNote
+              Icon={TriangleAlert}
+              tone="error"
+              title={t('mobile.copyCleanup.failed')}
+              detail={t('mobile.transfers.retry')}
+            />
+          )}
           {!done && !copying && !stopped && !job.mobile && queue.network !== 'wifi' && (
             <TransferNote
               Icon={WifiOff}
@@ -476,6 +496,11 @@ export function UploadDetails({
             />
           )}
         </div>
+        {removable && (
+          <button className={`${action} mt-3`} onClick={() => void queue.removeCopies(job.id)}>
+            {t('mobile.copyCleanup.remove')}
+          </button>
+        )}
         {!done && (queue.network !== 'wifi' || job.mobile) && (
           <MobileDataSwitch checked={job.mobile} onChange={(value) => void queue.allowMobile(job.id, value)} />
         )}
@@ -484,6 +509,11 @@ export function UploadDetails({
             {job.paused ? <Play size={20} /> : <Pause size={20} />}
             {t(job.paused ? 'mobile.album.resume' : 'mobile.transfers.pause')}
           </button>
+        )}
+        {job.stage && !uploaded && (
+          <p className="mt-4 text-sm text-muted">
+            {t(job.autoRemove ? 'mobile.copyCleanup.wait' : 'mobile.copyCleanup.keep')}
+          </p>
         )}
       </div>
       <div className="sticky bottom-0 border-t border-line bg-panel px-gutter py-2.5">

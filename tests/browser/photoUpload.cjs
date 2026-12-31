@@ -3,11 +3,13 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { center, longPress } = require('./selectionGesture.cjs');
 
-function provider({ pairs } = {}) {
+function provider({ pairs, shoot } = {}) {
   const files = (
-    pairs
-      ? ['IMG.ARW', 'IMG.JPG', 'IMG.jpeg', 'IMG.NEF', 'solo.dng', 'last.jpg']
-      : ['gleich.JPG', 'gleich.JPG', 'zweite.ARW', 'letzte.DNG']
+    shoot
+      ? Array.from({ length: 15 }, (_, i) => 'DSC_' + (8147 + i) + '.JPG')
+      : pairs
+        ? ['IMG.ARW', 'IMG.JPG', 'IMG.jpeg', 'IMG.NEF', 'solo.dng', 'last.jpg']
+        : ['gleich.JPG', 'gleich.JPG', 'zweite.ARW', 'letzte.DNG']
   ).map((name, i) => ({
     name,
     folder: 'DCIM/' + (pairs ? Math.floor(i / 2) : i),
@@ -71,7 +73,7 @@ function provider({ pairs } = {}) {
           if (args.scope !== 'owner' || index < 0) throw 'unexpected source';
           if (args.path === window.unreadable) throw 'source';
           return {
-            checksum: String(index).repeat(40),
+            checksum: index.toString(16).repeat(40),
             size: files[index]?.size,
             existing:
               args.online && !window.unknown ? window.allPresent || (pairs && [0, 5].includes(index)) || false : null,
@@ -88,18 +90,33 @@ function provider({ pairs } = {}) {
           if (window.missing) throw 'source';
           window.calls.push([args.path, args.required]);
           if (window.full && args.path === 'source:2') throw 'no-space';
-          const digest = String(files.findIndex((file) => file.path === args.path)).repeat(40);
+          const digest = files
+            .findIndex((file) => file.path === args.path)
+            .toString(16)
+            .repeat(40);
           sessionStorage.setItem(key, digest);
           return digest;
         }
+        case 'mobile_immich_remove_copies': {
+          const { scope, jobId, copies } = args;
+          if (!copies.length || scope !== 'owner') throw 'invalid';
+          if (window.cleanupError) throw 'storage';
+          for (const [path, checksum, assetId] of copies) {
+            const key = [scope, jobId, path].join('/');
+            if (sessionStorage.getItem(key) !== checksum || path !== 'source:' + assetId) throw 'invalid';
+          }
+          for (const [path] of copies) sessionStorage.removeItem([scope, jobId, path].join('/'));
+          return;
+        }
         case 'mobile_immich_upload_original': {
+          if (shoot && args.path === 'source:14' && !window.retry) throw 'invalid';
           const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           window.calls.push(args.path);
           if (window.block === args.path) {
             window.block = undefined;
             await new Promise((resolve) => (window.finishRead = resolve));
           }
-          if (args.checksum !== String(index).repeat(40)) throw 'changed';
+          if (args.checksum !== index.toString(16).repeat(40)) throw 'changed';
           if (window.missing && !sessionStorage.getItem([args.scope, args.stagedJob, args.path].join('/')))
             throw 'source';
           const photo = {
@@ -585,3 +602,97 @@ test('removing the card during direct transfer waits for the original folder and
     await page.close();
   }
 });
+
+for (const automatic of [true, false]) {
+  test((automatic ? 'automatic' : 'manual') + ' removal waits for the last confirmation across restart', async (t) => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    t.after(() => browser.close());
+    const width = automatic ? 360 : 320;
+    const page = await browser.newPage({
+      viewport: { width, height: automatic ? 780 : 640 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: automatic ? 18 : 48 } });
+    page.setDefaultTimeout(7500);
+    await page.addInitScript(provider, { shoot: true });
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    const largeText = async () => {
+      if (!automatic) await page.addStyleTag({ content: 'html {font-size:125%!important}' });
+    };
+    await largeText();
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const tap = (name) => button(name).tap();
+    const back = () => page.evaluate(() => window.__handleAndroidBack());
+    const toggle = page.getByRole('switch', { name: /^Kopien automatisch entfernen/ });
+    const remove = button('Kopien vom Handy entfernen');
+    const copies = () =>
+      page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('owner/')).length);
+    const shot = async (label) => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (process.env.CLEANUP_SCREENSHOTS)
+        await page.screenshot({
+          animations: 'disabled',
+          path: process.env.CLEANUP_SCREENSHOTS + '/' + label + '-' + width + '.png',
+        });
+    };
+    await tap('Menü');
+    await tap('Foto Upload');
+    await page.getByText('15 Dateien ausgewählt · 120 MB').waitFor();
+    await tap('Weiter');
+    assert.equal(await toggle.count(), 0);
+    await page.getByText('Erst aufs Handy kopieren', { exact: true }).tap();
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    if (!automatic) await toggle.tap();
+    await back();
+    await tap('Weiter');
+    assert.equal(await toggle.getAttribute('aria-checked'), String(automatic));
+    await toggle.scrollIntoViewIfNeeded();
+    await shot('setup');
+    await tap('Kopieren und hochladen');
+    await page.getByText(/Alle temporären Kopien bleiben/).waitFor();
+    await page.getByText('14 / 15').waitFor();
+    assert.equal(await copies(), 15);
+    assert.equal(await remove.count(), 0);
+    await shot('failed');
+    await page.reload();
+    await largeText();
+    await tap('Menü');
+    await tap('Übertragungen');
+    await page.getByRole('button', { name: /14\/15/ }).tap();
+    await page.getByText('SD-Karte kann entfernt werden').waitFor();
+    assert.equal(await copies(), 15);
+    assert.equal(await remove.count(), 0);
+    await page.evaluate(() => {
+      window.retry = true;
+    });
+    await tap('Erneut versuchen');
+    if (!automatic) {
+      await remove.waitFor();
+      assert.equal(await copies(), 15);
+      await remove.scrollIntoViewIfNeeded();
+      await shot('kept');
+      await page.evaluate(() => {
+        window.cleanupError = true;
+      });
+      await remove.tap();
+      await page.getByText('Kopien konnten nicht entfernt werden').filter({ visible: true }).waitFor();
+      assert.equal(await copies(), 15);
+      await shot('retry');
+      await page.evaluate(() => {
+        window.cleanupError = false;
+      });
+      await remove.tap();
+    }
+    await page.getByText(/Temporäre Kopien vom Handy entfernt/).waitFor();
+    assert.equal(await copies(), 0);
+    assert.equal(await remove.count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.calls), ['source:14']);
+    await shot('done');
+    await back();
+    await page.getByRole('button', { name: /15\/15/ }).tap();
+    await tap('In Fotos ansehen');
+    await button('DSC_8161.JPG').waitFor();
+  });
+}

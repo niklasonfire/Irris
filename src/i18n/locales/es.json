@@ -124,6 +124,17 @@
       "start": "Subir {{quantity}}",
       "later": "Poner en cola"
     },
+    "copyCleanup": {
+      "title": "Eliminar copias automáticamente",
+      "hint": "Solo cuando Immich confirme todos los archivos de esta transferencia.",
+      "wait": "Las copias solo se eliminarán cuando Immich confirme toda la transferencia.",
+      "keep": "Las copias se conservarán en el móvil al finalizar la transferencia.",
+      "preserved": "Todas las copias temporales se conservan en el móvil.",
+      "kept": "Las copias temporales se conservan en el móvil.",
+      "remove": "Eliminar copias del móvil",
+      "removed": "Se han eliminado las copias temporales del móvil.",
+      "failed": "No se han podido eliminar las copias"
+    },
     "cardCopy": {
       "method": "Copiar primero al teléfono",
       "hint": "Quita la tarjeta después de copiar. Puedes subir los archivos más tarde.",

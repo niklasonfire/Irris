@@ -124,6 +124,17 @@
       "start": "Puja {{quantity}}",
       "later": "Posa la pujada a la cua"
     },
+    "copyCleanup": {
+      "title": "Elimina les còpies automàticament",
+      "hint": "Només quan Immich hagi confirmat tots els fitxers d’aquesta transferència.",
+      "wait": "Les còpies només s’eliminaran quan Immich hagi confirmat tota la transferència.",
+      "keep": "Les còpies es quedaran al mòbil després de la transferència.",
+      "preserved": "Totes les còpies temporals es conserven al mòbil.",
+      "kept": "Les còpies temporals es conserven al mòbil.",
+      "remove": "Elimina les còpies del mòbil",
+      "removed": "S’han eliminat les còpies temporals del mòbil.",
+      "failed": "No s’han pogut eliminar les còpies"
+    },
     "cardCopy": {
       "method": "Copia primer al mòbil",
       "hint": "Pots treure la targeta després de copiar els fitxers i pujar-los més tard.",

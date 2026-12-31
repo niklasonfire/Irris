@@ -566,3 +566,182 @@ test('reinsertion before Android reports the interrupted read retries only that 
   await resumed.mount([]);
   assert.deepEqual(sent, ['a', 'b']);
 });
+
+test('all 15 copies survive a final failure and restart until every confirmation is durable, including duplicates', async () => {
+  for (const autoRemove of [undefined, false]) {
+    const paths = Array.from({ length: 15 }, (_, i) => 'source:' + i);
+    const copies = new Set();
+    const removed = [];
+    let saved;
+    let card = true;
+    const upload = async (path) => {
+      if (card && path === paths.at(-1)) throw 'unconfirmed';
+      return { status: path === paths[0] ? 'existing' : 'uploaded', assetId: 'asset-' + path };
+    };
+    const options = {
+      save: async (job) => {
+        await Promise.resolve();
+        saved = structuredClone(job);
+      },
+      stage: async (path) => {
+        if (!card && !copies.has(path)) throw 'source';
+        copies.add(path);
+        return 'digest-' + path;
+      },
+      removeCopies: async (job) => {
+        removed.push({ id: job.id, confirmed: saved.items.filter((item) => item.assetId).length });
+        for (const item of job.items) copies.delete(item.path);
+      },
+    };
+    const first = createUploadQueue(upload, options);
+    await first.add(paths, { card: true, stage: true, autoRemove });
+    const id = saved.id;
+    assert.equal(saved.items.filter((item) => item.assetId).length, 14);
+    assert.deepEqual([...copies], paths);
+    first.clear();
+    card = false;
+    const resumed = createUploadQueue(upload, { ...options, jobs: [saved] });
+    await resumed.connection('wifi');
+    await resumed.removeCopies(id);
+    assert.deepEqual([...copies], paths);
+    assert.deepEqual(removed, []);
+    await resumed.retryJob(id);
+    if (autoRemove === false) {
+      assert.deepEqual([...copies], paths);
+      await resumed.removeCopies(id);
+    }
+    await resumed.removeCopies(id);
+    assert.deepEqual(removed, [{ id, confirmed: 15 }]);
+    assert.equal(copies.size, 0);
+    assert.equal(saved.cleanup, 'done');
+  }
+});
+
+test('late upload success after cancellation or an uncommitted confirmation cannot remove copies', async () => {
+  const started = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const removed = [];
+  let full = true;
+  const queue = createUploadQueue(
+    async () => {
+      started.resolve();
+      return response.promise;
+    },
+    {
+      stage: async () => 'digest',
+      save: async (job) => {
+        if (job.items[0].assetId && full) throw 'full';
+      },
+      removeCopies: async (job) => removed.push(job.id),
+    },
+  );
+  const pending = queue.add(['source:a'], { stage: true });
+  await started.promise;
+  const { id } = queue.jobs()[0];
+  await queue.pause(id, true);
+  response.resolve({ status: 'uploaded', assetId: 'original' });
+  await pending;
+  assert.equal(queue.items()[0].status, 'queued');
+  await queue.pause(id, false);
+  assert.equal(queue.storageError, true);
+  await queue.removeCopies(id);
+  assert.deepEqual(removed, []);
+  full = false;
+  await queue.retrySave();
+  assert.deepEqual(removed, [id]);
+});
+
+test('interrupted manual cleanup resumes only that job, without reuploading or repeating album assignments', async () => {
+  const saved = new Map();
+  const calls = [];
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  let removing = false;
+  const options = {
+    stage: async (path) => path,
+    save: async (job) => saved.set(job.id, structuredClone(job)),
+    album: { add: async (id, assetId) => calls.push([id, assetId]) },
+    removeCopies: async (job) => {
+      calls.push(job.id);
+      if (!removing) {
+        removing = true;
+        started.resolve();
+        await finish.promise;
+      }
+    },
+  };
+  const upload = async (path) => {
+    calls.push(path);
+    return { status: 'existing', assetId: path };
+  };
+  const first = createUploadQueue(upload, options);
+  await first.add(['phone']);
+  await first.add(['source:one'], { stage: true, autoRemove: false });
+  await first.add(['source:two'], { stage: true, autoRemove: false, album: { id: 'travel', name: 'Trip' } });
+  const [direct, keep, remove] = first.jobs();
+  await first.removeCopies(direct.id);
+  const pending = first.removeCopies(remove.id);
+  await started.promise;
+  await first.removeCopies(remove.id);
+  first.clear();
+  finish.resolve();
+  await pending;
+  assert.equal(saved.get(remove.id).cleanup, 'requested');
+  const second = createUploadQueue(upload, { ...options, jobs: [...saved.values()] });
+  await second.connection('offline');
+  await second.connection('wifi');
+  assert.deepEqual(calls, ['phone', 'source:one', 'source:two', ['travel', 'source:two'], remove.id, remove.id]);
+  assert.equal(saved.get(remove.id).cleanup, 'done');
+  assert.equal(saved.get(keep.id).cleanup, undefined);
+});
+
+test('older jobs keep their copies by default and a missing asset ID prevents manual cleanup', async () => {
+  const item = { status: 'uploaded', path: 'source:a', copy: 'digest-a', assetId: 'original' };
+  const jobs = [
+    { id: 'legacy', stage: true, items: [item] },
+    { id: 'unknown', stage: true, items: [{ ...item, assetId: undefined }] },
+  ];
+  const removed = [];
+  const queue = createUploadQueue(assert.fail, {
+    jobs,
+    removeCopies: async (job) => removed.push(job.id),
+  });
+  await queue.connection('wifi');
+  await queue.removeCopies('unknown');
+  assert.deepEqual(removed, []);
+  await queue.removeCopies('legacy');
+  assert.deepEqual(removed, ['legacy']);
+});
+
+test('retrying album membership and retrying an automatic cleanup failure are independent', async () => {
+  let failed = true;
+  const calls = [];
+  const queue = createUploadQueue(
+    async (path) => {
+      calls.push(path);
+      return { status: 'existing', assetId: 'asset' };
+    },
+    {
+      stage: async () => 'verified',
+      album: {
+        add: async () => {
+          calls.push('add');
+          if (failed) throw 'offline';
+        },
+      },
+      removeCopies: async () => {
+        calls.push('remove');
+        if (failed) throw 'storage';
+      },
+    },
+  );
+  await queue.add(['source:a'], { stage: true, album: { id: 'album', name: 'Trip' } });
+  const { id } = queue.jobs()[0];
+  assert.equal(queue.jobs()[0].cleanup, 'failed');
+  failed = false;
+  await queue.retryJob(id);
+  assert.deepEqual(calls, ['source:a', 'remove', 'add', 'add']);
+  await queue.removeCopies(id);
+  await queue.connection('wifi');
+  assert.deepEqual(calls, ['source:a', 'remove', 'add', 'add', 'remove']);
+});

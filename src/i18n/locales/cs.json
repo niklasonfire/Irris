@@ -124,6 +124,17 @@
       "start": "Nahrát · {{quantity}}",
       "later": "Zařadit do fronty"
     },
+    "copyCleanup": {
+      "title": "Automaticky odstranit kopie",
+      "hint": "Až Immich potvrdí všechny soubory v tomto přenosu.",
+      "wait": "Kopie se odstraní, až Immich potvrdí celý přenos.",
+      "keep": "Kopie zůstanou v telefonu i po dokončení přenosu.",
+      "preserved": "Všechny dočasné kopie zůstanou v telefonu.",
+      "kept": "Dočasné kopie zůstávají v telefonu.",
+      "remove": "Odstranit kopie z telefonu",
+      "removed": "Dočasné kopie byly z telefonu odstraněny.",
+      "failed": "Kopie se nepodařilo odstranit"
+    },
     "cardCopy": {
       "method": "Nejprve zkopírovat do telefonu",
       "hint": "Po zkopírování můžete kartu vyjmout. Nahrávání může začít později.",

@@ -124,6 +124,17 @@
       "start": "{{quantity}} yükle",
       "later": "Yüklemeyi sıraya al"
     },
+    "copyCleanup": {
+      "title": "Kopyaları otomatik kaldır",
+      "hint": "Yalnızca Immich bu aktarımdaki tüm dosyaları onayladıktan sonra.",
+      "wait": "Kopyalar yalnızca Immich aktarımın tamamını onayladığında kaldırılacak.",
+      "keep": "Aktarım tamamlandıktan sonra da kopyalar telefonda kalacak.",
+      "preserved": "Tüm geçici kopyalar telefonda kalır.",
+      "kept": "Geçici kopyalar telefonda kalır.",
+      "remove": "Kopyaları telefondan kaldır",
+      "removed": "Geçici kopyalar telefondan kaldırıldı.",
+      "failed": "Kopyalar kaldırılamadı"
+    },
     "cardCopy": {
       "method": "Önce telefona kopyala",
       "hint": "Kopyaladıktan sonra kartı çıkarın. Yükleme daha sonra başlayabilir.",

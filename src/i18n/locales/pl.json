@@ -124,6 +124,17 @@
       "start": "Prześlij · {{quantity}}",
       "later": "Dodaj do kolejki"
     },
+    "copyCleanup": {
+      "title": "Automatycznie usuwaj kopie",
+      "hint": "Dopiero gdy Immich potwierdzi wszystkie pliki w tym zadaniu.",
+      "wait": "Kopie zostaną usunięte dopiero po potwierdzeniu całego zadania przez Immich.",
+      "keep": "Kopie pozostaną w telefonie po zakończeniu przesyłania.",
+      "preserved": "Wszystkie kopie tymczasowe pozostają w telefonie.",
+      "kept": "Kopie tymczasowe pozostają w telefonie.",
+      "remove": "Usuń kopie z telefonu",
+      "removed": "Usunięto kopie tymczasowe z telefonu.",
+      "failed": "Nie udało się usunąć kopii"
+    },
     "cardCopy": {
       "method": "Najpierw skopiuj na telefon",
       "hint": "Po skopiowaniu wyjmij kartę. Przesyłanie może zacząć się później.",

@@ -139,3 +139,103 @@ pub async fn mobile_immich_stage_original(
     }
     result
 }
+
+// Bind the verified asset to the exact staged bytes, even for an Immich duplicate.
+// Only the native upload path writes this evidence, after checking ownership.
+pub(super) async fn confirm(
+    app: &AppHandle,
+    scope: &str,
+    job: &str,
+    path: &str,
+    checksum: &str,
+    asset: &str,
+) -> Result<()> {
+    let _guard = STAGING.lock().await;
+    let folder = directory(&job_dir(app, scope, job)?, path)?;
+    if receipt(&folder)?.1 != checksum {
+        return Err(MISSING);
+    }
+    let bytes = serde_json::to_vec(&(checksum, asset)).map_err(|_| STORAGE)?;
+    super::write_file_atomic(&folder.join(".confirmed"), &bytes).map_err(storage_error)
+}
+
+// Do not accept a subset of a job or any paths supplied as filesystem names.
+async fn check_copies(
+    scope: &str,
+    job: &Path,
+    copies: Vec<(String, String, String)>,
+) -> Result<()> {
+    let mut folders = std::collections::HashSet::new();
+    for entry in fs::read_dir(job).map_err(storage_error)? {
+        let entry = entry.map_err(storage_error)?;
+        if !entry.file_type().map_err(storage_error)?.is_dir() {
+            return Err(MISSING);
+        }
+        folders.insert(entry.path());
+    }
+    if copies.is_empty() || copies.len() != folders.len() {
+        return Err(MISSING);
+    }
+    for (path, checksum, asset) in copies {
+        let folder = directory(job, &path)?;
+        if !folders.remove(&folder) || receipt(&folder)?.1 != checksum {
+            return Err(MISSING);
+        }
+        let marker = folder.join(".confirmed");
+        if marker.try_exists().map_err(storage_error)? {
+            let bytes = fs::read(marker).map_err(storage_error)?;
+            let verified: (String, String) = serde_json::from_slice(&bytes).map_err(|_| MISSING)?;
+            if verified != (checksum, asset) {
+                return Err(MISSING);
+            }
+        } else {
+            // Jobs created before native confirmation receipts require proof from Immich.
+            let online = super::super::connection(scope)?.ok_or("offline")?;
+            super::super::save::verified_asset(&online.client, &asset, &checksum, &online.user_id)
+                .await?;
+            online.ensure_current(scope)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn mobile_immich_remove_copies(
+    app: AppHandle,
+    scope: String,
+    job_id: String,
+    copies: Vec<(String, String, String)>,
+) -> Result<()> {
+    let _guard = STAGING.lock().await;
+    let job = job_dir(&app, &scope, &job_id)?;
+    let pending = job.with_extension("removing");
+    let owner = job.parent().ok_or(STORAGE)?;
+    if job.try_exists().map_err(storage_error)? {
+        if pending.try_exists().map_err(storage_error)?
+            || fs::symlink_metadata(&job)
+                .map_err(storage_error)?
+                .is_symlink()
+        {
+            return Err(MISSING);
+        }
+        check_copies(&scope, &job, copies).await?;
+        // Keep account changes out of the atomic commit. After a crash only
+        // this renamed directory may be partially removed, never a live job.
+        let session = super::super::ACTIVE.read().unwrap();
+        if session
+            .as_ref()
+            .is_none_or(|current| current.scope != scope)
+        {
+            return Err("unauthorized");
+        }
+        fs::rename(&job, &pending).map_err(storage_error)?;
+    }
+    active_session(&scope)?;
+    if pending.try_exists().map_err(storage_error)? {
+        let directory = fs::File::open(owner).map_err(storage_error)?;
+        directory.sync_all().map_err(storage_error)?;
+        fs::remove_dir_all(&pending).map_err(storage_error)?;
+        directory.sync_all().map_err(storage_error)?;
+    }
+    Ok(())
+}

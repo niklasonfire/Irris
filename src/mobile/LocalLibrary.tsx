@@ -51,7 +51,6 @@ interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
   device: ReturnType<typeof useDeviceAlbums>;
   subset?: LocalSubset;
-  importRevision: number;
   onUpload?: (paths: string[]) => void;
   timeline?: Timeline;
   selected: string | null;
@@ -66,7 +65,6 @@ export default function LocalLibrary({
   active: visible,
   device,
   subset,
-  importRevision,
   onUpload,
   timeline,
   selected,
@@ -224,7 +222,7 @@ export default function LocalLibrary({
       window.clearTimeout(refresh);
       listeners.forEach((listener) => void listener.then((stop) => stop()));
     };
-  }, [revision, importRevision]);
+  }, [revision]);
 
   const { checksums, cached, scanning, missing } = useGalleryChecksums(images, timeline, () => setFailed(true));
   const combinedChecksums = useMemo(() => ({ ...checksums, ...device.checksums }), [checksums, device.checksums]);

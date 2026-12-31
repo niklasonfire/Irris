@@ -12,7 +12,7 @@ import type { GalleryItem } from './gallery';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
 import { PhotoUpload } from './PhotoUpload';
-import { PhotoImports } from './PhotoImports';
+import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
 import { confirmed, type TransferOptions } from './uploadQueue';
@@ -70,7 +70,6 @@ export default function MobileApp() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<ConnectionError>();
   const [timeline, setTimeline] = useState<Timeline>();
-  const [importRevision, setImportRevision] = useState(0);
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
   const transfer = jobs.find((job) => job.id === jobId);
@@ -378,7 +377,6 @@ export default function MobileApp() {
                     images: device.albumImages,
                     select: onlyLocal,
                   }}
-                  importRevision={importRevision}
                   onUpload={uploads && enqueue}
                   localTarget={timeline && { scope: timeline.scope, published }}
                   selected={selected}
@@ -437,7 +435,7 @@ export default function MobileApp() {
             {entry === 'upload' && (!timeline ? connectPrompt : loadFailed ? (
               <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button>
             ) : <LoaderCircle className="mx-auto mt-12 animate-spin" />)}
-            {entry === 'open' && <PhotoImports onImported={() => setImportRevision((n) => n + 1)} close={back} />}
+            {entry === 'open' && <OpenPhoto active={entry === page} />}
             {entry === 'transfers' && (loadFailed ?
               <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button> :
               <UploadList queue={uploads} open={(id) => {

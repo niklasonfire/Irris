@@ -945,3 +945,54 @@ test('Edit Image gives press feedback in the viewer bar', async (t) => {
   await page.mouse.down();
   assert.notEqual(await color(), idle);
 });
+
+test('Open photo cancels, edits a single JPEG without importing and reopens its saved edit', async (t) => {
+  const { page, button } = await openGallery(t, { width: 320, height: 640 }, { width: 450, height: 300 }, 1.25, 48);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    let cancelled = false;
+    const external = { path: '/external-edits/key/test.jpg', token: 'one', linked: false };
+    window.operations = [];
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      window.operations.push(command);
+      if (command === 'mobile_open_document') {
+        if (!cancelled) {
+          cancelled = true;
+          return null;
+        }
+        return external;
+      }
+      if (command === 'load_image') return { ...(await invoke(command, args)), is_raw: false };
+      if (command === 'save_metadata_and_update_thumbnail') localStorage.setItem(args.path, JSON.stringify(args.adjustments));
+      if (command === 'load_metadata') return { adjustments: JSON.parse(localStorage.getItem(args.path)) };
+      return invoke(command, args);
+    };
+  });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await button('Menu').tap();
+  await button('Open photo').tap();
+  await button('Choose file').tap();
+  await page.getByRole('heading', { name: 'Open photo' }).waitFor();
+  await button('Choose file').tap();
+  await button('Tools').tap();
+  await button('Exposure').tap();
+  await page.getByText('0.00 EV', { exact: true }).click();
+  await page.getByRole('textbox').fill('0.35');
+  await page.getByRole('textbox').press('Enter');
+  await button('Confirm').tap();
+  await button('Tools').waitFor();
+  await back();
+  await button('Choose file').tap();
+  await button('Tools').tap();
+  await button('Exposure').tap();
+  assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '0.35');
+  await back();
+  await back();
+  await back();
+  await button('sample.NEF').waitFor();
+  assert.equal(await button('test.jpg').count(), 0);
+  const calls = await page.evaluate(() => window.operations);
+  assert.equal(calls.filter((cmd) => cmd === 'mobile_close_document').length, 2);
+  assert.equal(calls.includes('mobile_import_document'), false);
+  assert.equal(calls.some((cmd) => cmd.startsWith('mobile_immich_upload')), false);
+});

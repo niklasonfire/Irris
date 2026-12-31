@@ -567,15 +567,15 @@ test('reinsertion before Android reports the interrupted read retries only that 
   assert.deepEqual(sent, ['a', 'b']);
 });
 
-test('all 15 copies survive a final failure and restart until every confirmation is durable, including duplicates', async () => {
-  for (const autoRemove of [undefined, false]) {
+test('all 15 copies survive a failure in any position and restart until every confirmation is durable, including duplicates', async () => {
+  for (const [autoRemove, failedIndex] of [[undefined, 14], [false, 14], [undefined, 0], [false, 0]]) {
     const paths = Array.from({ length: 15 }, (_, i) => 'source:' + i);
     const copies = new Set();
     const removed = [];
     let saved;
     let card = true;
     const upload = async (path) => {
-      if (card && path === paths.at(-1)) throw 'unconfirmed';
+      if (card && path === paths[failedIndex]) throw 'unconfirmed';
       return { status: path === paths[0] ? 'existing' : 'uploaded', assetId: 'asset-' + path };
     };
     const options = {

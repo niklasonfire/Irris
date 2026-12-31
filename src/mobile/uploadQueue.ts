@@ -122,6 +122,9 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       ...job,
       items: job.items.map((row) => {
         const item = row.status === 'uploading' || row.status === 'copying' ? requeue(row) : row;
+        // A confirmed row no longer needs a source read. Native cleanup verifies
+        // all receipts again before removing any copies, including older jobs.
+        if (confirmed(item)) return item.verifying ? { ...item, verifying: undefined } : item;
         return recheck && (item.copy || row === interrupted) ? { ...item, verifying: true } : item;
       }),
     };

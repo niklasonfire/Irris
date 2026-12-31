@@ -15,7 +15,7 @@ import { PhotoUpload } from './PhotoUpload';
 import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
-import { confirmed, type TransferOptions } from './uploadQueue';
+import { jobDone, type TransferOptions } from './uploadQueue';
 import {
   LibraryHeader,
   ImmichStacks,
@@ -73,7 +73,7 @@ export default function MobileApp() {
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
   const transfer = jobs.find((job) => job.id === jobId);
-  const pending = jobs.filter((job) => !job.items.every(confirmed)).length;
+  const pending = jobs.filter((job) => !jobDone(job)).length;
 
   const navigation = useRef(0);
   useLayoutEffect(() => applyTheme(DEFAULT_THEME_ID), []);

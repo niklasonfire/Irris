@@ -53,6 +53,22 @@ export interface Timeline extends Page {
   connectionError?: string | null;
 }
 
+function dayLabels(language: string, today: number) {
+  const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
+  const year = new Date(today).getUTCFullYear();
+  const recent = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const full = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' });
+  return (day: string) => {
+    const date = new Date(day);
+    const offset = (date.getTime() - today) / 86_400_000;
+    if (offset === 0 || offset === -1) {
+      const label = relative.format(offset, 'day');
+      return label.charAt(0).toLocaleUpperCase(language) + label.slice(1);
+    }
+    return (date.getUTCFullYear() === year ? recent : full).format(date);
+  };
+}
+
 function groupDays(items: GalleryItem[]) {
   const days = new Map<string, GalleryItem[]>();
   for (const photo of items) {
@@ -381,7 +397,10 @@ export function ImmichLibrary({
   }, [scope, timeline, filtered, applySaved]);
 
   const problem = replay?.error || timeline?.connectionError;
-  const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' });
+  // Compare calendar dates without shifting capture days on time zone or DST changes.
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayLabel = useMemo(() => dayLabels(i18n.language, today), [i18n.language, today]);
   const items = useMemo(() => {
     const merged = mergeGallery(
       local?.images ?? [],
@@ -575,8 +594,11 @@ export function ImmichLibrary({
                       data-month={day.slice(0, 7)}
                     >
                       {heading && (
-                        <h2 style={{ height: headingHeight }} className="px-4 pt-4 pb-2 text-sm font-medium">
-                          {dates.format(new Date(day))}
+                        <h2
+                          style={{ height: headingHeight }}
+                          className="flex items-center px-gutter pt-1 text-[0.875rem] font-semibold"
+                        >
+                          {dayLabel(day)}
                         </h2>
                       )}
                       <div

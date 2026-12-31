@@ -132,6 +132,20 @@ function installBackend(mode) {
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
 }
 
+test('Photos labels the current days and uses the year only for older photos', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.clock.setFixedTime(new Date('2026-01-31T12:00:00Z'));
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('heading', { name: 'Today' }).waitFor();
+  await page.getByRole('heading', { name: 'Yesterday' }).waitFor();
+  await page.getByRole('button', { name: '24.jpg', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: 'January 29', exact: true }).waitFor();
+});
+
 test('Photos paints nearby thumbnails beyond the screen and moves the buffer when scrolling', async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -181,6 +195,7 @@ async function largeGallery(t) {
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true, isMobile: true });
   page.setDefaultTimeout(15000);
+  await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'));
   await page.addInitScript(installBackend, true);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   await page.locator('button[aria-label="0.jpg"]').waitFor();

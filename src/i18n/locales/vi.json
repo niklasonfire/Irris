@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Chế độ xem thư viện",
+      "photographic": "Ảnh lớn",
+      "compact": "Thu gọn",
+      "hybrid": "Kết hợp",
+      "hint": {
+        "photographic": "Ảnh bìa album lớn kèm tiêu đề và số lượng ảnh.",
+        "compact": "Ảnh thu nhỏ và danh sách ngắn.",
+        "hybrid": "Vuốt ngang để duyệt album và xem các bộ sưu tập dưới dạng danh sách."
+      }
+    },
     "loadingAnimation": {
       "title": "Hiệu ứng tải",
       "progress": "Chỉ tiến độ",

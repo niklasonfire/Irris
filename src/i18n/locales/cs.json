@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Zobrazení knihovny",
+      "photographic": "Fotografické",
+      "compact": "Kompaktní",
+      "hybrid": "Hybridní",
+      "hint": {
+        "photographic": "Velké obálky alb s názvem a počtem fotek.",
+        "compact": "Malé náhledy a krátké seznamy.",
+        "hybrid": "Alba procházejte vodorovně, sbírky se zobrazí v seznamu."
+      }
+    },
     "loadingAnimation": {
       "title": "Animace načítání",
       "progress": "Pouze průběh",

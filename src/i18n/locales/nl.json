@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Bibliotheekweergave",
+      "photographic": "Fotografisch",
+      "compact": "Compact",
+      "hybrid": "Hybride",
+      "hint": {
+        "photographic": "Grote albumomslagen met titel en aantal foto’s.",
+        "compact": "Kleine miniaturen en korte lijsten.",
+        "hybrid": "Blader horizontaal door albums en bekijk verzamelingen in een lijst."
+      }
+    },
     "loadingAnimation": {
       "title": "Laadanimatie",
       "progress": "Alleen voortgang",

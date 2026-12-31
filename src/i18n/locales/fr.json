@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Affichage de la photothèque",
+      "photographic": "Photographique",
+      "compact": "Compact",
+      "hybrid": "Hybride",
+      "hint": {
+        "photographic": "Grandes couvertures avec le titre et le nombre de photos.",
+        "compact": "Petites vignettes et listes courtes.",
+        "hybrid": "Faites défiler les albums horizontalement. Les collections sont présentées en liste."
+      }
+    },
     "loadingAnimation": {
       "title": "Animation de chargement",
       "progress": "Progression seule",

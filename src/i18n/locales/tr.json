@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Kitaplık görünümü",
+      "photographic": "Fotoğraf odaklı",
+      "compact": "Kompakt",
+      "hybrid": "Karma",
+      "hint": {
+        "photographic": "Başlık ve fotoğraf sayısıyla birlikte büyük albüm kapakları.",
+        "compact": "Küçük önizlemeler ve kısa listeler.",
+        "hybrid": "Albümleri yana kaydırarak gezinin ve koleksiyonları liste halinde görün."
+      }
+    },
     "loadingAnimation": {
       "title": "Yükleme animasyonu",
       "progress": "Yalnızca ilerleme",

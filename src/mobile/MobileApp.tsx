@@ -3,7 +3,7 @@ import { SelectionMode } from './ImmichSelection';
 import { useMobileUpdates } from './MobileUpdates';
 import { useImmichSync } from './immichMutations';
 import { MobileAiSettings } from './MobileModels';
-import { LoadingAnimationSettings } from './LoadingImage';
+import { DisplaySettings, libraryView } from './DisplaySettings';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import { useDeviceAlbums, type DeviceAlbum } from './DeviceAlbums';
@@ -59,6 +59,7 @@ export default function MobileApp() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const [search, setSearch] = useState<SearchSelection>();
+  const [view, setView] = useState(libraryView);
   const [library, setLibrary] = useState<LibraryPage[]>([]);
   const [menu, setMenu] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
@@ -399,6 +400,7 @@ export default function MobileApp() {
                 className="min-h-0 flex-1"
               >
                 <PhotoLibrary
+                  view={view}
                   recent={{ count: recent.entries.length, open: () => openPage('recent') }}
                   device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
                   timeline={timeline}
@@ -459,7 +461,7 @@ export default function MobileApp() {
             )}
             {entry === 'settings' && (
               <>
-                <LoadingAnimationSettings />
+                <DisplaySettings view={view} setView={setView} />
                 <section className="settings-group">
                   <h2>{t('mobile.menu.connection')}</h2>
                   <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">

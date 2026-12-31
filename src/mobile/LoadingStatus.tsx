@@ -1,6 +1,6 @@
 import { CloudDownload, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { LoadingAnimation } from './LoadingImage';
+import type { LoadingAnimation } from './DisplaySettings';
 
 interface LoadingStatusProps {
   mode: LoadingAnimation;

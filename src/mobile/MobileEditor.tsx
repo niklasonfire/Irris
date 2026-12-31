@@ -11,7 +11,8 @@ import {
 } from './editorPreview';
 import Waveform from '@rapidraw/components/panel/editor/Waveform';
 import { subscribeAnalytics } from '../utils/analytics';
-import LoadingImage, { loadingAnimation } from './LoadingImage';
+import LoadingImage from './LoadingImage';
+import { loadingAnimation } from './DisplaySettings';
 import type { OpenProgress } from './ImmichViewer';
 import LoadingStatus from './LoadingStatus';
 import MobileHistory from './MobileHistory';

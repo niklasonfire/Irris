@@ -37,6 +37,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   private val media = DeviceAlbums(activity.applicationContext)
   private val host = activity
   private val resolver = activity.contentResolver
+  private val sources = UploadSources(resolver)
   private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
   private var selected: Uri? = null
 
@@ -139,6 +140,33 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
     val items = data.clipData
     if (items == null) listOfNotNull(data.data?.toString())
     else List(items.itemCount) { items.getItemAt(it).uri?.toString().orEmpty() }
+  }
+
+  @Command
+  fun pickUploadSource(invoke: Invoke) {
+    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "uploadSourcePicked")
+  }
+
+  @ActivityCallback
+  fun uploadSourcePicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
+    if (result.resultCode == Activity.RESULT_OK) result.data?.let(sources::pick) else null
+  }
+
+  @Command
+  fun uploadFiles(invoke: Invoke) = run(invoke) {
+    val args = invoke.getArgs()
+    sources.page(Uri.parse(args.getString("tree")), args.getString("scan"), args.getBoolean("next"), args.optBoolean("close"))
+  }
+
+  @Command
+  fun sourceThumbnail(invoke: Invoke) = run(invoke) {
+    sources.thumbnail(invoke.getArgs().getString("path"))
+  }
+
+  @Command
+  fun copySource(invoke: Invoke) = run(invoke) {
+    val args = invoke.getArgs()
+    sources.copy(args.getString("path"), File(args.getString("directory")))
   }
 
   @Command

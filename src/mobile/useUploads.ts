@@ -1,0 +1,142 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { createUploadQueue, type UploadJob } from './uploadQueue';
+import type { Timeline } from './ImmichLibrary';
+import type { Photo } from './ImmichThumbnail';
+import type { Saved } from './ImmichViewer';
+
+const store = 'jobs';
+async function history(scope: string) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('irris-transfers', 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(store, { keyPath: ['scope', 'id'] }).createIndex('scope', 'scope');
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const jobs = await new Promise<UploadJob[]>((resolve, reject) => {
+    const read = db.transaction(store).objectStore(store).index('scope').getAll(scope);
+    read.onsuccess = () => resolve(read.result.sort((a, b) => a.created - b.created));
+    read.onerror = () => reject(read.error);
+  });
+  const save = (job: UploadJob) =>
+    new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+      tx.objectStore(store).put({ ...job, scope });
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  return { jobs, save, close: () => db.close() };
+}
+
+function originalUploads(
+  scope: string,
+  published: (saved: Saved) => void,
+  storage: Awaited<ReturnType<typeof history>>,
+) {
+  const preference = 'irris-mobile-data:' + scope;
+  const queue = createUploadQueue(
+    async (path, report, job, signal) => {
+      const progress = new Channel<number>();
+      progress.onmessage = report;
+      const requestId = crypto.randomUUID();
+      const cancel = () => void invoke('mobile_immich_cancel', { requestId }).catch(() => {});
+      signal.addEventListener('abort', cancel);
+      try {
+        const { photo, existing } = await invoke<{ photo: Photo; existing: boolean }>('mobile_immich_upload_original', {
+          scope,
+          path,
+          progress,
+          requestId,
+          mobile: job.mobile,
+        });
+        if (!signal.aborted) published({ cover: photo, members: [photo.id] });
+        return { status: existing ? 'existing' : 'uploaded', assetId: photo.id };
+      } catch (reason) {
+        if (!signal.aborted && reason === 'offline') {
+          window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+          throw 'disconnected';
+        }
+        throw reason;
+      } finally {
+        signal.removeEventListener('abort', cancel);
+      }
+    },
+    { ...storage, network: 'offline', mobile: localStorage.getItem(preference) === 'true' },
+  );
+  return Object.assign(queue, {
+    scope,
+    defaultMobile(value: boolean) {
+      localStorage.setItem(preference, String(value));
+      queue.setDefault(value);
+    },
+  });
+}
+
+export type Queue = ReturnType<typeof originalUploads>;
+const empty = () => undefined;
+const noopSubscribe = () => empty;
+
+export function useUploads(timeline: Timeline | undefined, published: (saved: Saved) => void) {
+  const scope = timeline?.scope;
+  const connected = !!scope && !timeline?.offline && !timeline?.connectionError;
+  const [loaded, setLoaded] = useState<Queue>();
+  const [failed, setFailed] = useState<string>();
+  const [revision, retry] = useState(0);
+  const publish = useEffectEvent((owner: string, saved: Saved) => {
+    if (owner === scope) published(saved);
+  });
+  useLayoutEffect(() => {
+    if (!scope) return;
+    let active = true;
+    let close: (() => void) | undefined;
+    void history(scope)
+      .then((storage) => {
+        if (!active) return storage.close();
+        const queue = originalUploads(scope, (saved) => publish(scope, saved), storage);
+        close = () => {
+          queue.clear();
+          storage.close();
+        };
+        setLoaded(queue);
+        setFailed(undefined);
+      })
+      .catch(() => {
+        if (active) setFailed(scope);
+      });
+    return () => {
+      active = false;
+      close?.();
+      setLoaded(undefined);
+    };
+  }, [scope, revision]);
+
+  const uploads = loaded?.scope === scope ? loaded : undefined;
+  useEffect(() => {
+    if (!uploads) return;
+    let revision = 0;
+    async function refresh() {
+      const current = ++revision;
+      if (!connected || !navigator.onLine) return uploads!.connection('offline');
+      const wifi = await invoke<boolean>('mobile_immich_transfer_wifi').catch(() => false);
+      if (current === revision) void uploads!.connection(wifi === true ? 'wifi' : 'mobile');
+    }
+    void refresh();
+    window.addEventListener('irris-network', refresh);
+    window.addEventListener('immich-resume', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      revision++;
+      window.removeEventListener('irris-network', refresh);
+      window.removeEventListener('immich-resume', refresh);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [uploads, connected]);
+  const jobs = useSyncExternalStore(uploads?.subscribe ?? noopSubscribe, uploads?.jobs ?? empty);
+  return { uploads, jobs: jobs ?? [], loadFailed: !!scope && scope === failed, reload: () => retry((n) => n + 1) };
+}

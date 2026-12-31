@@ -1,32 +1,20 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
 import { CheckCircle } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { syncError } from './ImmichConflict';
-import type { Photo } from './ImmichThumbnail';
-import type { OutputActions } from './MobileExport';
-import { createUploadQueue } from './uploadQueue';
+import type { Queue } from './useUploads';
+import type { TransferOptions } from './uploadQueue';
 
-export function originalUploads({ scope, published }: NonNullable<OutputActions['localTarget']>) {
-  const queue = createUploadQueue(async (path, report) => {
-    const progress = new Channel<number>();
-    progress.onmessage = report;
-    const { photo, existing } = await invoke<{ photo: Photo; existing: boolean }>('mobile_immich_upload_original', {
-      scope,
-      path,
-      progress,
-    });
-    published({ cover: photo, members: [photo.id] });
-    return existing ? 'existing' : 'uploaded';
-  });
-  return { scope, ...queue };
-}
+export const Transfers = createContext<{
+  uploads?: Queue;
+  enqueue: (paths: string[], options?: TransferOptions) => void;
+} | null>(null);
 
-type Queue = ReturnType<typeof originalUploads>;
+export const useTransfers = () => useContext(Transfers)!;
 
 export function UploadList({ queue, close }: { queue: Queue; close: () => void }) {
   const { t } = useTranslation();
-  const items = useSyncExternalStore(queue.subscribe, queue.items);
+  const items = useSyncExternalStore(queue.subscribe, queue.jobs).flatMap((job) => job.items);
   const completed = items.filter(({ status }) => status !== 'queued' && status !== 'uploading').length;
   const failed = items.filter(({ status }) => status === 'failed').length;
   return (

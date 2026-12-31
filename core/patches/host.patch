@@ -113,7 +113,7 @@
              render::cache_utils::clear_session_caches,
              render::cache_utils::clear_image_caches,
              app::settings::load_settings,
-@@ -861,8 +902,84 @@
+@@ -861,8 +902,86 @@
              integrations::tethering::tether_get_preview,
              integrations::tethering::tether_autofocus,
              adjustments::guided_perspective::calculate_guided_perspective,
@@ -178,6 +178,8 @@
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::idle::mobile_immich_idle_start,
 +            #[cfg(target_os = "android")]
++            integrations::immich::mobile::idle::mobile_immich_transfer_wifi,
++            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_thumbnail,
 +            #[cfg(target_os = "android")]
 +            integrations::immich::mobile::mobile_immich_favorite,
@@ -198,7 +200,7 @@
              integrations::immich::commands::immich_test_connection,
              integrations::immich::commands::immich_list_albums,
              integrations::immich::commands::immich_create_album,
-@@ -942,7 +1051,7 @@
+@@ -942,7 +1053,7 @@
              video::ai_maps::video_prepare_scene,
              video::ai_maps::video_depth_preview,
          ])

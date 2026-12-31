@@ -213,8 +213,8 @@ pub async fn mobile_immich_upload_original(
     let transfer = async {
         let staging;
         let mut staged_checksum = None;
-        let source = if let Some(job) = staged_job {
-            let (file, digest) = super::staging::original(&app_handle, &scope, &job, &path)?;
+        let source = if let Some(job) = &staged_job {
+            let (file, digest) = super::staging::original(&app_handle, &scope, job, &path)?;
             if checksum
                 .as_ref()
                 .is_some_and(|expected| expected != &digest)
@@ -266,11 +266,22 @@ pub async fn mobile_immich_upload_original(
         result = transfer => result,
     };
     REQUESTS.lock().await.remove(&request_id);
-    let (asset, _, existing) = result?;
+    let (asset, digest, existing) = result?;
     let photo = super::super::connection(&scope)?
         .ok_or("offline")?
         .photo(asset);
     timeline::remember(&app_handle, &scope, std::slice::from_ref(&photo), None)?;
+    if let Some(job) = staged_job {
+        super::staging::confirm(
+            &app_handle,
+            &scope,
+            &job,
+            &path,
+            &hex::encode(digest),
+            &photo.id,
+        )
+        .await?;
+    }
     Ok(Uploaded { photo, existing })
 }
 

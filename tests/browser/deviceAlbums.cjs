@@ -101,6 +101,9 @@ function installBackend() {
           if (window.holdScan) await new Promise((resolve) => (window.finishScan = resolve));
           if (window.slow) await new Promise((resolve) => setTimeout(resolve, 650));
           return { 1: window.cameraChecksum ?? checksum };
+        case 'generate_preview_for_path':
+          if (args.path !== '/cache/camera.jpg') throw Error('unexpected source');
+          return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer()), 'image/jpeg'));
         case 'mobile_device_sources':
           window.staged = args.paths;
           if (window.access === 'denied') throw Error('revoked');
@@ -497,7 +500,7 @@ test('device composition uses a temporary copy only for the open tool and handle
   await button('camera.jpg').press('Shift+Space');
   await button('More').click();
   await button('Frame Editor').click();
-  await button('Close').waitFor();
+  await page.getByRole('button', { name: 'Save Collage', disabled: false }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.staged), ['device:1:1']);
   await page.evaluate(() => window.__handleAndroidBack());
   await page.waitForFunction(() => window.released === 'session');

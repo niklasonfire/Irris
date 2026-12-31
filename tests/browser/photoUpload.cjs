@@ -218,3 +218,43 @@ test('offline card transfer withholds release on low storage and resumes from ph
   assert.equal(await button('zweite.ARW').count(), 1);
   assert.equal(await button('letzte.DNG').count(), 1);
 });
+
+test('card copy controls and permission recovery stay reachable at 320px with large text', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  for (const inset of [18, 48]) {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(provider);
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    await page.addStyleTag({
+      content: `html{font-size:21px!important} .app-screen{padding-block:26px ${inset}px!important}`,
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const text = (name) => page.getByText(name, { exact: true }).filter({ visible: true }).first();
+    await button('Menü').tap();
+    await button('Foto Upload').tap();
+    await text('4 Dateien ausgewählt · 10 MB').waitFor();
+    await button('Weiter').tap();
+    await text('Erst aufs Handy kopieren').tap();
+    const start = button('Kopieren und hochladen');
+    const bounds = await start.boundingBox();
+    assert.ok(bounds.y + bounds.height <= 640 - inset);
+    await page.evaluate(() => {
+      window.missing = true;
+    });
+    await start.tap();
+    await text('SD-Karte fehlt').waitFor();
+    assert.equal(await page.getByText('SD-Karte kann entfernt werden').count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.calls), []);
+    await page.evaluate(() => {
+      window.missing = false;
+    });
+    await button('Ordner öffnen').tap();
+    await text('Upload bestätigt').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await page.evaluate(() => window.__handleAndroidBack());
+    await text('Übertragungen').waitFor();
+    await page.close();
+  }
+});

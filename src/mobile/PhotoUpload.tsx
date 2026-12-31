@@ -3,8 +3,6 @@ import {
   Album,
   ArrowRight,
   ChevronDown,
-  Circle,
-  CircleDot,
   Clock,
   CloudCheck,
   FolderOpen,
@@ -367,7 +365,6 @@ function TransferSetup({
                 {[false, true].map((copy) => {
                   const Icon = copy ? Smartphone : SdCard;
                   const selected = stage === copy;
-                  const Radio = selected ? CircleDot : Circle;
                   return (
                     <button
                       key={String(copy)}
@@ -382,7 +379,12 @@ function TransferSetup({
                           {t(copy ? 'mobile.cardCopy.hint' : 'mobile.uploadSource.directHint')}
                         </small>
                       </span>
-                      <Radio size={22} className={selected ? 'shrink-0 text-marker' : 'shrink-0 text-muted'} />
+                      <span
+                        aria-hidden
+                        className={`size-5 shrink-0 rounded-full border-2 p-0.5 ${selected ? 'border-marker' : 'border-muted'}`}
+                      >
+                        {selected && <span className="block size-full rounded-full bg-marker" />}
+                      </span>
                     </button>
                   );
                 })}

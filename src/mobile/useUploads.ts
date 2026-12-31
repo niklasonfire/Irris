@@ -75,7 +75,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
       album: transferAlbums(scope),
       network: 'offline',
       mobile: localStorage.getItem(preference) === 'true',
-      stage: (path, job) => {
+      stage: (path, job, checksum) => {
         const required = job.items.reduce(
           (sum, item) => sum + (item.copy ? 0 : (job.files?.[item.path]?.size ?? 0)),
           0,
@@ -85,7 +85,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           jobId: job.id,
           path,
           required,
-          checksum: job.items.find((row) => row.path === path)?.copy ?? job.files?.[path]?.checksum,
+          checksum,
         });
       },
     },

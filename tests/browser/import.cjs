@@ -103,7 +103,7 @@ test('without an account, tabs and menu entries keep a path back to Photos', asy
   await page.getByRole('heading', { name: 'Search', level: 1 }).waitFor();
   await button('Menu').tap();
   await button('Transfers').tap();
-  await page.getByText('No active jobs').waitFor();
+  await page.getByText('No transfers yet').waitFor();
   await button('Photos').tap();
   assert.equal(await header.innerText(), 'Photos');
   assert.equal(await back(), false);

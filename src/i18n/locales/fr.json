@@ -89,6 +89,23 @@
       "start": "Envoyer {{quantity}}",
       "later": "Mettre en attente"
     },
+    "cardCopy": {
+      "method": "Copier d’abord sur le téléphone",
+      "hint": "Retirez la carte après la copie. Le transfert peut démarrer plus tard.",
+      "now": "Copier et transférer",
+      "later": "Copier et transférer plus tard",
+      "wait": "Vous pouvez copier maintenant. Le transfert attendra le Wi-Fi.",
+      "copying": "Copie sur le téléphone",
+      "step": "Copier sur le téléphone",
+      "working": "Création des copies temporaires.",
+      "complete": "Copie terminée.",
+      "after": "Après la copie.",
+      "safe": "Vous pouvez retirer la carte SD",
+      "saved": "Stockage temporaire sur le téléphone de {{quantity}}.",
+      "keep": "Jusqu’à ce que tous les fichiers soient sur le téléphone.",
+      "space": "Espace de stockage insuffisant",
+      "failed": "Échec de la copie"
+    },
     "localUpload": {
       "originals": "Envoyer les originaux vers Immich",
       "save": "Enregistrer dans Immich"

@@ -89,6 +89,23 @@
       "start": "上傳 {{quantity}}",
       "later": "加入上傳佇列"
     },
+    "cardCopy": {
+      "method": "先複製到手機",
+      "hint": "複製完成後即可拔出記憶卡，稍後再上傳。",
+      "now": "複製並上傳",
+      "later": "立即複製，稍後上傳",
+      "wait": "現在可以複製。連上 Wi-Fi 後就會開始上傳。",
+      "copying": "正在複製到手機",
+      "step": "複製到手機",
+      "working": "正在建立暫存副本。",
+      "complete": "複製完成。",
+      "after": "複製完成後開始。",
+      "safe": "可以拔出 SD 卡",
+      "saved": "已在手機上暫存 {{quantity}}。",
+      "keep": "直到所有檔案都複製到手機為止。",
+      "space": "儲存空間不足",
+      "failed": "複製失敗"
+    },
     "localUpload": {
       "originals": "將原圖上傳至 Immich",
       "save": "儲存至 Immich"

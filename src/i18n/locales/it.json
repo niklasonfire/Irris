@@ -89,6 +89,23 @@
       "start": "Carica {{quantity}}",
       "later": "Metti in coda"
     },
+    "cardCopy": {
+      "method": "Copia prima sul telefono",
+      "hint": "Rimuovi la scheda dopo la copia. Il caricamento può iniziare più tardi.",
+      "now": "Copia e carica",
+      "later": "Copia ora, carica più tardi",
+      "wait": "Puoi copiare ora. Il caricamento attenderà il Wi-Fi.",
+      "copying": "Copia sul telefono in corso",
+      "step": "Copia sul telefono",
+      "working": "Creazione delle copie temporanee.",
+      "complete": "Copia completata.",
+      "after": "Dopo la copia.",
+      "safe": "Puoi rimuovere la scheda SD",
+      "saved": "Salvataggio temporaneo di {{quantity}} sul telefono.",
+      "keep": "Finché tutti i file non saranno sul telefono.",
+      "space": "Spazio insufficiente",
+      "failed": "Copia non riuscita"
+    },
     "localUpload": {
       "originals": "Carica gli originali su Immich",
       "save": "Salva in Immich"

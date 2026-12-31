@@ -89,6 +89,23 @@
       "start": "上传 {{quantity}}",
       "later": "加入上传队列"
     },
+    "cardCopy": {
+      "method": "先复制到手机",
+      "hint": "复制完成后即可拔出存储卡，稍后再上传。",
+      "now": "复制并上传",
+      "later": "立即复制，稍后上传",
+      "wait": "现在可以复制。连接 Wi-Fi 后将开始上传。",
+      "copying": "正在复制到手机",
+      "step": "复制到手机",
+      "working": "正在创建临时副本。",
+      "complete": "复制完成。",
+      "after": "复制完成后开始。",
+      "safe": "可以拔出 SD 卡",
+      "saved": "已在手机上临时保存 {{quantity}}。",
+      "keep": "直到所有文件都复制到手机上。",
+      "space": "存储空间不足",
+      "failed": "复制失败"
+    },
     "localUpload": {
       "originals": "将原图上传到 Immich",
       "save": "保存到 Immich"

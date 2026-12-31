@@ -3,12 +3,14 @@ import {
   Album,
   ArrowRight,
   ChevronDown,
+  Circle,
   CircleDot,
   Clock,
   CloudCheck,
   FolderOpen,
   ImageOff,
   LoaderCircle,
+  Smartphone,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -148,6 +150,7 @@ function SourceGrid({
   const { t } = useTranslation();
   const { uploads } = useTransfers();
   const [mobile, setMobile] = useState(uploads!.mobile);
+  const [stage, setStage] = useState(false);
   const [setup, setSetup] = useState(false);
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
@@ -306,6 +309,8 @@ function SourceGrid({
           selected={selected}
           label={label}
           source={source}
+          stage={stage}
+          setStage={setStage}
           mobile={mobile}
           setMobile={setMobile}
           back={() => setSetup(false)}
@@ -319,6 +324,8 @@ function TransferSetup({
   selected,
   label,
   source: { card, tree },
+  stage,
+  setStage,
   mobile,
   setMobile,
   back,
@@ -326,6 +333,8 @@ function TransferSetup({
   selected: SourceFile[];
   label: string;
   source: UploadSource;
+  stage: boolean;
+  setStage: (value: boolean) => void;
   mobile: boolean;
   setMobile: (value: boolean) => void;
   back: () => void;
@@ -339,6 +348,7 @@ function TransferSetup({
     source: label,
     tree,
     card,
+    stage,
     mobile,
     cover: cover ?? undefined,
     files: Object.fromEntries(selected.map(({ path, name, size }) => [path, { name, size }])),
@@ -354,14 +364,28 @@ function TransferSetup({
             <>
               <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
               <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-                <div className="flex items-center gap-3 bg-marker/5 px-3 py-3.5 text-[0.9375rem]">
-                  <SdCard size={23} className="shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <b>{t('mobile.uploadSource.direct')}</b>
-                    <small className="mt-1 block text-sm text-muted">{t('mobile.uploadSource.directHint')}</small>
-                  </div>
-                  <CircleDot size={22} className="shrink-0 text-marker" />
-                </div>
+                {[false, true].map((copy) => {
+                  const Icon = copy ? Smartphone : SdCard;
+                  const selected = stage === copy;
+                  const Radio = selected ? CircleDot : Circle;
+                  return (
+                    <button
+                      key={String(copy)}
+                      aria-pressed={selected}
+                      className="flex w-full items-center gap-3 px-3 py-3.5 text-start text-[0.9375rem] aria-pressed:bg-marker/5"
+                      onClick={() => setStage(copy)}
+                    >
+                      <Icon size={23} className="shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <b>{t(copy ? 'mobile.cardCopy.method' : 'mobile.uploadSource.direct')}</b>
+                        <small className="mt-1 block text-sm text-muted">
+                          {t(copy ? 'mobile.cardCopy.hint' : 'mobile.uploadSource.directHint')}
+                        </small>
+                      </span>
+                      <Radio size={22} className={selected ? 'shrink-0 text-marker' : 'shrink-0 text-muted'} />
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
@@ -385,7 +409,9 @@ function TransferSetup({
               Icon={WifiOff}
               tone="warn"
               title={t('mobile.transfers.noWifi')}
-              detail={t(card ? 'mobile.uploadSource.wait' : 'mobile.transfers.automatic')}
+              detail={t(
+                stage ? 'mobile.cardCopy.wait' : card ? 'mobile.uploadSource.wait' : 'mobile.transfers.automatic',
+              )}
             />
           )}
         </div>
@@ -395,7 +421,11 @@ function TransferSetup({
         disabled={!paths.length}
         onClick={() => enqueue(paths, options)}
       >
-        {allowed ? t('mobile.uploadSource.start', { quantity }) : t('mobile.uploadSource.later')}
+        {stage
+          ? t(allowed ? 'mobile.cardCopy.now' : 'mobile.cardCopy.later')
+          : allowed
+            ? t('mobile.uploadSource.start', { quantity })
+            : t('mobile.uploadSource.later')}
       </ActionBar>
     </div>
   );

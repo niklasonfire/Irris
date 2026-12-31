@@ -89,6 +89,23 @@
       "start": "{{quantity}} yükle",
       "later": "Yüklemeyi sıraya al"
     },
+    "cardCopy": {
+      "method": "Önce telefona kopyala",
+      "hint": "Kopyaladıktan sonra kartı çıkarın. Yükleme daha sonra başlayabilir.",
+      "now": "Kopyala ve yükle",
+      "later": "Şimdi kopyala, sonra yükle",
+      "wait": "Şimdi kopyalayabilirsiniz. Yükleme Wi-Fi bağlantısını bekler.",
+      "copying": "Telefona kopyalanıyor",
+      "step": "Telefona kopyala",
+      "working": "Geçici kopyalar oluşturuluyor.",
+      "complete": "Kopyalama tamamlandı.",
+      "after": "Kopyalamadan sonra.",
+      "safe": "SD kartı çıkarabilirsiniz",
+      "saved": "{{quantity}} telefona geçici olarak kaydedildi.",
+      "keep": "Tüm dosyalar telefona kopyalanana kadar.",
+      "space": "Yeterli depolama alanı yok",
+      "failed": "Kopyalama başarısız"
+    },
     "localUpload": {
       "originals": "Orijinalleri Immich’e yükle",
       "save": "Immich’e kaydet"

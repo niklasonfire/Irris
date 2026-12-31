@@ -27,7 +27,7 @@ function provider() {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://test.invalid', cached: null };
         case 'mobile_immich_connect':
-          return { scope: 'owner', userName: 'Ada', items: [], offline: false, more: false };
+          return { scope: 'owner', userName: 'Ada', items: [], offline: !!window.offline, more: false };
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'load_settings':
@@ -47,10 +47,21 @@ function provider() {
         case 'mobile_import_document':
           window.calls.push('import');
           break;
+        case 'mobile_immich_stage_original': {
+          const key = [args.scope, args.jobId, args.path].join('/');
+          if (sessionStorage.getItem(key)) return sessionStorage.getItem(key);
+          if (window.missing) throw 'source';
+          window.calls.push([args.path, args.required]);
+          if (window.full && args.path === 'source:2') throw 'no-space';
+          const digest = String(files.findIndex((file) => file.path === args.path)).repeat(40);
+          sessionStorage.setItem(key, digest);
+          return digest;
+        }
         case 'mobile_immich_upload_original': {
           const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           window.calls.push(args.path);
-          if (window.missing) throw 'source';
+          if (window.missing && !sessionStorage.getItem([args.scope, args.stagedJob, args.path].join('/')))
+            throw 'source';
           const photo = {
             id: String(index),
             originalFileName: [...files, ...phone][index].name,
@@ -148,4 +159,62 @@ test('a different folder resets selection and lost access can only be restored w
   await button('Ordner öffnen').tap();
   await page.getByText('Upload bestätigt', { exact: true }).filter({ visible: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.calls), ['source:camera', 'source:camera']);
+});
+
+test('offline card transfer withholds release on low storage and resumes from phone copies after restart', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider);
+  await page.addInitScript(() => {
+    window.offline = true;
+    window.full = true;
+    window.missing = !!sessionStorage.getItem('removed');
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const text = (name) => page.getByText(name, { exact: true }).filter({ visible: true }).first();
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await text('4 Dateien ausgewählt · 10 MB').waitFor();
+  await button('Weiter').tap();
+  await text('Erst aufs Handy kopieren').tap();
+  await back();
+  await button('Weiter').tap();
+  await text('Kopieren ist möglich. Der Upload wartet auf WLAN.').waitFor();
+  await button('Kopieren, später hochladen').tap();
+  await page.getByText('Nicht genug Speicherplatz').waitFor();
+  assert.equal(await page.getByText('SD-Karte kann entfernt werden').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+    ['source:0', 10485760],
+    ['source:1', 9437184],
+    ['source:2', 7340032],
+    ['source:3', 7340032],
+  ]);
+  await page.evaluate(() => {
+    window.full = false;
+  });
+  await button('Erneut versuchen').tap();
+  await page.getByText('SD-Karte kann entfernt werden').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls.slice(4)), [['source:2', 3145728]]);
+  await page.evaluate(() => sessionStorage.setItem('removed', 'true'));
+  await page.reload();
+  await button('Menü').tap();
+  await button('Übertragungen').tap();
+  await page.getByRole('button', { name: /DCIM/ }).tap();
+  await page.getByText('SD-Karte kann entfernt werden').waitFor();
+  await text('Warten auf WLAN').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+  await page.evaluate(() => {
+    window.offline = false;
+    window.dispatchEvent(new Event('irris-network'));
+  });
+  await text('Upload bestätigt').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:0', 'source:1', 'source:2', 'source:3']);
+  await button('In Fotos ansehen').tap();
+  assert.equal(await button('gleich.JPG').count(), 2);
+  assert.equal(await button('zweite.ARW').count(), 1);
+  assert.equal(await button('letzte.DNG').count(), 1);
 });

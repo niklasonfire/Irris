@@ -89,6 +89,23 @@
       "start": "Nahrát · {{quantity}}",
       "later": "Zařadit do fronty"
     },
+    "cardCopy": {
+      "method": "Nejprve zkopírovat do telefonu",
+      "hint": "Po zkopírování můžete kartu vyjmout. Nahrávání může začít později.",
+      "now": "Zkopírovat a nahrát",
+      "later": "Zkopírovat nyní, nahrát později",
+      "wait": "Kopírovat lze hned. Nahrávání počká na Wi-Fi.",
+      "copying": "Kopírování do telefonu",
+      "step": "Zkopírovat do telefonu",
+      "working": "Vytvářejí se dočasné kopie.",
+      "complete": "Kopírování dokončeno.",
+      "after": "Po zkopírování.",
+      "safe": "SD kartu můžete vyjmout",
+      "saved": "V telefonu je dočasně uloženo {{quantity}}.",
+      "keep": "Dokud v telefonu nebudou všechny soubory.",
+      "space": "Nedostatek místa",
+      "failed": "Kopírování se nezdařilo"
+    },
     "localUpload": {
       "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"

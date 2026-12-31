@@ -34,15 +34,7 @@ export interface AlbumEntry {
   open: () => void;
 }
 
-function AlbumCards({
-  entries,
-  view,
-  device,
-}: {
-  entries: AlbumEntry[];
-  view: LibraryView | 'all';
-  device?: boolean;
-}) {
+function AlbumCards({ entries, view, device }: { entries: AlbumEntry[]; view: LibraryView | 'all'; device?: boolean }) {
   const { t } = useTranslation();
   const limit = view === 'compact' ? 2 : view === 'photographic' ? (device ? 2 : 3) : undefined;
   return (

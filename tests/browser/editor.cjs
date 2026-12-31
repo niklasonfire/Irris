@@ -78,7 +78,11 @@ async function openGallery(t, viewport, photo, scale, bottom = 0) {
   return { page, button };
 }
 
-for (const [width, height, bottom, scale] of [[320, 640, 24, 1.25], [360, 780, 0, 1], [424, 820, 48, 1]]) {
+for (const [width, height, bottom, scale] of [
+  [320, 640, 24, 1.25],
+  [360, 780, 0, 1],
+  [424, 820, 48, 1],
+]) {
   test(`bottom navigation stays anchored through editing at ${width}×${height} with ${bottom}px inset`, async (t) => {
     const { page, button } = await openGallery(t, { width, height }, { width: 450, height: 300 }, scale, bottom);
     const navigation = page.getByRole('navigation');
@@ -442,7 +446,12 @@ test('the wheel and graph are fully visible without scrolling or covering the ph
   ]) {
     await button(tool).click();
     const control = page.locator(selector).first();
-    for (const [width, height] of [[640, 320], [533, 320], [320, 480], [424, 820]]) {
+    for (const [width, height] of [
+      [640, 320],
+      [533, 320],
+      [320, 480],
+      [424, 820],
+    ]) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.ok((await visiblePart(control)).fraction > 0.99, tool + ' at ' + width);
@@ -519,7 +528,10 @@ test('dragging the wheel and the curve changes only the instrument under the fin
 
 test('scrolling advanced options leaves the photo, ruler and actions in place on a short phone', async (t) => {
   const { page, button, image, slider, ready } = await openLight(
-    t, { width: 320, height: 480 }, { width: 300, height: 600 }, 1.25,
+    t,
+    { width: 320, height: 480 },
+    { width: 300, height: 600 },
+    1.25,
   );
   const original = await image.boundingBox();
   await button('Options').tap();
@@ -963,7 +975,8 @@ test('Open photo cancels, edits a single JPEG without importing and reopens its 
         return external;
       }
       if (command === 'load_image') return { ...(await invoke(command, args)), is_raw: false };
-      if (command === 'save_metadata_and_update_thumbnail') localStorage.setItem(args.path, JSON.stringify(args.adjustments));
+      if (command === 'save_metadata_and_update_thumbnail')
+        localStorage.setItem(args.path, JSON.stringify(args.adjustments));
       if (command === 'load_metadata') return { adjustments: JSON.parse(localStorage.getItem(args.path)) };
       return invoke(command, args);
     };
@@ -994,7 +1007,10 @@ test('Open photo cancels, edits a single JPEG without importing and reopens its 
   const calls = await page.evaluate(() => window.operations);
   assert.equal(calls.filter((cmd) => cmd === 'mobile_close_document').length, 2);
   assert.equal(calls.includes('mobile_import_document'), false);
-  assert.equal(calls.some((cmd) => cmd.startsWith('mobile_immich_upload')), false);
+  assert.equal(
+    calls.some((cmd) => cmd.startsWith('mobile_immich_upload')),
+    false,
+  );
 });
 
 test('Open photo from folder offers RAW edits, handles a changed sidecar and keeps both exports available', async (t) => {
@@ -1003,10 +1019,11 @@ test('Open photo from folder offers RAW edits, handles a changed sidecar and kee
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.exports = [];
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
-      if (command === 'mobile_pick_edit_folder') return [
-        { name: 'night.NEF', path: 'source:night', sidecar: true },
-        { name: 'day.ARW', path: 'source:day', sidecar: false },
-      ];
+      if (command === 'mobile_pick_edit_folder')
+        return [
+          { name: 'night.NEF', path: 'source:night', sidecar: true },
+          { name: 'day.ARW', path: 'source:day', sidecar: false },
+        ];
       if (command === 'mobile_open_document') {
         return { path: '/external-edits/key/' + args.name, token: args.name, linked: args.name === 'night.NEF' };
       }

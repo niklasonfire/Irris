@@ -34,7 +34,10 @@ function installBackend() {
           // RapidRAW returns the previous index before its background verifier reports new files.
           if (!indexed.length) {
             window.finishScan = () => {
-              indexed = [{ path: '/photos/sunrise.jpg', modified: 1760000000 }, { path: '/photos/mosaic.dng', modified: 1760000001 }];
+              indexed = [
+                { path: '/photos/sunrise.jpg', modified: 1760000000 },
+                { path: '/photos/mosaic.dng', modified: 1760000001 },
+              ];
               window.folderChanged?.();
             };
           }

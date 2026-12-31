@@ -362,159 +362,189 @@ export default function MobileApp() {
 
   return (
     <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
-      <MobileNavigation.Provider value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}>
+      <MobileNavigation.Provider
+        value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}
+      >
         <Transfers.Provider value={{ uploads, enqueue }}>
-        <SelectionMode.Provider value={setSelecting}>
-          <ImmichArchive timeline={timeline}>
-            <ImmichStacks timeline={timeline}>
-              <section hidden={!showGrid} className="min-h-0 flex-1 overflow-y-auto">
-                <LocalLibrary
-                  device={device}
-                  timeline={timeline}
-                  active={showGrid}
-                  subset={pages.includes('recent') && !album ? {
-                    key: 'recent',
-                    header: <LibraryHeader title={t('library.navigator.views.recentlyEdited')} onBack={back} />,
-                    editPreviews: recent.previews,
-                    select: (items) => recentItems(recent.entries, items),
-                  } : album && {
-                    key: album.id,
-                    header: (
-                      <>
-                        <LibraryHeader title={album.title} onBack={back} />
-                        {!device.albumImages.length && device.notice}
-                      </>
-                    ),
-                    images: device.albumImages,
-                    select: onlyLocal,
-                  }}
-                  onUpload={uploads && enqueue}
-                  localTarget={timeline && { scope: timeline.scope, published }}
-                  selected={selected}
-                  onSelect={setSelected}
-                />
-              </section>
-              <section
-                key={`library-${timeline?.scope}`}
-                hidden={!!page || tab !== 'albums'}
-                className="min-h-0 flex-1"
-              >
-                <PhotoLibrary
-                  view={view}
-                  recent={{ count: recent.entries.length, open: () => openPage('recent') }}
-                  device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
-                  timeline={timeline}
-                  active={!page && tab === 'albums'}
-                  pages={library}
-                  open={(page) => setLibrary([...library, page])}
-                  back={backInLibrary}
-                />
-              </section>
-              {timeline && (
+          <SelectionMode.Provider value={setSelecting}>
+            <ImmichArchive timeline={timeline}>
+              <ImmichStacks timeline={timeline}>
+                <section hidden={!showGrid} className="min-h-0 flex-1 overflow-y-auto">
+                  <LocalLibrary
+                    device={device}
+                    timeline={timeline}
+                    active={showGrid}
+                    subset={
+                      pages.includes('recent') && !album
+                        ? {
+                            key: 'recent',
+                            header: <LibraryHeader title={t('library.navigator.views.recentlyEdited')} onBack={back} />,
+                            editPreviews: recent.previews,
+                            select: (items) => recentItems(recent.entries, items),
+                          }
+                        : album && {
+                            key: album.id,
+                            header: (
+                              <>
+                                <LibraryHeader title={album.title} onBack={back} />
+                                {!device.albumImages.length && device.notice}
+                              </>
+                            ),
+                            images: device.albumImages,
+                            select: onlyLocal,
+                          }
+                    }
+                    onUpload={uploads && enqueue}
+                    localTarget={timeline && { scope: timeline.scope, published }}
+                    selected={selected}
+                    onSelect={setSelected}
+                  />
+                </section>
                 <section
-                  key={`search-${timeline.scope}`}
-                  hidden={!!page || tab !== 'search'}
+                  key={`library-${timeline?.scope}`}
+                  hidden={!!page || tab !== 'albums'}
                   className="min-h-0 flex-1"
                 >
-                  <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
+                  <PhotoLibrary
+                    view={view}
+                    recent={{ count: recent.entries.length, open: () => openPage('recent') }}
+                    device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
+                    timeline={timeline}
+                    active={!page && tab === 'albums'}
+                    pages={library}
+                    open={(page) => setLibrary([...library, page])}
+                    back={backInLibrary}
+                  />
                 </section>
+                {timeline && (
+                  <section
+                    key={`search-${timeline.scope}`}
+                    hidden={!!page || tab !== 'search'}
+                    className="min-h-0 flex-1"
+                  >
+                    <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
+                  </section>
+                )}
+              </ImmichStacks>
+            </ImmichArchive>
+          </SelectionMode.Provider>
+          {!timeline && tab === 'search' && !page && (
+            <section className="min-h-0 flex-1 overflow-y-auto">
+              <LibraryHeader title={t('mobile.search')} />
+              {busy ? (
+                <LoaderCircle
+                  aria-label={t('immich.settings.working')}
+                  className="mx-auto mt-12 animate-spin text-accent"
+                />
+              ) : (
+                connectPrompt
               )}
-            </ImmichStacks>
-          </ImmichArchive>
-        </SelectionMode.Provider>
-        {!timeline && tab === 'search' && !page && (
-          <section className="min-h-0 flex-1 overflow-y-auto">
-            <LibraryHeader title={t('mobile.search')} />
-            {busy ? (
-              <LoaderCircle
-                aria-label={t('immich.settings.working')}
-                className="mx-auto mt-12 animate-spin text-accent"
-              />
-            ) : (
-              connectPrompt
+            </section>
+          )}
+          {pages.includes('devices') && (
+            <section hidden={page !== 'devices'} className="min-h-0 flex-1 overflow-y-auto">
+              <LibraryHeader title={deviceTitle} onBack={back} />
+              {device.manager}
+            </section>
+          )}
+          {pages
+            .filter((entry) => typeof entry === 'string' && entry !== 'devices' && entry !== 'recent')
+            .map((entry) =>
+              entry === 'upload' && uploads ? (
+                <PhotoUpload key={uploads.scope} active={entry === page} back={back} initialCard={uploadCard} />
+              ) : (
+                <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
+                  {entry === 'upload' &&
+                    (!timeline ? (
+                      connectPrompt
+                    ) : loadFailed ? (
+                      <button className="primary-button" onClick={reload}>
+                        {t('mobile.album.storage')} · {t('ui.errors.retry')}
+                      </button>
+                    ) : (
+                      <LoaderCircle className="mx-auto mt-12 animate-spin" />
+                    ))}
+                  {entry === 'open' && <OpenPhoto active={entry === page} />}
+                  {entry === 'transfers' &&
+                    (loadFailed ? (
+                      <button className="primary-button" onClick={reload}>
+                        {t('mobile.album.storage')} · {t('ui.errors.retry')}
+                      </button>
+                    ) : (
+                      <UploadList
+                        queue={uploads}
+                        open={(id) => {
+                          setJobId(id);
+                          openPage('transfer');
+                        }}
+                      />
+                    ))}
+                  {entry === 'transfer' && transfer && uploads && (
+                    <UploadDetails job={transfer} queue={uploads} close={back} photos={() => navigate('photos')} />
+                  )}
+                  {entry === 'settings' && (
+                    <>
+                      <DisplaySettings view={view} setView={setView} />
+                      <section className="settings-group">
+                        <h2>{t('mobile.menu.connection')}</h2>
+                        <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+                          <ImmichProfile
+                            key={server}
+                            serverUrl={server}
+                            timeline={timeline}
+                            busy={busy}
+                            error={error}
+                            onConnect={connect}
+                            onLogout={logout}
+                          />
+                          {uploads && (
+                            <MobileDataSwitch
+                              checked={uploads.mobile}
+                              onChange={uploads.defaultMobile}
+                              title={t('mobile.transfers.defaultMobile')}
+                              hint={t('mobile.transfers.defaultHint')}
+                            />
+                          )}
+                        </div>
+                      </section>
+                      <section className="settings-group">
+                        <h2>{deviceTitle}</h2>
+                        <div className="-mx-gutter">
+                          <CollectionRow title={t('mobile.deviceAlbums.manage')} Icon={Images} open={manageAlbums} />
+                        </div>
+                      </section>
+                      <MobileAiSettings />
+                      <button
+                        className="flex min-h-touch w-full items-center gap-3 px-gutter"
+                        onClick={() => openPage('about')}
+                      >
+                        <Info />
+                        {t('mobile.menu.about')}
+                      </button>
+                    </>
+                  )}
+                  {entry === 'help' && <Help />}
+                  {entry === 'about' && (
+                    <>
+                      <section className="settings-group select-text">
+                        <h2>
+                          <Info />
+                          {productName}
+                        </h2>
+                        <p>{t('library.splash.version', { version: import.meta.env.IRRIS_VERSION_NAME ?? version })}</p>
+                        <p dir="ltr" className="text-sm text-muted">
+                          {t('library.splash.brand') + ' ' + rapidRawVersion + ' · ' + rapidRawRevision.slice(0, 8)}
+                        </p>
+                      </section>
+                      {updates.settings}
+                    </>
+                  )}
+                </MenuScreen>
+              ),
             )}
-          </section>
-        )}
-        {pages.includes('devices') && (
-          <section hidden={page !== 'devices'} className="min-h-0 flex-1 overflow-y-auto">
-            <LibraryHeader title={deviceTitle} onBack={back} />
-            {device.manager}
-          </section>
-        )}
-        {pages.filter((entry) => typeof entry === 'string' && entry !== 'devices' && entry !== 'recent').map((entry) => entry === 'upload' && uploads ? (
-          <PhotoUpload key={uploads.scope} active={entry === page} back={back} initialCard={uploadCard} />
-        ) : (
-          <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
-            {entry === 'upload' && (!timeline ? connectPrompt : loadFailed ? (
-              <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button>
-            ) : <LoaderCircle className="mx-auto mt-12 animate-spin" />)}
-            {entry === 'open' && <OpenPhoto active={entry === page} />}
-            {entry === 'transfers' && (loadFailed ?
-              <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button> :
-              <UploadList queue={uploads} open={(id) => {
-                setJobId(id);
-                openPage('transfer');
-              }} />
-            )}
-            {entry === 'transfer' && transfer && uploads && (
-              <UploadDetails job={transfer} queue={uploads} close={back} photos={() => navigate('photos')} />
-            )}
-            {entry === 'settings' && (
-              <>
-                <DisplaySettings view={view} setView={setView} />
-                <section className="settings-group">
-                  <h2>{t('mobile.menu.connection')}</h2>
-                  <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-                    <ImmichProfile
-                      key={server}
-                      serverUrl={server}
-                      timeline={timeline}
-                      busy={busy}
-                      error={error}
-                      onConnect={connect}
-                      onLogout={logout}
-                    />
-                    {uploads && (
-                      <MobileDataSwitch checked={uploads.mobile} onChange={uploads.defaultMobile}
-                        title={t('mobile.transfers.defaultMobile')} hint={t('mobile.transfers.defaultHint')} />
-                    )}
-                  </div>
-                </section>
-                <section className="settings-group">
-                  <h2>{deviceTitle}</h2>
-                  <div className="-mx-gutter">
-                    <CollectionRow title={t('mobile.deviceAlbums.manage')} Icon={Images} open={manageAlbums} />
-                  </div>
-                </section>
-                <MobileAiSettings />
-                <button
-                  className="flex min-h-touch w-full items-center gap-3 px-gutter"
-                  onClick={() => openPage('about')}
-                >
-                  <Info />
-                  {t('mobile.menu.about')}
-                </button>
-              </>
-            )}
-            {entry === 'help' && <Help />}
-            {entry === 'about' && (
-              <>
-                <section className="settings-group select-text">
-                  <h2>
-                    <Info />
-                    {productName}
-                  </h2>
-                  <p>{t('library.splash.version', { version: import.meta.env.IRRIS_VERSION_NAME ?? version })}</p>
-                  <p dir="ltr" className="text-sm text-muted">
-                    {t('library.splash.brand') + ' ' + rapidRawVersion + ' · ' + rapidRawRevision.slice(0, 8)}
-                  </p>
-                </section>
-                {updates.settings}
-              </>
-            )}
-          </MenuScreen>
-        ))}
-        {menu && <AppMenu pending={pending} timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
+          {menu && (
+            <AppMenu pending={pending} timeline={timeline} update={updates.notice} close={() => setMenu(false)} />
+          )}
         </Transfers.Provider>
       </MobileNavigation.Provider>
       <nav hidden={selecting || page === 'transfer' || page === 'upload'} inert={!!selected} className="bottom-bar">

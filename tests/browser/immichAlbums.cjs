@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { longPress } = require('./selectionGesture.cjs');
 
-function installBackend() {
+function installBackend(mixed) {
   const items = ['lake', 'peak'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
@@ -12,6 +12,10 @@ function installBackend() {
     height: 75,
     version: '1',
   }));
+  if (mixed) {
+    for (let i = 3; i <= 7; i++) items.push({ ...items[0], id: String(i), originalFileName: i + '.jpg' });
+  }
+  window.albumWrites = [];
   const albums = JSON.parse(localStorage.getItem('testServer')) ?? [
     { id: 'travel', albumName: 'Travel', editable: true, ids: ['lake', 'peak'] },
     { id: 'prints', albumName: 'Prints', editable: true, ids: ['peak'] },
@@ -34,6 +38,24 @@ function installBackend() {
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
           return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: offline() };
+        case 'list_images_recursive':
+          return mixed ? [8, 9, 10].map((id) => ({ path: '/photos/' + id + '.jpg', modified: 1760000000 })) : [];
+        case 'mobile_gallery_checksums':
+          return Object.fromEntries([8, 9, 10].map((id) => ['/photos/' + id + '.jpg', id.toString(16).repeat(40)]));
+        case 'mobile_immich_transfer_wifi':
+          return true;
+        case 'mobile_immich_upload_original': {
+          const id = args.path.slice(8, -4);
+          window.albumWrites.push('upload ' + id);
+          const photo = {
+            ...items[0],
+            id,
+            originalFileName: id + '.jpg',
+            checksum: Number(id).toString(16).repeat(40),
+          };
+          items.push(photo);
+          return { photo, existing: false };
+        }
         case 'mobile_immich_albums': {
           const key = 'fixtureCache.' + (args.assetId ?? '');
           if (args.offline) {
@@ -49,6 +71,7 @@ function installBackend() {
           return result;
         }
         case 'mobile_immich_create_album': {
+          window.albumWrites.push('create ' + args.name);
           const created = { id: 'new', albumName: args.name, editable: true, assetCount: 0 };
           albums.push({ ...created, ids: [] });
           localStorage.setItem('testServer', JSON.stringify(albums));
@@ -58,6 +81,7 @@ function installBackend() {
           if (offline()) throw 'offline';
           const album = albums.find(({ id }) => id === args.albumId);
           if (!album?.editable || args.scope !== 'photos' || window.denied === args.assetId) throw 'forbidden';
+          window.albumWrites.push([args.albumId, args.assetId]);
           if (args.member) album.ids.push(args.assetId);
           else album.ids = album.ids.filter((id) => id !== args.assetId);
           localStorage.setItem('testServer', JSON.stringify(albums));
@@ -102,7 +126,7 @@ function installBackend() {
         case 'get_or_create_internal_library_root':
           return '/photos';
         case 'load_settings':
-          return { language: 'en' };
+          return { language: mixed ? 'de' : 'en' };
         default:
           return [];
       }
@@ -110,14 +134,14 @@ function installBackend() {
   };
 }
 
-async function start(t, bottom = 24) {
+async function start(t, bottom = 24, mixed = false) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
   page.setDefaultTimeout(6000);
-  await page.addInitScript(installBackend);
+  await page.addInitScript(installBackend, mixed);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
   const button = (name) => page.getByRole('button', { name, exact: true });
@@ -335,8 +359,9 @@ test('creating a shared selection reports partial assignment and retries only th
   await longPress(page, button('lake.jpg'));
   await button('Select All').tap();
   await button('Album').tap();
+  await button('Create new album').tap();
   await page.getByRole('textbox', { name: 'Album name' }).fill('Autumn');
-  await button('Create and add').tap();
+  await button('Next').tap();
   const failure = page.getByRole('alert').filter({ hasText: 'Autumn' });
   await failure.waitFor();
   assert.match(await failure.innerText(), /peak.jpg/);
@@ -497,4 +522,42 @@ test('offline startup exposes the pinned album and archive, then restores the co
     window.dispatchEvent(new Event('online'));
   });
   await button('Prints').waitFor();
+});
+
+test('mixed album confirmation names the three uploads, then assigns all ten once and retries without uploading', async (t) => {
+  const { page, button } = await start(t, 48, true);
+  await button('8.jpg').waitFor();
+  await longPress(page, button('lake.jpg'));
+  await button('Alle auswählen').tap();
+  await page.getByText('10 ausgewählt').waitFor();
+  await button('Album').tap();
+  await button('Prints').tap();
+  await page.getByText('3 von 10 nur auf dem Handy').waitFor();
+  await page.getByText('Anschließend werden alle 10 Fotos zum Album „Prints“ hinzugefügt.').waitFor();
+  await button('Abbrechen').tap();
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
+  await button('Album').tap();
+  await button('Neues Album erstellen').tap();
+  await page.getByRole('textbox', { name: 'Albumname' }).fill('Küste');
+  await button('Weiter').tap();
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
+  await page.evaluate(() => {
+    window.denied = 'peak';
+  });
+  if (process.env.ALBUM_SCREENSHOTS) await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/mixed.png' });
+  await button('3 hochladen und hinzufügen').tap();
+  await button('Erneut versuchen').waitFor();
+  const first = await page.evaluate(() => window.albumWrites);
+  assert.deepEqual(first.slice(0, 3).sort(), ['upload 10', 'upload 8', 'upload 9']);
+  assert.equal(first[3], 'create Küste');
+  assert.equal(first.length, 13);
+  await page.evaluate(() => {
+    window.denied = undefined;
+  });
+  await button('Erneut versuchen').tap();
+  await button('In Fotos ansehen').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.albumWrites.slice(13)), [['new', 'peak']]);
+  await button('In Fotos ansehen').tap();
+  await button('Bibliothek').tap();
+  await button('Küste').getByText('10 Fotos', { exact: true }).waitFor();
 });

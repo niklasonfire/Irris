@@ -21,6 +21,23 @@
       "notOwned": "只能將自己的相片加入收藏。",
       "failed": "無法同步收藏狀態"
     },
+    "albumTarget": {
+      "new": "新相簿",
+      "create": "建立新相簿",
+      "choose": "設為目的地",
+      "none": "不加入相簿",
+      "photos": "只顯示在「相片」中。",
+      "confirm": "上傳相片？",
+      "local": "{{total}} 張中有 {{number}} 張只儲存在手機上",
+      "original": "將上傳這張原始相片到 Immich。手機上的檔案會保留。",
+      "originals": "將上傳這些原始相片到 Immich。手機上的檔案會保留。",
+      "one": "接著會將相片加入「{{name}}」相簿。",
+      "all": "接著會將全部 {{total}} 張相片加入「{{name}}」相簿。",
+      "upload": "上傳並加入 {{number}} 張",
+      "assign": "正在將相片加入相簿",
+      "title": "「{{name}}」相簿",
+      "unknown": "無法確認是否已建立相簿。請重新選擇目標相簿。"
+    },
     "album": {
       "incomplete": "未完成",
       "resume": "繼續",

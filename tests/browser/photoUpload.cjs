@@ -38,6 +38,17 @@ function provider({ pairs } = {}) {
           return { language: 'de' };
         case 'get_or_create_internal_library_root':
           return '/photos';
+        case 'mobile_immich_albums': {
+          const writable = { id: 'trip', albumName: 'Reise', editable: true, assetCount: 1 };
+          if (args.assetId) return args.assetId === '1' ? [writable] : [];
+          return [writable, { id: 'readonly', albumName: 'Archiv', editable: false, assetCount: 5 }];
+        }
+        case 'mobile_immich_create_album':
+          window.calls.push('create ' + args.name);
+          return { id: 'new', albumName: args.name, editable: true, assetCount: 0 };
+        case 'mobile_immich_membership':
+          window.calls.push(args.albumId + ' ' + args.assetId);
+          return args.member;
         case 'mobile_immich_transfer_wifi':
           return true;
         case 'mobile_pick_upload_source':
@@ -368,3 +379,72 @@ test('one pair with two new originals gets two confirmations, a partial pair get
   await page.getByText('Keine neuen Dateien').waitFor();
   assert.ok(await button('Weiter').isDisabled());
 });
+
+for (const stage of [false, true]) {
+  test(
+    (stage ? 'staged' : 'direct') + ' uploads retain a writable destination through Back without early writes',
+    async (t) => {
+      const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+      t.after(() => browser.close());
+      const page = await browser.newPage({
+        viewport: stage ? { width: 320, height: 640 } : { width: 360, height: 780 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: stage ? 48 : 24 } });
+      page.setDefaultTimeout(6000);
+      await page.addInitScript(provider);
+      await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+      if (stage) await page.addStyleTag({ content: 'html {font-size:125%!important}' });
+      const button = (name) => page.getByRole('button', { name, exact: true });
+      const target = page.getByRole('button', { name: /^Immich-Album/ });
+      const back = () => page.evaluate(() => window.__handleAndroidBack());
+      await button('Menü').tap();
+      await button('Foto Upload').tap();
+      await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
+      await button('Weiter').tap();
+      if (stage) await page.getByText('Erst aufs Handy kopieren', { exact: true }).tap();
+      await target.tap();
+      await button('Reise').waitFor();
+      assert.equal(await button('Archiv').count(), 0);
+      if (process.env.ALBUM_SCREENSHOTS)
+        await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/target-' + (stage ? '320' : '360') + '.png' });
+      await back();
+      await target.tap();
+      await button('Reise').tap();
+      await back();
+      await button('Weiter').tap();
+      await target.getByText('Reise').waitFor();
+      if (stage) {
+        await target.tap();
+        await page.getByRole('button', { name: /^Ohne Album/ }).tap();
+        await target.getByText('Ohne Album · Nur in „Fotos“').waitFor();
+        await target.tap();
+        await button('Neues Album erstellen').tap();
+        await page.getByRole('textbox', { name: 'Albumname' }).fill('  Berge  ');
+        await button('Als Ziel wählen').tap();
+        await target.getByText('Berge').waitFor();
+      }
+      assert.deepEqual(await page.evaluate(() => window.calls), []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), stage ? 320 : 360);
+      if (process.env.ALBUM_SCREENSHOTS)
+        await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/setup-' + (stage ? '320' : '360') + '.png' });
+      await button(stage ? 'Kopieren und hochladen' : '4 Dateien hochladen').tap();
+      await button('In Fotos ansehen').waitFor();
+      await page.getByText(stage ? 'Album „Berge“' : 'Album „Reise“').waitFor();
+      assert.deepEqual(
+        await page.evaluate(() =>
+          window.calls.filter((call) => typeof call === 'string' && !call.startsWith('source:')),
+        ),
+        stage ? ['create Berge', 'new 0', 'new 1', 'new 2', 'new 3'] : ['trip 0', 'trip 2', 'trip 3'],
+      );
+      if (process.env.ALBUM_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.ALBUM_SCREENSHOTS + '/transfer-' + (stage ? '320' : '360') + '.png',
+        });
+      await back();
+      await page.getByRole('button', { name: /DCIM/ }).waitFor();
+    },
+  );
+}

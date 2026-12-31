@@ -21,6 +21,23 @@
       "notOwned": "Je kunt alleen je eigen foto's als favoriet markeren.",
       "failed": "Favorieten konden niet worden gesynchroniseerd"
     },
+    "albumTarget": {
+      "new": "Nieuw album",
+      "create": "Nieuw album maken",
+      "choose": "Als bestemming kiezen",
+      "none": "Geen album",
+      "photos": "Alleen in ‘Foto’s’ tonen.",
+      "confirm": "Foto’s uploaden?",
+      "local": "{{number}} van {{total}} alleen op je telefoon",
+      "original": "Dit origineel wordt naar Immich geüpload. Het bestand blijft op je telefoon.",
+      "originals": "Deze originelen worden naar Immich geüpload. De bestanden blijven op je telefoon.",
+      "one": "Daarna wordt de foto toegevoegd aan het album ‘{{name}}’.",
+      "all": "Daarna worden alle {{total}} foto’s toegevoegd aan het album ‘{{name}}’.",
+      "upload": "{{number}} uploaden en toevoegen",
+      "assign": "Foto’s toevoegen aan album",
+      "title": "Album ‘{{name}}’",
+      "unknown": "Aanmaken niet bevestigd. Kies het doelalbum opnieuw."
+    },
     "album": {
       "incomplete": "Onvolledig",
       "resume": "Hervatten",

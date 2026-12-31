@@ -21,6 +21,23 @@
       "notOwned": "只能收藏自己的照片。",
       "failed": "无法同步收藏状态"
     },
+    "albumTarget": {
+      "new": "新相册",
+      "create": "新建相册",
+      "choose": "设为目标",
+      "none": "不加入相册",
+      "photos": "仅显示在“照片”中。",
+      "confirm": "上传照片？",
+      "local": "{{total}} 张中有 {{number}} 张仅保存在手机上",
+      "original": "将上传这张原图到 Immich。手机上的文件会保留。",
+      "originals": "将上传这些原图到 Immich。手机上的文件会保留。",
+      "one": "随后将把照片添加到相册“{{name}}”。",
+      "all": "随后将把全部 {{total}} 张照片添加到相册“{{name}}”。",
+      "upload": "上传并添加 {{number}} 张",
+      "assign": "正在将照片添加到相册",
+      "title": "相册“{{name}}”",
+      "unknown": "无法确认相册是否已创建。请重新选择目标相册。"
+    },
     "album": {
       "incomplete": "未完成",
       "resume": "继续",

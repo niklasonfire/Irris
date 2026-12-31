@@ -21,6 +21,23 @@
       "notOwned": "Puoi aggiungere ai preferiti solo le tue foto.",
       "failed": "Impossibile sincronizzare i preferiti"
     },
+    "albumTarget": {
+      "new": "Nuovo album",
+      "create": "Crea nuovo album",
+      "choose": "Usa come destinazione",
+      "none": "Nessun album",
+      "photos": "Mostra solo in «Foto».",
+      "confirm": "Caricare le foto?",
+      "local": "{{number}} di {{total}} solo sul telefono",
+      "original": "Questo originale verrà caricato su Immich. Il file rimarrà sul telefono.",
+      "originals": "Questi originali verranno caricati su Immich. I file rimarranno sul telefono.",
+      "one": "La foto verrà poi aggiunta all’album «{{name}}».",
+      "all": "Tutte le {{total}} foto verranno poi aggiunte all’album «{{name}}».",
+      "upload": "Carica e aggiungi ({{number}})",
+      "assign": "Aggiunta delle foto all’album",
+      "title": "Album «{{name}}»",
+      "unknown": "Creazione non confermata. Seleziona di nuovo l’album di destinazione."
+    },
     "album": {
       "incomplete": "Incompleto",
       "resume": "Riprendi",

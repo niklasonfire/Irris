@@ -21,6 +21,23 @@
       "notOwned": "Bạn chỉ có thể thêm ảnh của mình vào mục yêu thích.",
       "failed": "Không thể đồng bộ trạng thái yêu thích"
     },
+    "albumTarget": {
+      "new": "Album mới",
+      "create": "Tạo album mới",
+      "choose": "Chọn làm đích",
+      "none": "Không có album",
+      "photos": "Chỉ hiển thị trong “Ảnh”.",
+      "confirm": "Tải ảnh lên?",
+      "local": "{{number}} trong số {{total}} ảnh chỉ có trên điện thoại",
+      "original": "Bản gốc này sẽ được tải lên Immich. Tệp vẫn còn trên điện thoại.",
+      "originals": "Các bản gốc này sẽ được tải lên Immich. Các tệp vẫn còn trên điện thoại.",
+      "one": "Sau đó, ảnh sẽ được thêm vào album “{{name}}”.",
+      "all": "Sau đó, cả {{total}} ảnh sẽ được thêm vào album “{{name}}”.",
+      "upload": "Tải lên và thêm {{number}} ảnh",
+      "assign": "Đang thêm ảnh vào album",
+      "title": "Album “{{name}}”",
+      "unknown": "Chưa xác nhận được việc tạo album. Hãy chọn lại album đích."
+    },
     "album": {
       "incomplete": "Chưa hoàn tất",
       "resume": "Tiếp tục",

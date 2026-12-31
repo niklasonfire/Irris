@@ -21,6 +21,23 @@
       "notOwned": "Yalnızca kendi fotoğraflarınızı favorilere ekleyebilirsiniz.",
       "failed": "Favori durumu eşitlenemedi"
     },
+    "albumTarget": {
+      "new": "Yeni albüm",
+      "create": "Yeni albüm oluştur",
+      "choose": "Hedef olarak seç",
+      "none": "Albüm yok",
+      "photos": "Yalnızca Fotoğraflar’da göster.",
+      "confirm": "Fotoğraflar yüklensin mi?",
+      "local": "{{total}} fotoğraftan {{number}} tanesi yalnızca telefonda",
+      "original": "Bu orijinal dosya Immich’e yüklenecek. Dosya telefonda kalacak.",
+      "originals": "Bu orijinal dosyalar Immich’e yüklenecek. Dosyalar telefonda kalacak.",
+      "one": "Ardından fotoğraf “{{name}}” albümüne eklenecek.",
+      "all": "Ardından {{total}} fotoğrafın tümü “{{name}}” albümüne eklenecek.",
+      "upload": "{{number}} fotoğrafı yükle ve ekle",
+      "assign": "Fotoğraflar albüme ekleniyor",
+      "title": "“{{name}}” albümü",
+      "unknown": "Albümün oluşturulduğu doğrulanamadı. Hedef albümü tekrar seçin."
+    },
     "album": {
       "incomplete": "Eksik",
       "resume": "Sürdür",

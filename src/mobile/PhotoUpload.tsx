@@ -3,6 +3,7 @@ import {
   Album,
   ArrowRight,
   ChevronDown,
+  ChevronRight,
   Clock,
   CloudCheck,
   FolderOpen,
@@ -13,10 +14,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlbumTargetPicker } from './AlbumPicker';
 import { SelectionTile } from './ImmichSelection';
 import { LibraryHeader } from './MobileNavigation';
 import { SdCard, MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
-import { confirmed, reservedUploads, type TransferOptions } from './uploadQueue';
+import { confirmed, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
 import {
   checkSourceFile,
   pickUploadSource,
@@ -158,6 +160,7 @@ function SourceGrid({
   const { uploads } = useTransfers();
   const [mobile, setMobile] = useState(uploads!.mobile);
   const [stage, setStage] = useState(false);
+  const [album, setAlbum] = useState<AlbumTarget>();
   const [setup, setSetup] = useState(false);
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
@@ -214,7 +217,7 @@ function SourceGrid({
   useLayoutEffect(() => {
     if (!active || !setup) return;
     function leave(event: Event) {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
       event.preventDefault();
       setSetup(false);
     }
@@ -423,6 +426,8 @@ function SourceGrid({
           source={source}
           stage={stage}
           setStage={setStage}
+          album={album}
+          setAlbum={setAlbum}
           mobile={mobile}
           setMobile={setMobile}
           back={() => setSetup(false)}
@@ -438,6 +443,8 @@ function TransferSetup({
   source: { card, tree },
   stage,
   setStage,
+  album,
+  setAlbum,
   mobile,
   setMobile,
   back,
@@ -447,12 +454,15 @@ function TransferSetup({
   source: UploadSource;
   stage: boolean;
   setStage: (value: boolean) => void;
+  album?: AlbumTarget;
+  setAlbum: (value?: AlbumTarget) => void;
   mobile: boolean;
   setMobile: (value: boolean) => void;
   back: () => void;
 }) {
   const { t } = useTranslation();
   const { uploads, enqueue } = useTransfers();
+  const [choosing, setChoosing] = useState(false);
   const cover = useLocalThumbnail(selected[0]?.path, sourceThumbnail);
   const allowed = uploads!.network === 'wifi' || (uploads!.network === 'mobile' && mobile);
   const paths = selected.map((file) => file.path);
@@ -461,6 +471,7 @@ function TransferSetup({
     tree,
     card,
     stage,
+    album,
     mobile,
     cover: cover ?? undefined,
     files: Object.fromEntries(selected.map(({ path, name, size, checksum }) => [path, { name, size, checksum }])),
@@ -507,13 +518,30 @@ function TransferSetup({
           )}
           <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.target')}</h2>
           <div className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-            <div className="flex items-center gap-3 px-3 py-3.5 text-[0.9375rem]">
+            <button
+              className="flex w-full items-center gap-3 px-3 py-3.5 text-start text-[0.9375rem]"
+              onClick={() => setChoosing(true)}
+            >
               <Album size={23} className="shrink-0" />
-              <span>
+              <span className="min-w-0 flex-1">
                 {t('mobile.uploadSource.album')}
-                <small className="mt-1 block text-sm text-muted">{t('mobile.uploadSource.none')}</small>
+                <small className="mt-1 block text-sm text-muted">{album?.name ?? t('mobile.uploadSource.none')}</small>
               </span>
-            </div>
+              <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
+            </button>
+            {choosing && (
+              <AlbumTargetPicker
+                scope={uploads!.scope}
+                offline={uploads!.network === 'offline'}
+                target={album}
+                choose={setAlbum}
+                clear={() => {
+                  setAlbum();
+                  setChoosing(false);
+                }}
+                close={() => setChoosing(false)}
+              />
+            )}
             <MobileDataSwitch
               checked={mobile}
               onChange={setMobile}

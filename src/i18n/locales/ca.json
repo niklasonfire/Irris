@@ -21,6 +21,23 @@
       "notOwned": "Només pots marcar com a preferides les teves fotos.",
       "failed": "No s'ha pogut sincronitzar l'estat de preferida"
     },
+    "albumTarget": {
+      "new": "Àlbum nou",
+      "create": "Crea un àlbum nou",
+      "choose": "Tria com a destinació",
+      "none": "Sense àlbum",
+      "photos": "Mostra només a «Fotos».",
+      "confirm": "Vols pujar les fotos?",
+      "local": "{{number}} de {{total}} només al telèfon",
+      "original": "Aquest original es pujarà a l’Immich. El fitxer es conservarà al telèfon.",
+      "originals": "Aquests originals es pujaran a l’Immich. Els fitxers es conservaran al telèfon.",
+      "one": "Després s’afegirà la foto a l’àlbum «{{name}}».",
+      "all": "Després s’afegiran les {{total}} fotos a l’àlbum «{{name}}».",
+      "upload": "Puja i afegeix ({{number}})",
+      "assign": "S’estan afegint les fotos a l’àlbum",
+      "title": "Àlbum «{{name}}»",
+      "unknown": "No s’ha confirmat la creació. Torna a triar l’àlbum de destinació."
+    },
     "album": {
       "incomplete": "Incomplet",
       "resume": "Continua",

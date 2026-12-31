@@ -21,6 +21,23 @@
       "notOwned": "Kaip mėgstamas galite pažymėti tik savo nuotraukas.",
       "failed": "Nepavyko sinchronizuoti mėgstamų būsenos"
     },
+    "albumTarget": {
+      "new": "Naujas albumas",
+      "create": "Sukurti naują albumą",
+      "choose": "Pasirinkti kaip paskirties vietą",
+      "none": "Be albumo",
+      "photos": "Rodyti tik skiltyje „Nuotraukos“.",
+      "confirm": "Įkelti nuotraukas?",
+      "local": "{{number}} iš {{total}} tik telefone",
+      "original": "Šis originalas bus įkeltas į „Immich“. Failas liks telefone.",
+      "originals": "Šie originalai bus įkelti į „Immich“. Failai liks telefone.",
+      "one": "Tada nuotrauka bus įtraukta į albumą „{{name}}“.",
+      "all": "Tada visos nuotraukos ({{total}}) bus įtrauktos į albumą „{{name}}“.",
+      "upload": "Įkelti ir pridėti ({{number}})",
+      "assign": "Nuotraukos įtraukiamos į albumą",
+      "title": "Albumas „{{name}}“",
+      "unknown": "Sukūrimas nepatvirtintas. Dar kartą pasirinkite paskirties albumą."
+    },
     "album": {
       "incomplete": "Nebaigta",
       "resume": "Tęsti",

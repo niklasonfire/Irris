@@ -67,7 +67,7 @@ export function ActionMenu({
   close,
   children,
 }: {
-  name: string;
+  name?: string;
   remote?: boolean;
   title?: string;
   close: () => void;
@@ -112,10 +112,12 @@ export function ActionMenu({
             <X size={20} />
           </button>
         </div>
-        <p className="mb-1 border-b border-line pb-3 text-sm text-muted [overflow-wrap:anywhere]">
-          {name}
-          {remote && ' · Immich'}
-        </p>
+        {name && (
+          <p className="mb-1 border-b border-line pb-3 text-sm text-muted [overflow-wrap:anywhere]">
+            {name}
+            {remote && ' · Immich'}
+          </p>
+        )}
         {children}
       </div>
     </dialog>

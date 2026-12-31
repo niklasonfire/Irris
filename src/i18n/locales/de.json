@@ -21,6 +21,23 @@
       "notOwned": "Du kannst nur eigene Fotos als Favorit markieren.",
       "failed": "Favoritenstatus konnte nicht abgeglichen werden"
     },
+    "albumTarget": {
+      "new": "Neues Album",
+      "create": "Neues Album erstellen",
+      "choose": "Als Ziel wählen",
+      "none": "Ohne Album",
+      "photos": "Nur unter „Fotos“ anzeigen.",
+      "confirm": "Fotos hochladen?",
+      "local": "{{number}} von {{total}} nur auf dem Handy",
+      "original": "Dieses Original wird zu Immich hochgeladen. Die Datei auf dem Handy bleibt erhalten.",
+      "originals": "Diese Originale werden zu Immich hochgeladen. Die Dateien auf dem Handy bleiben erhalten.",
+      "one": "Anschließend wird das Foto zum Album „{{name}}“ hinzugefügt.",
+      "all": "Anschließend werden alle {{total}} Fotos zum Album „{{name}}“ hinzugefügt.",
+      "upload": "{{number}} hochladen und hinzufügen",
+      "assign": "Fotos werden zum Album hinzugefügt",
+      "title": "Album „{{name}}“",
+      "unknown": "Erstellung nicht bestätigt. Bitte wähle das Zielalbum erneut."
+    },
     "album": {
       "incomplete": "Unvollständig",
       "resume": "Fortsetzen",

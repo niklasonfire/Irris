@@ -21,6 +21,23 @@
       "notOwned": "You can only favorite your own photos.",
       "failed": "Could not sync favorite status"
     },
+    "albumTarget": {
+      "new": "New album",
+      "create": "Create new album",
+      "choose": "Use as destination",
+      "none": "No album",
+      "photos": "Show in Photos only.",
+      "confirm": "Upload photos?",
+      "local": "{{number}} of {{total}} only on your phone",
+      "original": "This original will be uploaded to Immich. The file stays on your phone.",
+      "originals": "These originals will be uploaded to Immich. The files stay on your phone.",
+      "one": "The photo will then be added to “{{name}}”.",
+      "all": "All {{total}} photos will then be added to “{{name}}”.",
+      "upload": "Upload and add {{number}}",
+      "assign": "Adding photos to album",
+      "title": "Album “{{name}}”",
+      "unknown": "Creation unconfirmed. Select the destination album again."
+    },
     "album": {
       "incomplete": "Incomplete",
       "resume": "Resume",

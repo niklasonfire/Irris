@@ -16,11 +16,21 @@ import {
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pickUploadSource } from './uploadSource';
+import { AlbumTargetPicker } from './AlbumPicker';
+import { connectionMessage } from './immichMutations';
 import { SettingSwitch } from './SettingSwitch';
 import { syncError } from './ImmichConflict';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
-import { confirmed, copied, needsCopy, type TransferOptions, type UploadItem, type UploadJob } from './uploadQueue';
+import {
+  confirmed,
+  copied,
+  jobDone,
+  needsCopy,
+  type TransferOptions,
+  type UploadItem,
+  type UploadJob,
+} from './uploadQueue';
 
 export const SdCard = createLucideIcon('SdCard', [
   ['path', { d: 'M5 8 11 2h7a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Z', key: 'card' }],
@@ -121,7 +131,8 @@ export function TransferNote({
 
 function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
-  if (job.items.every(confirmed)) return 'mobile.transfers.done';
+  if (jobDone(job)) return 'mobile.transfers.done';
+  if (job.album?.error) return 'mobile.album.failed';
   if (job.paused) return 'library.aiJobs.pausedItem';
   if (needsCopy(job)) {
     if (job.items.some((item) => !copied(item) && (item.verifying || item.status !== 'failed'))) {
@@ -130,7 +141,10 @@ function status(job: UploadJob, queue: Queue) {
     if (job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
     return 'mobile.cardCopy.failed';
   }
-  if (!job.items.some((item) => item.status === 'queued' || item.status === 'uploading')) {
+  if (
+    job.items.some((item) => !confirmed(item)) &&
+    !job.items.some((item) => item.status === 'queued' || item.status === 'uploading')
+  ) {
     if (job.card && job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
     return job.items.filter((item) => item.status === 'failed').length === 1
       ? 'mobile.transfers.failed'
@@ -138,7 +152,7 @@ function status(job: UploadJob, queue: Queue) {
   }
   if (queue.network === 'offline' && (!job.stage || job.mobile)) return 'mobile.disconnected';
   if (!job.mobile && queue.network !== 'wifi') return 'mobile.transfers.wait';
-  return 'mobile.transfers.uploading';
+  return job.items.every(confirmed) ? 'mobile.albumTarget.assign' : 'mobile.transfers.uploading';
 }
 
 const action = 'primary-button w-full rounded-md text-[0.9375rem] font-semibold';
@@ -243,7 +257,9 @@ export function UploadDetails({
   const [expanded, setExpanded] = useState(false);
   const total = job.items.length;
   const count = job.items.filter(confirmed).length;
-  const done = total === count;
+  const [choosing, setChoosing] = useState(false);
+  const uploaded = total === count;
+  const done = jobDone(job);
   const copying = needsCopy(job);
   const failed = job.items.filter((row) => row.status === 'failed');
   const current = job.items.find((row) => row.status === 'uploading');
@@ -254,10 +270,10 @@ export function UploadDetails({
   }
   const stopped = copying
     ? job.items.every((item) => copied(item) || (!item.verifying && item.status === 'failed'))
-    : count + failed.length === total && !done;
+    : !!job.album?.error || (count + failed.length === total && !uploaded);
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
-  const detail = done
+  const detail = uploaded
     ? t('mobile.transfers.complete')
     : job.paused
       ? t('mobile.transfers.paused')
@@ -272,7 +288,11 @@ export function UploadDetails({
         <TransferSummary
           paths={job.items.map((item) => item.path)}
           options={job}
-          target={'Immich · ' + t('video.timelapse.photos')}
+          target={
+            job.album
+              ? t('mobile.albumTarget.title', { name: job.album.name })
+              : 'Immich · ' + t('video.timelapse.photos')
+          }
         />
         <section className="mt-[18px] mb-3 rounded-[8px] bg-panel px-3.5 pt-3.5 pb-2">
           <h2 role="status" className="text-[1.22rem] font-semibold leading-tight">
@@ -380,7 +400,27 @@ export function UploadDetails({
                 />
               ),
             )}
-          {done ? (
+          {job.album?.error && (
+            <TransferNote
+              Icon={TriangleAlert}
+              tone="error"
+              title={t(
+                job.album.creating
+                  ? 'mobile.albumTarget.unknown'
+                  : (connectionMessage(job.album.error) ?? 'mobile.album.failed'),
+              )}
+              detail={t('mobile.transfers.retry')}
+            />
+          )}
+          {choosing && (
+            <AlbumTargetPicker
+              scope={queue.scope}
+              offline={queue.network === 'offline'}
+              close={() => setChoosing(false)}
+              choose={(album) => void queue.retryAlbum(job.id, album)}
+            />
+          )}
+          {uploaded ? (
             <TransferNote
               Icon={CloudCheck}
               title={t('mobile.transfers.success')}
@@ -429,15 +469,25 @@ export function UploadDetails({
         <button
           className={`${action} ${done || stopped || queue.storageError ? 'bg-marker text-canvas' : ''}`}
           onClick={
-            queue.storageError ? queue.retrySave : stopped ? () => void queue.retryJob(job.id) : done ? photos : close
+            queue.storageError
+              ? queue.retrySave
+              : job.album?.creating && job.album.error
+                ? () => setChoosing(true)
+                : stopped
+                  ? () => void queue.retryJob(job.id)
+                  : done
+                    ? photos
+                    : close
           }
         >
           {t(
-            queue.storageError || stopped
-              ? 'ui.errors.retry'
-              : done
-                ? 'mobile.transfers.photos'
-                : 'mobile.transfers.all',
+            job.album?.creating && job.album.error && !queue.storageError
+              ? 'mobile.album.select'
+              : queue.storageError || stopped
+                ? 'ui.errors.retry'
+                : done
+                  ? 'mobile.transfers.photos'
+                  : 'mobile.transfers.all',
           )}
         </button>
       </div>

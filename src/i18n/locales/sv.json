@@ -21,6 +21,23 @@
       "notOwned": "Du kan bara favoritmarkera dina egna foton.",
       "failed": "Kunde inte synkronisera favoritstatus"
     },
+    "albumTarget": {
+      "new": "Nytt album",
+      "create": "Skapa nytt album",
+      "choose": "Välj som mål",
+      "none": "Inget album",
+      "photos": "Visa endast i ”Foton”.",
+      "confirm": "Ladda upp foton?",
+      "local": "{{number}} av {{total}} finns bara på telefonen",
+      "original": "Det här originalet laddas upp till Immich. Filen ligger kvar på telefonen.",
+      "originals": "De här originalen laddas upp till Immich. Filerna ligger kvar på telefonen.",
+      "one": "Fotot läggs sedan till i albumet ”{{name}}”.",
+      "all": "Alla {{total}} foton läggs sedan till i albumet ”{{name}}”.",
+      "upload": "Ladda upp och lägg till ({{number}})",
+      "assign": "Lägger till foton i albumet",
+      "title": "Album ”{{name}}”",
+      "unknown": "Det gick inte att bekräfta att albumet skapades. Välj målalbum igen."
+    },
     "album": {
       "incomplete": "Ofullständigt",
       "resume": "Fortsätt",

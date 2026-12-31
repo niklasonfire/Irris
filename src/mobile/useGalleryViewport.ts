@@ -1,20 +1,24 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { hashScreens } from './thumbHashes';
-import type { GalleryItem } from './gallery';
+interface GridItem {
+  key: string;
+  local?: { path: string };
+  remote?: unknown;
+}
 
 const gap = 2;
 export const headingHeight = 44;
 
-interface GalleryRow {
+interface GalleryRow<T> {
   top: number;
   day: string;
   heading: boolean;
-  photos: GalleryItem[];
+  photos: T[];
 }
 
-function layoutRows(days: Map<string, GalleryItem[]>, width: number, columns: number) {
+function layoutRows<T extends GridItem>(days: Map<string, T[]>, width: number, columns: number) {
   const edge = (width - gap * (columns - 1)) / columns;
-  const rows: GalleryRow[] = [];
+  const rows: GalleryRow<T>[] = [];
   const positions = new Map<string, number>();
   const months = new Map<string, number>();
   let lastRemote = 0;
@@ -38,7 +42,7 @@ function layoutRows(days: Map<string, GalleryItem[]>, width: number, columns: nu
   return { rows, positions, months, edge, lastRemote, height: top };
 }
 
-function rowAt(rows: GalleryRow[], y: number) {
+function rowAt(rows: GalleryRow<unknown>[], y: number) {
   let lo = 0;
   let hi = rows.length;
   while (lo < hi) {
@@ -49,9 +53,9 @@ function rowAt(rows: GalleryRow[], y: number) {
   return Math.max(0, lo - 1);
 }
 
-export function useGalleryViewport(
+export function useGalleryViewport<T extends GridItem>(
   grid: RefObject<HTMLDivElement | null>,
-  days: Map<string, GalleryItem[]>,
+  days: Map<string, T[]>,
   zoom: number | undefined,
   pinch: RefObject<{ key: string; y: number } | null>,
   hideControls: boolean,

@@ -1,0 +1,402 @@
+import { formatBytes } from '@rapidraw/utils/formatBytes';
+import {
+  Album,
+  ArrowRight,
+  CardSim,
+  ChevronDown,
+  CircleDot,
+  Clock,
+  CloudCheck,
+  FolderOpen,
+  ImageOff,
+  LoaderCircle,
+  WifiOff,
+} from 'lucide-react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { SelectionTile } from './ImmichSelection';
+import { LibraryHeader } from './MobileNavigation';
+import { MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
+import { confirmed, type TransferOptions } from './uploadQueue';
+import { pickUploadSource, sourceFiles, sourceThumbnail, type SourceFile, type UploadSource } from './uploadSource';
+import { useGalleryViewport } from './useGalleryViewport';
+import { useLocalThumbnail } from './useLocalThumbnail';
+import { useSelectionGesture } from './useSelectionGesture';
+
+export function PhotoUpload({
+  active,
+  back,
+  initialSource,
+}: {
+  active: boolean;
+  back: () => void;
+  initialSource?: UploadSource;
+}) {
+  const { t } = useTranslation();
+  const [source, setSource] = useState(initialSource);
+  const [failure, setFailure] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [revision, refresh] = useState(0);
+
+  async function pick() {
+    setPicking(true);
+    setFailure(false);
+    try {
+      const chosen = await pickUploadSource();
+      if (chosen) {
+        setSource(chosen);
+        refresh((n) => n + 1);
+      } else if (!source) back();
+    } catch {
+      setFailure(true);
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  const open = useEffectEvent(pick);
+  useEffect(() => {
+    if (initialSource) return;
+    // Defer until mounted so React's development re-mount doesn't open two pickers.
+    const handle = window.setTimeout(open, 0);
+    return () => window.clearTimeout(handle);
+  }, [initialSource]);
+
+  return (
+    <section hidden={!active} className="min-h-0 flex-1 [overflow-wrap:anywhere]">
+      {source ? (
+        <SourceGrid
+          key={revision}
+          source={source}
+          active={active}
+          pick={pick}
+          picking={picking}
+          failed={failure}
+          back={back}
+        />
+      ) : (
+        <>
+          <LibraryHeader title={t('mobile.menu.upload')} onBack={back} />
+          {failure ? (
+            <div className="settings-group">
+              <p role="alert">{t('mobile.uploadSource.access')}</p>
+              <button className="primary-button w-full" onClick={pick}>
+                {t('library.splash.openFolder')}
+              </button>
+            </div>
+          ) : (
+            <LoaderCircle className="mx-auto mt-12 animate-spin" />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ActionBar({
+  hint,
+  children,
+  disabled,
+  onClick,
+}: {
+  hint: string;
+  children: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="shrink-0 border-t border-line bg-panel px-gutter py-2.5 text-center">
+      <p className="mb-1.5 text-sm text-muted" role="status">
+        {hint}
+      </p>
+      <button
+        className="primary-button w-full rounded-md bg-marker text-[0.9375rem] font-bold text-canvas disabled:bg-control disabled:text-muted"
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+    </div>
+  );
+}
+
+function Preview({ path }: { path: string }) {
+  const src = useLocalThumbnail(path, sourceThumbnail);
+  return src ? (
+    <img src={src} className="absolute inset-0 size-full object-cover" alt="" draggable={false} />
+  ) : src === null ? (
+    <ImageOff className="text-muted" />
+  ) : (
+    <LoaderCircle className="animate-spin text-muted" />
+  );
+}
+
+function SourceGrid({
+  source,
+  active,
+  pick,
+  picking,
+  failed,
+  back,
+}: {
+  source: UploadSource;
+  active: boolean;
+  pick: () => void;
+  picking: boolean;
+  failed: boolean;
+  back: () => void;
+}) {
+  const { t } = useTranslation();
+  const { uploads } = useTransfers();
+  const [mobile, setMobile] = useState(uploads!.mobile);
+  const [setup, setSetup] = useState(false);
+  const [files, setFiles] = useState<SourceFile[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [picked, setPicked] = useState<Set<string>>();
+  const grid = useRef<HTMLDivElement>(null);
+  const pinch = useRef(null);
+  const label = t(source.card ? 'mobile.uploadSource.card' : 'mobile.uploadSource.phone') + ' · ' + source.name;
+
+  useEffect(() => {
+    let active = true;
+    async function scan() {
+      try {
+        for await (const batch of sourceFiles(source)) {
+          if (!active) return;
+          if (batch.length) setFiles((previous) => [...previous, ...batch]);
+        }
+        if (active) setState('ready');
+      } catch {
+        if (active) setState('missing');
+      }
+    }
+    const timer = window.setTimeout(() => void scan(), 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [source]);
+
+  useLayoutEffect(() => {
+    if (!active || !setup) return;
+    function leave(event: Event) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      setSetup(false);
+    }
+    window.addEventListener('mobile-back', leave);
+    return () => window.removeEventListener('mobile-back', leave);
+  }, [active, setup]);
+
+  const jobs = uploads!.jobs();
+  const reserved = useMemo(
+    () => new Map(jobs.flatMap((job) => job.items.map((item) => [item.path, item] as const))),
+    [jobs],
+  );
+  const keys = useMemo(() => files.map((file) => file.path).filter((path) => !reserved.has(path)), [files, reserved]);
+  const selection = useMemo(() => picked ?? new Set(keys), [picked, keys]);
+  const selected = useMemo(
+    () => files.filter((file) => selection.has(file.path) && !reserved.has(file.path)),
+    [files, selection, reserved],
+  );
+  const rows = useMemo(() => new Map([['', files.map((file) => ({ ...file, key: file.path }))]]), [files]);
+  const viewport = useGalleryViewport(grid, rows, 3, pinch, false);
+  useSelectionGesture(grid, keys, selection, setPicked);
+  const all = keys.length === selected.length;
+  const bytes = selected.reduce((sum, file) => sum + (file.size ?? NaN), 0);
+  const count = (number: number) => t(number === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number });
+  const summary =
+    t('mobile.selection.count', { number: count(selected.length) }) +
+    (selected.length && Number.isFinite(bytes) ? ' · ' + formatBytes(bytes, t, 0) : '');
+  return (
+    <>
+      <div hidden={setup} className="flex h-full flex-col">
+        <div
+          ref={grid}
+          className="relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]"
+          onScroll={viewport.measure}
+        >
+          <LibraryHeader title={t('mobile.menu.upload')} onBack={back} />
+          <button
+            className="flex min-h-14 w-full items-center gap-3 px-gutter pt-1.5 pb-1 text-start text-[0.9375rem]"
+            onClick={pick}
+            disabled={picking}
+          >
+            {source.card ? <CardSim className="shrink-0" size={23} /> : <FolderOpen className="shrink-0" size={23} />}
+            <span className="min-w-0 flex-1">
+              <b>{label}</b>
+              <small className="block text-sm text-muted">{count(files.length)}</small>
+            </span>
+            {state === 'loading' || picking ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <ChevronDown size={18} className="shrink-0 text-muted" />
+            )}
+          </button>
+          {(failed || state === 'missing') && (
+            <p className="p-gutter text-error" role="alert">
+              {t('mobile.uploadSource.access')}
+            </p>
+          )}
+          {state === 'ready' && !files.length && (
+            <p className="p-gutter text-muted">{t('library.grid.emptyViews.all')}</p>
+          )}
+          <div className="flex min-h-14 flex-wrap items-center gap-1.5 px-gutter text-sm">
+            {!!keys.length && (
+              <button className="ms-auto px-3 text-muted" onClick={() => setPicked(all ? new Set() : undefined)}>
+                {t(all ? 'library.culling.none' : 'mobile.uploadSource.new')}
+              </button>
+            )}
+          </div>
+          <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
+            {viewport.rows.map(({ top, photos }) => (
+              <div key={photos[0].key} className="absolute inset-x-0 grid grid-cols-3 gap-[2px]" style={{ top }}>
+                {photos.map((file) => {
+                  const item = reserved.get(file.path);
+                  const Mark = item && confirmed(item) ? CloudCheck : Clock;
+                  return (
+                    <div
+                      key={file.path}
+                      data-selectable={!item ? file.path : undefined}
+                      className="relative grid aspect-square place-items-center overflow-hidden bg-control select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
+                    >
+                      <Preview path={file.path} />
+                      <span className="absolute start-1.5 bottom-1.5 rounded bg-black/75 px-1 py-0.5 text-[0.6875rem] font-bold">
+                        {t(
+                          /\.jpe?g$/i.test(file.name)
+                            ? 'library.smartAlbum.values.jpeg'
+                            : 'library.smartAlbum.values.raw',
+                        )}
+                      </span>
+                      {item ? (
+                        <div className="absolute inset-0 bg-black/40">
+                          <Mark
+                            aria-label={file.name}
+                            className="absolute end-1.5 top-1.5 rounded bg-green-950/85 p-0.5 text-green-100"
+                          />
+                        </div>
+                      ) : (
+                        <SelectionTile
+                          name={file.name}
+                          selected={selection.has(file.path)}
+                          toggle={() => {
+                            const next = new Set(selection);
+                            if (next.has(file.path)) next.delete(file.path);
+                            else next.add(file.path);
+                            setPicked(next);
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+        <ActionBar
+          hint={summary}
+          disabled={picking || !selected.length || state !== 'ready'}
+          onClick={() => setSetup(true)}
+        >
+          {t('mobile.uploadSource.next')} <ArrowRight size={20} className="rtl:rotate-180" />
+        </ActionBar>
+      </div>
+      {setup && (
+        <TransferSetup
+          selected={selected}
+          label={label}
+          card={source.card}
+          mobile={mobile}
+          setMobile={setMobile}
+          back={() => setSetup(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function TransferSetup({
+  selected,
+  label,
+  card,
+  mobile,
+  setMobile,
+  back,
+}: {
+  selected: SourceFile[];
+  label: string;
+  card: boolean;
+  mobile: boolean;
+  setMobile: (value: boolean) => void;
+  back: () => void;
+}) {
+  const { t } = useTranslation();
+  const { uploads, enqueue } = useTransfers();
+  const cover = useLocalThumbnail(selected[0]?.path, sourceThumbnail);
+  const allowed = uploads!.network === 'wifi' || (uploads!.network === 'mobile' && mobile);
+  const paths = selected.map((file) => file.path);
+  const options: TransferOptions = {
+    source: label,
+    card,
+    mobile,
+    cover: cover ?? undefined,
+    files: Object.fromEntries(selected.map(({ path, name, size }) => [path, { name, size }])),
+  };
+  const quantity = t(paths.length === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number: paths.length });
+  return (
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <LibraryHeader title={t('mobile.menu.upload')} onBack={back} />
+        <div className="px-gutter pt-2 pb-4">
+          <TransferSummary paths={paths} options={options} />
+          {card && (
+            <>
+              <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
+              <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+                <div className="flex items-center gap-3 bg-marker/5 px-3 py-3.5 text-[0.9375rem]">
+                  <CardSim size={23} className="shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <b>{t('mobile.uploadSource.direct')}</b>
+                    <small className="mt-1 block text-sm text-muted">{t('mobile.uploadSource.directHint')}</small>
+                  </div>
+                  <CircleDot size={22} className="shrink-0 text-marker" />
+                </div>
+              </div>
+            </>
+          )}
+          <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.target')}</h2>
+          <div className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+            <div className="flex items-center gap-3 px-3 py-3.5 text-[0.9375rem]">
+              <Album size={23} className="shrink-0" />
+              <span>
+                {t('mobile.uploadSource.album')}
+                <small className="mt-1 block text-sm text-muted">{t('mobile.uploadSource.none')}</small>
+              </span>
+            </div>
+            <MobileDataSwitch
+              checked={mobile}
+              onChange={setMobile}
+              hint={t(mobile ? 'mobile.uploadSource.both' : 'mobile.uploadSource.wifi')}
+            />
+          </div>
+          {!allowed && (
+            <TransferNote
+              Icon={WifiOff}
+              tone="warn"
+              title={t('mobile.transfers.noWifi')}
+              detail={t(card ? 'mobile.uploadSource.wait' : 'mobile.transfers.automatic')}
+            />
+          )}
+        </div>
+      </div>
+      <ActionBar
+        hint={t(card ? 'mobile.uploadSource.originals' : 'mobile.transfers.originals')}
+        disabled={!paths.length}
+        onClick={() => enqueue(paths, options)}
+      >
+        {allowed ? t('mobile.uploadSource.start', { quantity }) : t('mobile.uploadSource.later')}
+      </ActionBar>
+    </div>
+  );
+}

@@ -70,6 +70,25 @@
     },
     "importFailed": "Could not import photo",
     "libraryFailed": "Could not load library",
+    "uploadSource": {
+      "card": "SD card",
+      "phone": "Phone",
+      "access": "Cannot access this folder. Reinsert the card or choose the folder again.",
+      "new": "All new",
+      "next": "Next",
+      "method": "Transfer method",
+      "direct": "Directly from the SD card",
+      "directHint": "No copy on your phone. Keep the card inserted until the upload finishes.",
+      "target": "Destination",
+      "album": "Immich album",
+      "none": "No album · Show in Photos only",
+      "both": "Wi-Fi or mobile data",
+      "wifi": "Upload over Wi-Fi only",
+      "wait": "Waiting for Wi-Fi. Keep the SD card inserted.",
+      "originals": "Originals stay on the SD card.",
+      "start": "Upload {{quantity}}",
+      "later": "Queue upload"
+    },
     "localUpload": {
       "originals": "Upload originals to Immich",
       "save": "Save to Immich"

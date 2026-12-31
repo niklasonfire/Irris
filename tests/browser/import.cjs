@@ -65,6 +65,8 @@ test('new imports appear after the library index catches up without reopening th
   await page.addInitScript(installBackend);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Menu').tap();
+  await button('Open photo').tap();
   await button('Import').click();
   await button('Close').click();
   await page.waitForFunction(() => !!window.finishScan);
@@ -72,4 +74,35 @@ test('new imports appear after the library index catches up without reopening th
   await button('sunrise.jpg').waitFor();
   await button('mosaic.dng').waitFor();
   assert.equal(await button('sunrise.jpg').count(), 1);
+});
+
+test('without an account, tabs and menu entries keep a path back to Photos', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await button('Search').tap();
+  await button('Menu').tap();
+  await page.getByText('Only on this device').waitFor();
+  await back();
+  const header = page.getByRole('heading', { level: 1 });
+  assert.equal(await header.innerText(), 'Search');
+  await button('Menu').tap();
+  await button('Photo Upload').tap();
+  await button('Open Settings').tap();
+  await page.getByLabel('API Key').waitFor();
+  await back();
+  assert.equal(await header.innerText(), 'Photo Upload');
+  await back();
+  assert.equal(await header.innerText(), 'Search');
+  await button('Menu').tap();
+  await button('Transfers').tap();
+  await page.getByText('No active jobs').waitFor();
+  await button('Photos').tap();
+  assert.equal(await header.innerText(), 'Photos');
+  assert.equal(await back(), false);
 });

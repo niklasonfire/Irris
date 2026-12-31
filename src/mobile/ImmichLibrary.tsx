@@ -15,7 +15,7 @@ import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import clsx from 'clsx';
-import { ArrowLeft, Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
+import { Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -110,17 +110,7 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
   return <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>;
 }
 
-export function LibraryHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="screen-header">
-      <button className="icon-button" aria-label={t('video.nesting.back')} onClick={onBack}>
-        <ArrowLeft className="rtl:rotate-180" />
-      </button>
-      <h2 className="truncate">{title}</h2>
-    </div>
-  );
-}
+export { LibraryHeader } from './MobileNavigation';
 
 export function ImmichLibrary({
   timeline,
@@ -527,31 +517,6 @@ export function ImmichLibrary({
             )}
             <div inert={local?.inert} className="relative flex h-full flex-col">
               {selection.header}
-              {header && (
-                <div hidden={selection.hideControls} inert={selection.selecting}>
-                  {header}
-                </div>
-              )}
-              {timeline?.offline && (
-                <div role="status" className="px-4 py-1 text-sm text-accent">
-                  {t('immich.sync.offline')}
-                </div>
-              )}
-              {!filtered && (problem || !!replay?.pending) && (
-                <button
-                  className="min-h-touch px-4 text-sm text-accent"
-                  onClick={() => window.dispatchEvent(new Event('immich-retry'))}
-                >
-                  {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
-                  {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
-                  {t('ui.errors.retry')}
-                </button>
-              )}
-              {failed && (
-                <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
-                  {t(failed.message)} · {t('ui.errors.retry')}
-                </button>
-              )}
               <div
                 ref={grid}
                 onTouchStart={zoom}
@@ -564,6 +529,27 @@ export function ImmichLibrary({
                 )}
                 onScroll={viewport.measure}
               >
+                {!selection.selecting && header}
+                {timeline?.offline && (
+                  <div role="status" className="px-4 py-1 text-sm text-accent">
+                    {t('immich.sync.offline')}
+                  </div>
+                )}
+                {!filtered && (problem || !!replay?.pending) && (
+                  <button
+                    className="min-h-touch px-4 text-sm text-accent"
+                    onClick={() => window.dispatchEvent(new Event('immich-retry'))}
+                  >
+                    {!!replay?.pending && t('immich.sync.pending', { number: replay.pending }) + ' · '}
+                    {problem && t(syncError(problem) ?? connectionError(problem)) + ' · '}
+                    {t('ui.errors.retry')}
+                  </button>
+                )}
+                {failed && (
+                  <button className="min-h-touch text-accent" onClick={() => void load(failed.month, failed.page)}>
+                    {t(failed.message)} · {t('ui.errors.retry')}
+                  </button>
+                )}
                 {local && (
                   <div className={local.selecting ? 'contents' : undefined} inert={selection.selecting}>
                     {!selection.hideControls && local.toolbar}
@@ -779,10 +765,9 @@ interface ProfileProps {
   error?: ConnectionError;
   busy: boolean;
   onConnect: (serverUrl: string, apiKey: string) => void;
-  onLocal: () => void;
 }
 
-export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onLocal }: ProfileProps) {
+export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect }: ProfileProps) {
   const { t } = useTranslation();
   const [address, setAddress] = useState(serverUrl);
   const inputStyle =
@@ -846,9 +831,6 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
         ) : (
           t('immich.settings.test') + ' · ' + t('immich.settings.save')
         )}
-      </button>
-      <button type="button" className="min-h-touch text-accent" onClick={onLocal}>
-        {t('video.timelapse.photos')}
       </button>
       {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
       <MobileDiagnostics />

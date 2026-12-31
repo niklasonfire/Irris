@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { CheckCircle, CloudUpload } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { syncError } from './ImmichConflict';
@@ -77,26 +77,5 @@ export function UploadList({ queue, close }: { queue: Queue; close: () => void }
         ))}
       </ol>
     </section>
-  );
-}
-
-export function UploadButton({ queue, open }: { queue: Queue; open: () => void }) {
-  const { t } = useTranslation();
-  const items = useSyncExternalStore(queue.subscribe, queue.items);
-  const successful = items.filter(({ status }) => status === 'uploaded' || status === 'existing').length;
-  const failed = items.filter(({ status }) => status === 'failed').length;
-  return (
-    <button
-      className="flex min-h-touch items-center gap-2 rounded-control bg-control px-gutter py-1 text-start text-accent"
-      onClick={open}
-    >
-      <CloudUpload size={20} className="shrink-0" />
-      <span>
-        {t('video.jobs.kinds.upload')} · {successful} / {items.length}
-        {failed > 0 && (
-          <span className="block text-error">{t('library.aiJobs.failed', { failedCount: failed })}</span>
-        )}
-      </span>
-    </button>
   );
 }

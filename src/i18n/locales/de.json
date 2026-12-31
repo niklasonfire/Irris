@@ -148,6 +148,21 @@
       "restored": "Wiederhergestellt",
       "pending": "Bitte zuerst ausstehende Bearbeitungen abgleichen.",
       "unsupported": "Der Immich-Papierkorb ist nicht verfügbar."
+    },
+    "menu": {
+      "title": "Menü",
+      "connected": "Mit Immich verbunden",
+      "local": "Nur auf diesem Gerät",
+      "open": "Foto öffnen",
+      "openHint": "Eine einzelne Datei bearbeiten.",
+      "upload": "Foto Upload",
+      "uploadHint": "Fotos von Karte oder Ordner zu Immich übertragen.",
+      "transfers": "Übertragungen",
+      "transfersHint": "Fortschritt und Verlauf ansehen.",
+      "settingsHint": "Bibliotheksansicht und Ladeanimation",
+      "help": "Hilfe & Feedback",
+      "about": "Über Irris",
+      "selectionHint": "Halte ein Foto kurz gedrückt und ziehe über weitere Bilder, um sie auszuwählen."
     }
   }
 }

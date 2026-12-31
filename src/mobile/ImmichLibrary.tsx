@@ -553,10 +553,7 @@ export function ImmichLibrary({
                 onTouchMove={zoom}
                 onTouchEnd={zoom}
                 onTouchCancel={zoom}
-                className={clsx(
-                  'relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]',
-                  showTimeRail && 'scrollbar-none [&::-webkit-scrollbar]:hidden',
-                )}
+                className="relative min-h-0 flex-1 touch-pan-y overflow-y-auto [overflow-anchor:none]"
                 onScroll={viewport.measure}
               >
                 {!selection.selecting && header}

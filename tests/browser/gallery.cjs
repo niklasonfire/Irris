@@ -295,7 +295,8 @@ test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer
   await bounded();
   await grid.evaluate((el) => (el.scrollTop = el.scrollHeight));
   await button('local-299.jpg').press('Shift+Space');
-  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'auto');
+  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
+  assert.equal(await page.getByRole('slider').count(), 0);
   await grid.evaluate((el) => (el.scrollTop = 0));
   await button('0.jpg').click();
   assert.equal(await button('local-299.jpg').count(), 0);

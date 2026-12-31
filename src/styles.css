@@ -197,6 +197,16 @@
     @apply flex min-h-14 shrink-0 items-center gap-2 px-2 text-lg font-medium;
   }
 
+  /* RapidRAW's desktop scrollbar takes 10 px from a phone grid, moving tiles
+     when selection replaces the header or a second month adds the time rail. */
+  .app-screen :is(.menu-drawer, .touch-pan-y, .scrollbar-none, :has(> .library-header)) {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
   .library-header {
     @apply sticky top-0 z-10 gap-1.5 bg-canvas ps-gutter pe-1.5;
   }

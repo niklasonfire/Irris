@@ -458,6 +458,7 @@ for (const bottom of [24, 48]) {
     await page.evaluate(() => window.finishConnect());
     await button('new.jpg').waitFor();
     const header = page.getByRole('heading', { name: 'Photos', level: 1 });
+    assert.equal(await header.evaluate((el) => getComputedStyle(el.closest('header').parentElement).scrollbarWidth), 'none');
     const tile = button('cached-9.jpg');
     const startY = (await tile.boundingBox()).y;
     const scroll = (distance) => page.mouse.wheel(0, distance);

@@ -45,6 +45,15 @@
       "unauthorized": "Sprawdź klucz API.",
       "version": "Wymagana wersja Immich 2.5.0 lub nowsza."
     },
+    "deviceAlbums": {
+      "title": "Na tym urządzeniu",
+      "manage": "Zarządzaj widocznymi albumami",
+      "hint": "Otwórz album lub wybierz, które albumy z urządzenia mają być widoczne w sekcji „Zdjęcia”.",
+      "show": "Pokaż w sekcji „Zdjęcia”",
+      "hidden": "Ukryte albumy są nadal dostępne tutaj. Pliki w telefonie pozostają bez zmian.",
+      "connect": "Połącz z Immich",
+      "connectHint": "Korzystaj z albumów i przesyłaj zdjęcia."
+    },
     "device": {
       "title": "Albumy na urządzeniu",
       "access": "Zezwól na dostęp do zdjęć",

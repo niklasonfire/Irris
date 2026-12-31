@@ -45,6 +45,15 @@
       "unauthorized": "Controleer je API-sleutel.",
       "version": "Immich 2.5.0 of hoger vereist."
     },
+    "deviceAlbums": {
+      "title": "Op dit apparaat",
+      "manage": "Zichtbare albums beheren",
+      "hint": "Open een album of kies welke albums van dit apparaat in ‘Foto’s’ verschijnen.",
+      "show": "Tonen in ‘Foto’s’",
+      "hidden": "Verborgen albums blijven hier beschikbaar. De bestanden op je telefoon blijven ongewijzigd.",
+      "connect": "Verbinden met Immich",
+      "connectHint": "Gebruik albums en upload foto’s."
+    },
     "device": {
       "title": "Apparaatalbums",
       "access": "Toegang tot foto’s toestaan",

@@ -45,6 +45,15 @@
       "unauthorized": "Kontrollera din API-nyckel.",
       "version": "Kräver Immich 2.5.0 eller senare."
     },
+    "deviceAlbums": {
+      "title": "På den här enheten",
+      "manage": "Hantera synliga album",
+      "hint": "Öppna ett album eller välj vilka album på enheten som ska visas under ”Foton”.",
+      "show": "Visa under ”Foton”",
+      "hidden": "Dolda album är fortfarande tillgängliga här. Filerna på telefonen ändras inte.",
+      "connect": "Anslut till Immich",
+      "connectHint": "Använd album och ladda upp foton."
+    },
     "device": {
       "title": "Album på enheten",
       "access": "Tillåt åtkomst till foton",

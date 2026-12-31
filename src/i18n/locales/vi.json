@@ -45,6 +45,15 @@
       "unauthorized": "Kiểm tra khóa API.",
       "version": "Yêu cầu Immich 2.5.0 trở lên."
     },
+    "deviceAlbums": {
+      "title": "Trên thiết bị này",
+      "manage": "Quản lý album hiển thị",
+      "hint": "Mở một album hoặc chọn các album trên thiết bị để hiển thị trong mục “Ảnh”.",
+      "show": "Hiển thị trong mục “Ảnh”",
+      "hidden": "Bạn vẫn có thể mở các album đã ẩn tại đây. Các tệp trên điện thoại không thay đổi.",
+      "connect": "Kết nối với Immich",
+      "connectHint": "Dùng album và tải ảnh lên."
+    },
     "device": {
       "title": "Album trên thiết bị",
       "access": "Cho phép truy cập ảnh",

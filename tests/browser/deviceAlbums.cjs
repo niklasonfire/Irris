@@ -91,11 +91,18 @@ function installBackend() {
         case 'mobile_gallery_checksums':
           return { '/photos/edit.jpg': checksum };
         case 'mobile_device_albums':
+          if (window.holdAlbums) await new Promise((resolve) => (window.releaseAlbums = resolve));
           if (window.access === 'denied') return { access: 'denied', albums: {}, photos: [] };
           return {
             access: window.access,
-            albums: { a: { title: 'Camera', count: window.photos.length, cover: window.photos[0] } },
-            photos: args.albums.includes('a') ? window.photos.map((photo) => ({ ...photo, album: 'a' })) : [],
+            albums: {
+              a: { title: 'Camera', count: window.photos.length, cover: window.photos[0] },
+              ...(window.download && { b: { title: 'Downloads', count: 1, cover: window.download } }),
+            },
+            photos: [
+              ...(args.albums.includes('a') ? window.photos.map((photo) => ({ ...photo, album: 'a' })) : []),
+              ...(window.download && args.albums.includes('b') ? [{ ...window.download, album: 'b' }] : []),
+            ],
           };
         case 'mobile_device_checksums':
           if (window.holdScan) await new Promise((resolve) => (window.finishScan = resolve));
@@ -576,9 +583,11 @@ test('hidden albums open in the shared grid without changing the saved Photos se
   assert.equal(await button('edit.jpg').count(), 0);
   assert.equal(await button('other.jpg').count(), 0);
   await back();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await button('camera.jpg').press('Shift+Space');
   await page.getByText('1 selected').waitFor();
   await back();
+  await page.getByRole('heading', { name: 'Camera' }).waitFor();
   await back();
   await button('All · On this device').click();
   assert.equal(await camera.isChecked(), false);
@@ -654,4 +663,58 @@ test('without an account, limited access controls album covers, counts, viewer a
   await button('Manage visible albums').waitFor();
   await back();
   await button('Connect to Immich').waitFor();
+});
+
+test('an album cover is withheld until Android confirms access after a background permission change', async (t) => {
+  const page = await cameraPage(t);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('Library').click();
+  await button('Camera').locator('img').waitFor();
+  await button('Photos').click();
+  await page.evaluate(() => {
+    window.access = 'denied';
+    window.holdAlbums = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await button('Library').click();
+  await page.waitForFunction(() => window.releaseAlbums);
+  assert.equal(await button('Camera').count(), 0);
+  await page.evaluate(() => window.releaseAlbums());
+  await button('Allow photo access').waitFor();
+  assert.equal(await button('Camera').count(), 0);
+});
+
+test('opening a hidden Downloads album isolates its viewer from Camera and preserves the Photos scroll position', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.download = { id: '90', name: 'download.jpg', modified: 1750000000, version: '1' };
+    window.morePhotos = Array.from({ length: 60 }, (_, i) => ({
+      id: 'item-' + i,
+      originalFileName: 'other-' + i + '.jpg',
+      version: '1',
+      fileCreatedAt: '2025-01-02T10:00:00Z',
+    }));
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('camera.jpg').waitFor();
+  await page.mouse.move(150, 450);
+  await page.mouse.wheel(0, 1000);
+  const anchor = button('other-24.jpg');
+  await anchor.waitFor();
+  const before = await anchor.boundingBox();
+  await button('Library').click();
+  await button('Downloads').click();
+  await button('download.jpg').click();
+  await page.getByAltText('download.jpg').waitFor();
+  assert.equal(await button('camera.jpg').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.previews), ['90']);
+  await button('Close').click();
+  await button('Back').click();
+  await button('Photos').click();
+  await anchor.waitFor();
+  assert.deepEqual(await anchor.boundingBox(), before);
+  assert.equal(await button('download.jpg').count(), 0);
 });

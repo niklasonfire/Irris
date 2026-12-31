@@ -45,6 +45,15 @@
       "unauthorized": "API anahtarınızı kontrol edin.",
       "version": "Immich 2.5.0 veya üstü gerekli."
     },
+    "deviceAlbums": {
+      "title": "Bu cihazda",
+      "manage": "Görünür albümleri yönet",
+      "hint": "Bir albüm açın veya cihazdaki hangi albümlerin “Fotoğraflar” bölümünde görüneceğini seçin.",
+      "show": "“Fotoğraflar” bölümünde göster",
+      "hidden": "Gizlenen albümlere buradan erişmeye devam edebilirsiniz. Telefonunuzdaki dosyalar değişmez.",
+      "connect": "Immich’e bağlan",
+      "connectHint": "Albümleri kullanın ve fotoğraf yükleyin."
+    },
     "device": {
       "title": "Cihaz albümleri",
       "access": "Fotoğraflara erişime izin ver",

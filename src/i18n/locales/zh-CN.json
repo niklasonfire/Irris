@@ -45,6 +45,15 @@
       "unauthorized": "请检查 API 密钥。",
       "version": "需要 Immich 2.5.0 或更高版本。"
     },
+    "deviceAlbums": {
+      "title": "此设备上的相册",
+      "manage": "管理可见相册",
+      "hint": "打开相册，或选择要在“照片”中显示的设备相册。",
+      "show": "在“照片”中显示",
+      "hidden": "隐藏的相册仍可在此打开。手机上的文件不会改变。",
+      "connect": "连接到 Immich",
+      "connectHint": "使用相册和照片上传功能。"
+    },
     "device": {
       "title": "设备相册",
       "access": "允许访问照片",

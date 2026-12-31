@@ -10,6 +10,7 @@ function provider() {
     path: 'source:' + i,
     size: (i + 1) * 1024 * 1024,
   }));
+  const phone = [{ name: 'phone.jpg', folder: 'folder', path: 'source:camera' }];
   const canvas = document.createElement('canvas');
   canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
   const bytes = new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
@@ -36,8 +37,10 @@ function provider() {
         case 'mobile_immich_transfer_wifi':
           return true;
         case 'mobile_pick_upload_source':
+          if (window.phone) return { tree: 'content://external/camera', name: 'Kamera', card: false };
           return window.cancel ? null : { tree: 'content://external/card', name: 'DCIM', card: true };
         case 'mobile_upload_files':
+          if (args.tree === 'content://external/camera') return { files: phone, more: false };
           return { files: args.next ? files.slice(2) : files.slice(0, 2), more: !args.next };
         case 'mobile_source_thumbnail':
           return canvas.toDataURL('image/jpeg').split(',')[1];
@@ -45,11 +48,12 @@ function provider() {
           window.calls.push('import');
           break;
         case 'mobile_immich_upload_original': {
-          const index = files.findIndex((file) => file.path === args.path);
+          const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           window.calls.push(args.path);
+          if (window.missing) throw 'source';
           const photo = {
             id: String(index),
-            originalFileName: files[index].name,
+            originalFileName: [...files, ...phone][index].name,
             version: '1',
             fileCreatedAt: '2026-03-01T10:00:00Z',
           };
@@ -99,4 +103,49 @@ test('direct card upload preserves selection until start, handles equal names an
   assert.equal(await button('gleich.JPG').count(), 2);
   await button('zweite.ARW').tap();
   await page.locator('dialog img[alt="zweite.ARW"]').waitFor();
+});
+
+test('a different folder resets selection and lost access can only be restored with the original grant', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.addStyleTag({
+    content:
+      'html {font-size:21px!important} .app-screen,.safe-area {padding-top:26px!important;padding-bottom:48px!important}',
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
+  await button('Keine').tap();
+  assert.ok(await button('Weiter').isDisabled());
+  await page.evaluate(() => {
+    window.phone = true;
+    window.missing = true;
+  });
+  await page.getByRole('button', { name: /DCIM/ }).tap();
+  await page.getByText('1 Datei ausgewählt', { exact: true }).waitFor();
+  await button('Weiter').tap();
+  await page.getByText('Handy · Kamera', { exact: true }).filter({ visible: true }).waitFor();
+  assert.equal(await page.getByText('Direkt von der SD-Karte').count(), 0);
+  const cta = button('1 Datei hochladen');
+  const bounds = await cta.boundingBox();
+  assert.ok(bounds.y + bounds.height <= 592);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === 320));
+  await cta.tap();
+  await page.evaluate(() => {
+    window.missing = false;
+    window.phone = false;
+  });
+  await button('Ordner öffnen').tap();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:camera']);
+  await page.evaluate(() => {
+    window.phone = true;
+  });
+  await button('Ordner öffnen').tap();
+  await page.getByText('Upload bestätigt', { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:camera', 'source:camera']);
 });

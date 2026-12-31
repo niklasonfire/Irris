@@ -2,7 +2,6 @@ import { formatBytes } from '@rapidraw/utils/formatBytes';
 import {
   Album,
   ArrowRight,
-  CardSim,
   ChevronDown,
   CircleDot,
   Clock,
@@ -16,7 +15,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { useTranslation } from 'react-i18next';
 import { SelectionTile } from './ImmichSelection';
 import { LibraryHeader } from './MobileNavigation';
-import { MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
+import { SdCard, MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
 import { confirmed, type TransferOptions } from './uploadQueue';
 import { pickUploadSource, sourceFiles, sourceThumbnail, type SourceFile, type UploadSource } from './uploadSource';
 import { useGalleryViewport } from './useGalleryViewport';
@@ -222,7 +221,7 @@ function SourceGrid({
             onClick={pick}
             disabled={picking}
           >
-            {source.card ? <CardSim className="shrink-0" size={23} /> : <FolderOpen className="shrink-0" size={23} />}
+            {source.card ? <SdCard className="shrink-0" size={23} /> : <FolderOpen className="shrink-0" size={23} />}
             <span className="min-w-0 flex-1">
               <b>{label}</b>
               <small className="block text-sm text-muted">{count(files.length)}</small>
@@ -306,7 +305,7 @@ function SourceGrid({
         <TransferSetup
           selected={selected}
           label={label}
-          card={source.card}
+          source={source}
           mobile={mobile}
           setMobile={setMobile}
           back={() => setSetup(false)}
@@ -319,14 +318,14 @@ function SourceGrid({
 function TransferSetup({
   selected,
   label,
-  card,
+  source: { card, tree },
   mobile,
   setMobile,
   back,
 }: {
   selected: SourceFile[];
   label: string;
-  card: boolean;
+  source: UploadSource;
   mobile: boolean;
   setMobile: (value: boolean) => void;
   back: () => void;
@@ -338,6 +337,7 @@ function TransferSetup({
   const paths = selected.map((file) => file.path);
   const options: TransferOptions = {
     source: label,
+    tree,
     card,
     mobile,
     cover: cover ?? undefined,
@@ -355,7 +355,7 @@ function TransferSetup({
               <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
               <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
                 <div className="flex items-center gap-3 bg-marker/5 px-3 py-3.5 text-[0.9375rem]">
-                  <CardSim size={23} className="shrink-0" />
+                  <SdCard size={23} className="shrink-0" />
                   <div className="min-w-0 flex-1">
                     <b>{t('mobile.uploadSource.direct')}</b>
                     <small className="mt-1 block text-sm text-muted">{t('mobile.uploadSource.directHint')}</small>

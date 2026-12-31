@@ -1,0 +1,161 @@
+package io.github.CyberTimon.RapidRAW
+
+import android.content.ContentResolver
+import android.content.Intent
+import android.database.Cursor
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract as Documents
+import android.provider.DocumentsContract.Document
+import android.util.Base64
+import android.util.Size
+import java.io.ByteArrayOutputStream
+import java.io.File
+import org.json.JSONArray
+
+// All calls run on DocumentsPlugin.io. A single scan owns at most one open
+// cursor. Original transfers use durable document IDs, never the active scan.
+internal class UploadSources(private val resolver: ContentResolver) {
+  private val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+    Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+
+  private fun query(uri: Uri): Cursor {
+    val cursor = requireNotNull(resolver.query(uri, columns, null, null, null))
+    if (cursor.extras.getBoolean(Documents.EXTRA_LOADING) || cursor.extras.containsKey(Documents.EXTRA_ERROR)) {
+      cursor.close()
+      error("source")
+    }
+    return cursor
+  }
+
+  fun pick(data: Intent): Map<String, Any> {
+    val tree = requireNotNull(data.data)
+    if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+      resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return describe(tree)
+  }
+
+  fun describe(tree: Uri): Map<String, Any> {
+    val root = Documents.getTreeDocumentId(tree)
+    val name = query(Documents.buildDocumentUriUsingTree(tree, root)).use {
+      check(it.moveToFirst() && it.getString(2) == Document.MIME_TYPE_DIR)
+      requireNotNull(it.getString(1))
+    }
+    val card = tree.authority == "com.android.externalstorage.documents" && root.substringBefore(':') != "primary"
+    return mapOf("tree" to tree.toString(), "name" to name, "card" to card)
+  }
+
+  // Include the grant, provider identity and revision. Names are display
+  // metadata only. They are never used to open a document or match a card.
+  private fun Cursor.number(column: Int) = if (isNull(column)) 0L else getLong(column)
+
+  private fun path(tree: Uri, row: Cursor): String {
+    val metadata = JSONArray().put(tree.toString()).put(row.getString(0)).put(row.getString(1))
+      .put(row.number(3)).put(row.number(4))
+    return "source:" + Base64.encodeToString(metadata.toString().toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)
+  }
+
+  private inner class Scan(val tree: Uri, val token: String) {
+    val folders = ArrayDeque<String>().apply { add(Documents.getTreeDocumentId(tree)) }
+    val seen = mutableSetOf(folders.first())
+    var cursor: Cursor? = null
+
+    fun read(): List<Map<String, Any>> {
+      val files = mutableListOf<Map<String, Any>>()
+      for (index in 0 until 128) {
+        val folder = folders.firstOrNull() ?: break
+        val row = cursor ?: query(Documents.buildChildDocumentsUriUsingTree(tree, folder)).also { cursor = it }
+        if (!row.moveToNext()) {
+          row.close()
+          cursor = null
+          folders.removeFirst()
+          continue
+        }
+        val id = row.getString(0) ?: continue
+        if (!seen.add(id)) continue
+        if (row.getString(2) == Document.MIME_TYPE_DIR) {
+          folders.add(id)
+          continue
+        }
+        val name = row.getString(1) ?: continue
+        val file = mutableMapOf<String, Any>("path" to path(tree, row), "folder" to folder, "name" to name)
+        if (row.number(3) > 0) file["size"] = row.number(3)
+        files.add(file)
+      }
+      return files
+    }
+  }
+
+  private var current: Scan? = null
+
+  fun page(tree: Uri, token: String, next: Boolean, close: Boolean): Map<String, Any> {
+    if (!next) {
+      current?.cursor?.close()
+      current = Scan(tree, token)
+    }
+    val scan = requireNotNull(current)
+    check(scan.tree == tree && scan.token == token)
+    var more = false
+    try {
+      val files = if (close) emptyList() else scan.read()
+      more = !close && scan.folders.isNotEmpty()
+      return mapOf("files" to files, "more" to more)
+    } finally {
+      if (!more) {
+        scan.cursor?.close()
+        current = null
+      }
+    }
+  }
+
+  private inner class Source(val key: String) {
+    init { require(key.startsWith("source:")) }
+    private val fields = JSONArray(String(Base64.decode(key.removePrefix("source:"), Base64.URL_SAFE)))
+    private val tree = Uri.parse(fields.getString(0))
+    init { require(tree.scheme == ContentResolver.SCHEME_CONTENT && Documents.isTreeUri(tree)) }
+
+    // The provider enforces the picked tree even when a caller changes the ID.
+    val uri = Documents.buildDocumentUriUsingTree(tree, fields.getString(1))
+    val name = fields.getString(2)
+    val size = fields.getLong(3)
+    val modified = fields.getLong(4)
+    init { verify() }
+
+    fun verify() {
+      query(uri).use {
+        check(it.moveToFirst() && it.getString(2) != Document.MIME_TYPE_DIR && key == path(tree, it))
+      }
+    }
+  }
+
+  fun thumbnail(key: String): String {
+    check(Build.VERSION.SDK_INT >= 29)
+    val image = resolver.loadThumbnail(Source(key).uri, Size(384, 384), null)
+    try {
+      val output = ByteArrayOutputStream()
+      check(image.compress(Bitmap.CompressFormat.JPEG, 78, output))
+      return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+    } finally {
+      image.recycle()
+    }
+  }
+
+  fun copy(key: String, directory: File): String = with(Source(key)) {
+    require(name.isNotEmpty() && name == File(name).name && !name.startsWith('.') && !name.contains("?vc="))
+    val target = File(directory, name)
+    check(target.createNewFile())
+    requireNotNull(resolver.openAssetFileDescriptor(uri, "r")).use { descriptor ->
+      val length = descriptor.length
+      val copied = descriptor.createInputStream().use { input ->
+        target.outputStream().use { input.copyTo(it) }
+      }
+      check(copied > 0 && (length < 0 || length == copied))
+      check(size <= 0 || size == copied)
+    }
+    verify()
+    if (modified > 0) target.setLastModified(modified)
+    name
+  }
+}

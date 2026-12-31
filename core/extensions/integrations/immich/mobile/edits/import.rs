@@ -182,6 +182,14 @@ pub async fn mobile_immich_upload_original(
                 .copy_device(&path, staging.path())
                 .await
                 .map_err(|_| "permission")?
+        } else if path.starts_with("source:") {
+            let cache = crate::platform::documents::source_cache(&app_handle).map_err(|_| STORAGE)?;
+            staging = tempfile::tempdir_in(cache).map_err(|_| STORAGE)?;
+            app_handle
+                .state::<Documents>()
+                .copy_source(&path, staging.path())
+                .await
+                .map_err(|_| "source")?
         } else {
             library_file(&path)?
         };

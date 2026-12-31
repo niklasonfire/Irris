@@ -1,5 +1,5 @@
 use super::android::{get_android_internal_library_root, resolve_android_content_uri_name};
-use crate::decode::formats::is_supported_image_file;
+use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::metadata::sidecar::{ImageMetadata, get_primary_sidecar_path, parse_sidecar};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -19,9 +19,26 @@ impl Documents {
         path: &str,
         directory: &Path,
     ) -> Result<PathBuf, String> {
+        self.copy_photo("copyDevice", path, directory).await
+    }
+
+    pub(crate) async fn copy_source(
+        &self,
+        path: &str,
+        directory: &Path,
+    ) -> Result<PathBuf, String> {
+        self.copy_photo("copySource", path, directory).await
+    }
+
+    async fn copy_photo(
+        &self,
+        command: &str,
+        path: &str,
+        directory: &Path,
+    ) -> Result<PathBuf, String> {
         let name: String = self
             .handle
-            .run_mobile_plugin_async("copyDevice", json!({"path": path, "directory": directory}))
+            .run_mobile_plugin_async(command, json!({"path": path, "directory": directory}))
             .await
             .map_err(|e| e.to_string())?;
         if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())
@@ -43,7 +60,7 @@ impl Documents {
 
 // Keep source files out of the media library. A killed process may leave a
 // session behind, so the first use in a new process clears this private cache.
-fn source_cache(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn source_cache(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     static INITIALIZE: std::sync::Once = std::sync::Once::new();
     let root = app
         .path()
@@ -119,6 +136,89 @@ pub async fn mobile_pick_photos(
         .run_mobile_plugin_async("pickPhotos", json!({}))
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mobile_pick_upload_source(
+    documents: State<'_, Documents>,
+) -> Result<Option<serde_json::Value>, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("pickUploadSource", json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mobile_upload_files(
+    documents: State<'_, Documents>,
+    tree: String,
+    scan: String,
+    next: bool,
+    close: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let mut page: serde_json::Value = documents
+        .handle
+        .run_mobile_plugin_async(
+            "uploadFiles",
+            json!({"tree":tree, "scan":scan, "next":next, "close":close.unwrap_or(false)}),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    page["files"]
+        .as_array_mut()
+        .ok_or("source")?
+        .retain(|file| {
+            let Some(name) = file["name"].as_str() else {
+                return false;
+            };
+            is_supported_image_file(name)
+                && !name.contains("?vc=")
+                && (is_raw_file(name)
+                    || name.to_ascii_lowercase().ends_with(".jpg")
+                    || name.to_ascii_lowercase().ends_with(".jpeg"))
+        });
+    Ok(page)
+}
+
+#[tauri::command]
+pub async fn mobile_source_thumbnail(
+    app: tauri::AppHandle,
+    documents: State<'_, Documents>,
+    path: String,
+) -> Result<String, String> {
+    if let Ok(data) = documents
+        .handle
+        .run_mobile_plugin_async("sourceThumbnail", json!({"path":path}))
+        .await
+    {
+        return Ok(data);
+    }
+    // Many camera providers do not implement Android thumbnails for RAWs.
+    // Decode one file at a time in the private cache, outside the library.
+    let scratch = tempfile::tempdir_in(source_cache(&app)?).map_err(|e| e.to_string())?;
+    let photo = documents.copy_source(&path, scratch.path()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use crate::library::thumbnails::{generate_thumbnail_data, try_load_embedded_raw_preview};
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let _scratch = scratch;
+        let preview = if let Some(preview) = is_raw_file(&photo)
+            .then(|| try_load_embedded_raw_preview(&photo, 384))
+            .flatten()
+        {
+            preview
+        } else {
+            generate_thumbnail_data(&photo.to_string_lossy(), None, None, &app)
+                .map_err(|e| e.to_string())?
+        };
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 78)
+            .encode_image(&preview.thumbnail(384, 384).to_rgb8())
+            .map_err(|e| e.to_string())?;
+        Ok(STANDARD.encode(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

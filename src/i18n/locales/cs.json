@@ -28,6 +28,7 @@
       "removed": "Odebráno z alba „{{name}}“",
       "failed": "Album se nepodařilo aktualizovat"
     },
+    "collections": "Sbírky",
     "compare": {
       "choose": "Vyberte aktuální verzi. Druhá se uloží jako snímek.",
       "device": "Toto zařízení",

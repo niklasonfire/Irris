@@ -28,6 +28,7 @@
       "removed": "Pašalinta iš albumo „{{name}}“",
       "failed": "Nepavyko atnaujinti albumo"
     },
+    "collections": "Kolekcijos",
     "compare": {
       "choose": "Pasirinkite dabartinę versiją. Kita bus išsaugota kaip momentinė kopija.",
       "device": "Šis įrenginys",

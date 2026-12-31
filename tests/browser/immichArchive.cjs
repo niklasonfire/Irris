@@ -115,6 +115,7 @@ test('archive survives an offline restart, syncs and returns the last photo to t
   await button('Undo').waitFor();
   await button('a.jpg').waitFor({ state: 'hidden' });
   await page.reload();
+  await tap('Library');
   await tap('Archive');
   await button('a.jpg').waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), []);
@@ -150,10 +151,16 @@ test('trash names the Immich target, waits for confirmation and restores only th
   await dialog.getByRole('button', { name: 'Move to trash' }).tap();
   await button('Undo').waitFor();
   await button('a.jpg').waitFor({ state: 'hidden' });
+  await tap('Library');
+  await button('Trash').getByText('1', { exact: true }).waitFor();
   await tap('Trash');
   await tap('a.jpg');
   await tap('Restore');
   await button('a.jpg').waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Trash').getByText('0', { exact: true }).waitFor();
+  await tap('Photos');
+  await button('a.jpg').waitFor();
   await page.reload();
   await button('a.jpg').waitFor();
 });
@@ -193,6 +200,7 @@ test('moving a stack cover exposes the remaining version, not the removed cover'
   await button('Undo').waitFor();
   await button('original.jpg').waitFor();
   assert.equal(await button('cover.jpg').count(), 0);
+  await tap('Library');
   await tap('Trash');
   await button('cover.jpg').waitFor();
   assert.equal(await button('original.jpg').count(), 0);
@@ -212,7 +220,7 @@ test('after moving the last search result, Back leaves the results instead of an
   await button('Photos').waitFor();
   await page.evaluate(() => window.__handleAndroidBack());
   await page.getByRole('searchbox').waitFor();
-  await tap('Photos');
+  await tap('Library');
   await tap('Trash');
   await longPress(page, button('a.jpg'));
   await tap('Restore');
@@ -228,7 +236,7 @@ test('album keeps an archived photo, even when trash is unsupported or access is
   await page.getByRole('dialog', { name: 'More actions' }).getByRole('button', { name: 'Archive', exact: true }).tap();
   await button('Undo').last().waitFor();
   await tap('Close');
-  await tap('Albums');
+  await tap('Library');
   await tap('Travel');
   await tap('a.jpg');
   await tap('More');
@@ -242,6 +250,7 @@ test('album keeps an archived photo, even when trash is unsupported or access is
   assert.ok(await button('Archive').isDisabled());
   assert.ok(await button('Move to trash').isDisabled());
   await page.reload();
+  await tap('Library');
   await tap('Archive');
   await button('a.jpg').waitFor();
   await tap('Back');
@@ -273,7 +282,9 @@ test('offline trash is disabled and a denied archive replay restores the timelin
 for (const bottom of [24, 48]) {
   test('archive and restore at 320px with large German text and ' + bottom + 'px Android inset', async (t) => {
     const { page, button, tap } = await library(t, { bottom, language: 'de' });
-    await button('Archiv').waitFor();
+    await button('a.jpg').waitFor();
+    assert.equal(await button('Archiv').count(), 0);
+    assert.equal(await button('Papierkorb').count(), 0);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '125%';
     });
@@ -295,12 +306,14 @@ for (const bottom of [24, 48]) {
       if (process.env.ARCHIVE_CAPTURES)
         await page.screenshot({ path: process.env.ARCHIVE_CAPTURES + '/' + bottom + '-' + stage + '.png' });
     }
-    await check('gallery', 'Archiv', 'Papierkorb');
+    await check('gallery', 'Bibliothek');
     await tap('a.jpg');
     await tap('Mehr');
     await check('menu', 'Archivieren', 'In den Papierkorb');
     await tap('Archivieren');
     await button('a.jpg').waitFor({ state: 'hidden' });
+    await tap('Bibliothek');
+    await check('library', 'Archiv', 'Papierkorb');
     await tap('Archiv');
     await check('archive', 'a.jpg');
     await tap('a.jpg');
@@ -327,6 +340,8 @@ test('unarchiving a photo does not skip the next offset page', async (t) => {
     names: Array.from({ length: 97 }, (_, i) => 'p' + i),
     archived: true,
   });
+  await tap('Library');
+  await button('Archive').getByText('97', { exact: true }).waitFor();
   await tap('Archive');
   await tap('p0.jpg');
   await tap('More');
@@ -336,4 +351,6 @@ test('unarchiving a photo does not skip the next offset page', async (t) => {
   await page.mouse.move(160, 350);
   await page.mouse.wheel(0, 8000);
   await button('p96.jpg').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Archive').getByText('96', { exact: true }).waitFor();
 });

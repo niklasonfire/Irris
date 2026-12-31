@@ -154,18 +154,18 @@ test('the viewer shows album membership, including read-only albums, before and 
 
 test('adding a photo updates the album, its count and the viewer across reload', async (t) => {
   const { page, button } = await start(t, 48);
-  await button('Albums').tap();
-  await button('Prints').getByText('1', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Prints').getByText('1 photo', { exact: true }).waitFor();
   await button('Photos').tap();
   await button('lake.jpg').tap();
   await button('Album').tap();
   await button('Prints').tap();
   await page.getByText('Added to “Prints”').waitFor();
   await page.evaluate(() => window.__handleAndroidBack());
-  await button('Albums').tap();
-  await button('Prints').getByText('2', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Prints').getByText('2 photos', { exact: true }).waitFor();
   await page.reload();
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Prints').tap();
   await button('lake.jpg').tap();
   await button('Album').tap();
@@ -186,8 +186,8 @@ test('creation survives a denied assignment and the photo remains in the gallery
   assert.match(await error.innerText(), /Portfolio/);
   await page.reload();
   await button('peak.jpg').waitFor();
-  await button('Albums').tap();
-  await button('Portfolio').getByText('0', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Portfolio').getByText('0 photos', { exact: true }).waitFor();
 });
 
 test('mixed membership adds only missing photos, then undo restores the initial set', async (t) => {
@@ -205,13 +205,13 @@ test('mixed membership adds only missing photos, then undo restores the initial 
   await button('Prints').tap();
   await page.getByText('Added to “Prints”').waitFor();
   await page.reload();
-  await button('Albums').tap();
-  await button('Prints').getByText('2', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Prints').getByText('2 photos', { exact: true }).waitFor();
 });
 
 test('More removes only the open album membership and refreshes the open grid and album count', async (t) => {
   const { page, button } = await start(t);
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Travel').tap();
   await button('lake.jpg').tap();
   await button('More').tap();
@@ -221,7 +221,7 @@ test('More removes only the open album membership and refreshes the open grid an
   await button('peak.jpg').waitFor();
   await button('lake.jpg').waitFor({ state: 'hidden' });
   await button('Back').tap();
-  await button('Travel').getByText('1', { exact: true }).waitFor();
+  await button('Travel').getByText('1 photo', { exact: true }).waitFor();
   await page.reload();
   await button('lake.jpg').tap();
   await button('Album').tap();
@@ -261,14 +261,14 @@ test('two album changes made offline survive restart and refresh the pinned albu
   assert(await button('Create and add').isDisabled());
   await page.evaluate(() => window.__handleAndroidBack());
   await button('Close').tap();
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Travel').getByText('2 / 2', { exact: true }).waitFor();
   await page.evaluate(() => {
     localStorage.setItem('testOffline', 'false');
     window.dispatchEvent(new Event('online'));
   });
   await button('Travel').getByText('1 / 1', { exact: true }).waitFor();
-  await button('Prints').getByText('2', { exact: true }).waitFor();
+  await button('Prints').getByText('2 photos', { exact: true }).waitFor();
   await page.reload();
   await button('lake.jpg').tap();
   await button('Album').tap();
@@ -278,7 +278,7 @@ test('two album changes made offline survive restart and refresh the pinned albu
 
 test('revoked rights during replay report the rejected change and restore actual membership', async (t) => {
   const { page, button } = await start(t);
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Travel').tap();
   await button('lake.jpg').tap();
   await page.getByText('Travel · Archive').waitFor();
@@ -301,8 +301,8 @@ test('revoked rights during replay report the rejected change and restore actual
     .waitFor();
   await page.getByText('Travel · Archive').waitFor();
   await page.reload();
-  await button('Albums').tap();
-  await button('Travel').getByText('2', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Travel').getByText('2 photos', { exact: true }).waitFor();
 });
 
 for (const bottom of [24, 48]) {
@@ -347,8 +347,8 @@ test('creating a shared selection reports partial assignment and retries only th
   await button('Retry').tap();
   await page.getByText('Added to “Autumn”').waitFor();
   await page.reload();
-  await button('Albums').tap();
-  await button('Autumn').getByText('2', { exact: true }).waitFor();
+  await button('Library').tap();
+  await button('Autumn').getByText('2 photos', { exact: true }).waitFor();
 });
 
 test('the first offline picker can remove a known album without assuming unknown memberships', async (t) => {
@@ -408,7 +408,7 @@ test('an album containing only one stack member targets that member even if the 
     window.singleMember = true;
   });
   await page.reload();
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Prints').tap();
   await longPress(page, button('peak.jpg'));
   await button('More').tap();
@@ -424,7 +424,7 @@ test('selection on a second album page remains actionable while its membership r
   await page.evaluate(() => {
     window.splitPages = [];
   });
-  await button('Albums').tap();
+  await button('Library').tap();
   await button('Travel').tap();
   await button('peak.jpg').waitFor();
   await longPress(page, button('peak.jpg'));
@@ -435,4 +435,66 @@ test('selection on a second album page remains actionable while its membership r
   await page.evaluate(() => window.finishPage());
   await button('Favorite').tap();
   await page.getByText('Added to favorites').waitFor();
+});
+
+test('Library opens empty albums and returns through All at the same scroll position', async (t) => {
+  const { page, button } = await start(t);
+  await page.evaluate(() => {
+    const albums = Array.from({ length: 20 }, (_, i) => ({ id: String(i), albumName: 'Trip ' + i, ids: [] }));
+    localStorage.setItem('testServer', JSON.stringify(albums));
+  });
+  await page.reload();
+  await button('lake.jpg').waitFor();
+  await button('Library').tap();
+  await button('Trip 19').scrollIntoViewIfNeeded();
+  await button('Trip 19').getByText('0 photos').waitFor();
+  const original = await button('Trip 19').boundingBox();
+  await button('All · Albums').tap();
+  await button('Trip 19').scrollIntoViewIfNeeded();
+  const row = await button('Trip 19').boundingBox();
+  await button('Trip 19').tap();
+  await page.getByText('No images in this album.').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Back').waitFor();
+  assert.deepEqual(await button('Trip 19').boundingBox(), row);
+  await button('Back').tap();
+  await button('All · Albums').waitFor();
+  assert.deepEqual(await button('Trip 19').boundingBox(), original);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('lake.jpg').waitFor();
+});
+
+test('the Library tab returns to the overview from an album or another tab', async (t) => {
+  const { button } = await start(t);
+  await button('Library').tap();
+  await button('Travel').tap();
+  await button('peak.jpg').waitFor();
+  await button('Library').tap();
+  await button('All · Albums').waitFor();
+  await button('Travel').tap();
+  await button('Photos').tap();
+  await button('Library').tap();
+  await button('Travel').waitFor();
+});
+
+test('offline startup exposes the pinned album and archive, then restores the complete list', async (t) => {
+  const { page, button } = await start(t);
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'true');
+    localStorage.setItem('fixturePinned', 'travel');
+  });
+  await page.reload();
+  await button('Library').tap();
+  await button('Travel').getByText('2 / 2', { exact: true }).waitFor();
+  assert.equal(await button('Prints').count(), 0);
+  await button('Travel').tap();
+  await button('lake.jpg').waitFor();
+  await button('Back').tap();
+  await button('Archive').tap();
+  await button('Back').tap();
+  await page.evaluate(() => {
+    localStorage.setItem('testOffline', 'false');
+    window.dispatchEvent(new Event('online'));
+  });
+  await button('Prints').waitFor();
 });

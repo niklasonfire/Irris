@@ -788,7 +788,7 @@ for (const entry of ['gallery', 'album', 'search']) {
     await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
     const button = (name) => page.getByRole('button', { name, exact: true });
     if (entry === 'album') {
-      await button('Albums').tap();
+      await button('Library').tap();
       await button('Travel').tap();
     } else if (entry === 'search') {
       await button('Search').tap();

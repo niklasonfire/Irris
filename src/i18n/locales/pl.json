@@ -28,6 +28,7 @@
       "removed": "Usunięto z albumu „{{name}}”",
       "failed": "Nie udało się zaktualizować albumu"
     },
+    "collections": "Kolekcje",
     "compare": {
       "choose": "Wybierz bieżącą wersję. Druga zostanie zachowana jako migawka.",
       "device": "To urządzenie",

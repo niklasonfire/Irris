@@ -28,6 +28,7 @@
       "removed": "Borttaget från ”{{name}}”",
       "failed": "Det gick inte att uppdatera albumet"
     },
+    "collections": "Samlingar",
     "compare": {
       "choose": "Välj aktuell redigering. Den andra sparas som en ögonblicksbild.",
       "device": "Den här enheten",

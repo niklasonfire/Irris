@@ -28,6 +28,7 @@
       "removed": "Aus „{{name}}“ entfernt",
       "failed": "Album konnte nicht aktualisiert werden"
     },
+    "collections": "Sammlungen",
     "compare": {
       "choose": "Wähle die aktuelle Fassung. Die andere bleibt als Schnappschuss erhalten.",
       "device": "Dieses Gerät",

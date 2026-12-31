@@ -1,7 +1,6 @@
 import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import { localOriginals } from './gallery';
-import { ArchiveShortcuts, type Collection } from './ImmichArchive';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
@@ -44,7 +43,6 @@ interface Thumbnail {
 
 interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
-  openCollection: (collection: Collection) => void;
   timeline?: Timeline;
   selected: string | null;
   onSelect: (path: string | null) => void;
@@ -56,7 +54,6 @@ function nameOf(path: string) {
 
 export default function LocalLibrary({
   active: visible,
-  openCollection,
   timeline,
   selected,
   onSelect,
@@ -442,7 +439,6 @@ export default function LocalLibrary({
                       )}
                     </div>
                     {action}
-                    {timeline && <ArchiveShortcuts open={openCollection} />}
                     {uploads && (
                       <div className="mt-2">
                         <UploadButton queue={uploads} open={() => setShowUploads(true)} />

@@ -28,6 +28,7 @@
       "removed": "Removed from “{{name}}”",
       "failed": "Could not update album"
     },
+    "collections": "Collections",
     "compare": {
       "choose": "Choose the current edit. The other will be kept as a snapshot.",
       "device": "This device",

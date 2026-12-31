@@ -28,6 +28,7 @@
       "removed": "“{{name}}” albümünden çıkarıldı",
       "failed": "Albüm güncellenemedi"
     },
+    "collections": "Koleksiyonlar",
     "compare": {
       "choose": "Geçerli düzenlemeyi seçin. Diğeri anlık görüntü olarak saklanacak.",
       "device": "Bu cihaz",

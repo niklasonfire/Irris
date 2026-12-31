@@ -267,7 +267,7 @@ for (const entry of ['album', 'search']) {
   test(entry + ' selects only its results, then Back returns to the same photos', async (t) => {
     const { page, button } = await openLibrary(t);
     if (entry === 'album') {
-      await button('Albums').tap();
+      await button('Library').tap();
       await button('Travel').tap();
     } else {
       await button('Search').tap();
@@ -395,7 +395,7 @@ for (const bottom of [24, 48]) {
     });
     for (const entry of ['gallery', 'album', 'search']) {
       if (entry === 'album') {
-        await button('Alben').tap();
+        await button('Bibliothek').tap();
         await button('Travel').tap();
       } else if (entry === 'search') {
         await button('Suche').tap();
@@ -434,7 +434,7 @@ for (const entry of ['album', 'search']) {
     await page.evaluate(() => localStorage.setItem('ratings', JSON.stringify({ a: 2, b: -1, c: 4 })));
     await page.reload();
     if (entry === 'album') {
-      await button('Albums').tap();
+      await button('Library').tap();
       await button('Travel').tap();
     } else {
       await button('Search').tap();

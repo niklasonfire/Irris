@@ -28,6 +28,7 @@
       "removed": "Đã xóa khỏi “{{name}}”",
       "failed": "Không thể cập nhật album"
     },
+    "collections": "Bộ sưu tập",
     "compare": {
       "choose": "Chọn bản chỉnh sửa hiện tại. Bản kia sẽ được giữ dưới dạng ảnh chụp nhanh.",
       "device": "Thiết bị này",

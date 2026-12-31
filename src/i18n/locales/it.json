@@ -28,6 +28,7 @@
       "removed": "Rimozione da «{{name}}» completata",
       "failed": "Impossibile aggiornare l’album"
     },
+    "collections": "Raccolte",
     "compare": {
       "choose": "Scegli la versione corrente. L’altra verrà salvata come istantanea.",
       "device": "Questo dispositivo",

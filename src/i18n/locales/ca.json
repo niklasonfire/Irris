@@ -28,6 +28,7 @@
       "removed": "S’ha tret de «{{name}}»",
       "failed": "No s’ha pogut actualitzar l’àlbum"
     },
+    "collections": "Col·leccions",
     "compare": {
       "choose": "Tria la versió actual. L’altra es desarà com a instantània.",
       "device": "Aquest dispositiu",

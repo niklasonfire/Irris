@@ -28,6 +28,7 @@
       "removed": "已从“{{name}}”移除",
       "failed": "无法更新相册"
     },
+    "collections": "收藏集",
     "compare": {
       "choose": "选择当前编辑版本。另一版本将保留为快照。",
       "device": "此设备",

@@ -3,21 +3,25 @@ import { ImmichLibrary, LibraryHeader, connectionError, type ConnectionError, ty
 import { OfflineAlbum, type AlbumStatus } from './OfflineAlbum';
 import { Thumbnail } from './ImmichThumbnail';
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
-import { CloudAlert, CloudCheck, Images, LoaderCircle } from 'lucide-react';
+import type { AlbumEntry } from './Library';
+import { CloudAlert, CloudCheck, LoaderCircle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 
 interface Props {
-  timeline: Timeline;
+  timeline?: Timeline;
   active: boolean;
-  albumId?: string;
-  onSelect: (id?: string) => void;
+  album?: ImmichAlbum;
+  onSelect: (album: ImmichAlbum) => void;
+  back: () => void;
 }
 
-export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Props) {
+export function useImmichAlbums({ timeline, active, album, onSelect, back }: Props) {
+  const albumId = album?.id;
   const { t } = useTranslation();
-  const { scope, offline } = timeline;
+  const scope = timeline?.scope ?? '';
+  const offline = !!timeline?.offline;
   const albumRevision = useAlbumRevision(scope);
   const [remote, setRemote] = useState<ImmichAlbum[]>();
   const [saved, setSaved] = useState<Map<string, AlbumStatus>>();
@@ -28,10 +32,11 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
   for (const { album } of saved?.values() ?? []) {
     if (!known.has(album.id)) albums.push(album);
   }
-  const selected = albums.find((album) => album.id === albumId);
+  const selected = albums.find((album) => album.id === albumId) ?? album;
   const [error, setError] = useState<ConnectionError | 'mobile.album.storage'>();
 
   useEffect(() => {
+    if (!scope) return;
     let current = true;
     void invoke<AlbumStatus[]>('mobile_immich_offline_albums', { scope })
       .then((result) => {
@@ -45,7 +50,7 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
     };
   }, [scope, revision, timeline, albumRevision]);
   useEffect(() => {
-    if (!active || offline || error) return;
+    if (!scope || !active || offline || error) return;
     let current = true;
     void invoke<ImmichAlbum[]>('mobile_immich_albums', { scope })
       .then((result) => {
@@ -72,83 +77,63 @@ export default function ImmichAlbums({ timeline, active, albumId, onSelect }: Pr
       {t(error)} · {t('ui.errors.retry')}
     </button>
   );
-  if (error && (!saved || !albums.length)) return retry;
-  if (!saved || (!offline && !remote && !albums.length))
-    return (
-      <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto mt-12 animate-spin text-accent" />
-    );
-  if (!albums.length)
-    return <p className="p-gutter text-muted">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>;
+  const loading = !saved || (!offline && !remote && !albums.length);
+  const notice =
+    retry ||
+    (loading ? (
+      <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto my-6 animate-spin text-accent" />
+    ) : (
+      !albums.length && (
+        <p className="px-gutter text-muted">{t(offline ? 'immich.sync.offline' : 'library.folders.noAlbums')}</p>
+      )
+    ));
 
-  return (
-    <>
-      <div hidden={!!selected} className="h-full overflow-y-auto">
-        {retry}
-        <div className="grid grid-cols-2 gap-4 p-4 landscape:grid-cols-4">
-          {albums.map((album) => {
-            const status = saved.get(album.id);
-            const cover = status?.cover;
-            return (
-              <button
-                key={album.id}
-                onClick={() => onSelect(album.id)}
-                aria-label={album.albumName}
-                className="min-w-0 text-start"
-              >
-                <div className="overflow-hidden rounded-control">
-                  {cover ? (
-                    <Thumbnail scope={scope} photo={cover} offline={offline} />
-                  ) : !status && album.albumThumbnailAssetId ? (
-                    <Thumbnail
-                      scope={scope}
-                      offline={offline}
-                      photo={{ id: album.albumThumbnailAssetId, version: '', originalFileName: album.albumName }}
-                    />
-                  ) : (
-                    <div className="grid aspect-square place-items-center bg-control text-muted">
-                      <Images />
-                    </div>
-                  )}
-                </div>
-                <span className="mt-2 block truncate font-medium">{album.albumName}</span>
-                <span className="block text-sm text-muted">
-                  {status ? (
-                    <span className="flex items-center gap-1">
-                      {status.pending.length || status.missing.length ? (
-                        <CloudAlert size={16} className="text-accent" />
-                      ) : (
-                        <CloudCheck size={16} />
-                      )}
-                      {status.album.assetCount - status.pending.length} / {status.album.assetCount}
-                    </span>
-                  ) : (
-                    album.assetCount
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      {selected && (
-        <ImmichLibrary
-          key={selected.id}
-          timeline={timeline}
-          albumId={selected.id}
-          header={
-            <>
-              <LibraryHeader title={selected.albumName} onBack={() => onSelect()} />
-              <OfflineAlbum
-                scope={scope}
-                album={selected}
-                saved={saved.get(selected.id)}
-                offline={offline}
-                refresh={refresh}
-              />
-            </>
-          }
-        />
-      )}
-    </>
+  const entries = albums.map((album): AlbumEntry => {
+    const status = saved?.get(album.id);
+    const cover = status
+      ? status.cover
+      : album.albumThumbnailAssetId && {
+          id: album.albumThumbnailAssetId,
+          version: '',
+          originalFileName: album.albumName,
+        };
+    return {
+      id: album.id,
+      title: album.albumName,
+      count: album.assetCount,
+      cover: cover && <Thumbnail scope={scope} photo={cover} offline={offline} />,
+      status: status && (
+        <span className="flex items-center gap-1">
+          {status.pending.length || status.missing.length ? (
+            <CloudAlert size={16} className="text-accent" />
+          ) : (
+            <CloudCheck size={16} />
+          )}
+          {status.album.assetCount - status.pending.length} / {status.album.assetCount}
+        </span>
+      ),
+      open: () => onSelect(album),
+    };
+  });
+
+  const detail = selected && timeline && (
+    <ImmichLibrary
+      key={selected.id}
+      timeline={timeline}
+      albumId={selected.id}
+      header={
+        <>
+          <LibraryHeader title={selected.albumName} onBack={back} />
+          <OfflineAlbum
+            scope={scope}
+            album={selected}
+            saved={saved?.get(selected.id)}
+            offline={offline}
+            refresh={refresh}
+          />
+        </>
+      }
+    />
   );
+  return { entries, notice, detail };
 }

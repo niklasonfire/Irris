@@ -1,5 +1,4 @@
 import { invoke } from '@tauri-apps/api/core';
-import { Archive, Trash2 } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionFeedback } from './ImmichActionUI';
@@ -30,20 +29,6 @@ const archive = createImmichMutation<boolean>({
   valid: (value): value is boolean => typeof value === 'boolean',
   request: (scope, assetId, archived) => invoke<boolean>('mobile_immich_archive', { scope, assetId, archived }),
 });
-
-export function ArchiveShortcuts({ open }: { open: (collection: Collection) => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="mt-2 flex flex-wrap gap-2">
-      <button className="mode-button flex items-center gap-2" onClick={() => open('archive')}>
-        <Archive size={20} /> {t('mobile.organize.archive')}
-      </button>
-      <button className="mode-button flex items-center gap-2" onClick={() => open('trash')}>
-        <Trash2 size={20} /> {t('mobile.organize.trash')}
-      </button>
-    </div>
-  );
-}
 
 interface Update {
   photo: Photo;
@@ -130,14 +115,27 @@ function useArchiveState(timeline?: Timeline) {
     return updates.get(photo.id)?.archived ?? photo.archived;
   }
 
+  function belongs(update: Update, view: View) {
+    return update.trashed
+      ? view === 'trash'
+      : view === 'results' || view === (update.archived ? 'archive' : 'timeline');
+  }
+
+  function count(ids: Set<string>, view: Collection) {
+    let count = ids.size;
+    for (const [id, update] of updates) {
+      if (belongs(update, view)) {
+        if (!ids.has(id)) count++;
+      } else if (ids.has(id)) count--;
+    }
+    return count;
+  }
+
   function visible(photos: Photo[], view: View) {
     if (!updates.size) return photos;
     const items = new Map(photos.map((p) => [p.id, p]));
     for (const [id, update] of updates) {
-      const belongs = update.trashed
-        ? view === 'trash'
-        : view === 'results' || view === (update.archived ? 'archive' : 'timeline');
-      if (!belongs) items.delete(id);
+      if (!belongs(update, view)) items.delete(id);
       else if (view !== 'results' && !items.has(id)) items.set(id, update.photo);
     }
     return Array.from(items.values());
@@ -234,7 +232,7 @@ function useArchiveState(timeline?: Timeline) {
     });
     setBusy(false);
   }
-  return { busy, feedback, status, visible, visibleStacks, apply };
+  return { busy, feedback, status, count, visible, visibleStacks, apply };
 }
 
 const State = createContext<ReturnType<typeof useArchiveState> | null>(null);
@@ -246,6 +244,43 @@ export function ImmichArchive({ timeline, children }: { timeline?: Timeline; chi
 
 export function useArchive() {
   return useContext(State)!;
+}
+
+// Read the same account-filtered pages as the grid. Keeping only IDs lets us
+// apply queued changes and undo without retaining a second gallery in memory.
+export function useCollectionCount(timeline: Timeline | undefined, active: boolean, collection: Collection) {
+  const { count } = useArchive();
+  const [ids, setIds] = useState<Set<string>>();
+  const { scope, offline } = timeline ?? {};
+  useEffect(() => {
+    if (!scope || !active) return;
+    let current = true;
+    async function read() {
+      const result = new Set<string>();
+      for (let page = 1; current; page++) {
+        const { items, more } = await invoke<{ items: Photo[]; more: boolean }>('mobile_immich_page', {
+          scope,
+          page,
+          collection,
+        });
+        if (!current) return;
+        for (const item of items) result.add(item.id);
+        if (!more) {
+          setIds(result);
+          return;
+        }
+      }
+    }
+    void read().catch((reason) => {
+      if (!current) return;
+      setIds(undefined);
+      if (reason === 'offline' && !offline) window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+    });
+    return () => {
+      current = false;
+    };
+  }, [scope, offline, active, collection]);
+  return ids && count(ids, collection);
 }
 
 export function ArchiveFeedback() {

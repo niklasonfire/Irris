@@ -28,6 +28,7 @@
       "removed": "Verwijderd uit ‘{{name}}’",
       "failed": "Album bijwerken mislukt"
     },
+    "collections": "Verzamelingen",
     "compare": {
       "choose": "Kies de huidige bewerking. De andere blijft als momentopname bewaard.",
       "device": "Dit apparaat",

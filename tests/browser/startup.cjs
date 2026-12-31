@@ -241,7 +241,7 @@ test('the open album photo survives a network loss and Android network change', 
     window.finishConnect();
   });
   const button = buttons(page);
-  await button('Albums').click();
+  await button('Library').click();
   await button('Travel').click();
   await button('mountain.jpg').click();
   const dialog = page.getByRole('dialog', { name: 'mountain.jpg' });
@@ -301,7 +301,7 @@ test('the album list and its empty offline page recover after separate outages',
     window.finishConnect();
   });
   const button = buttons(page);
-  await button('Albums').click();
+  await button('Library').click();
   async function recover() {
     await page.getByText('Offline', { exact: true }).filter({ visible: true }).waitFor({ timeout: 1000 });
     await page.evaluate(() => {
@@ -377,4 +377,17 @@ test('neutral gallery buttons give visible press feedback', async (t) => {
   await page.mouse.down();
   await folder.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
   assert.notEqual(await color(), idle);
+});
+
+test('Library stays available after signing out without any Immich destinations', async (t) => {
+  const page = await start(t, 'offline');
+  await page.evaluate(() => localStorage.setItem('signedOut', 'true'));
+  await page.reload();
+  const button = buttons(page);
+  await button('local.jpg').waitFor();
+  await button('Library').tap();
+  await page.getByRole('heading', { name: 'Library', exact: true }).waitFor();
+  for (const name of ['Archive', 'Trash', 'All · Albums']) assert.equal(await button(name).count(), 0);
+  await button('Photos').tap();
+  await button('local.jpg').waitFor();
 });

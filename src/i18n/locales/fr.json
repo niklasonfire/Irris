@@ -28,6 +28,7 @@
       "removed": "Retrait de « {{name}} » effectué",
       "failed": "Échec de la mise à jour de l’album"
     },
+    "collections": "Collections",
     "compare": {
       "choose": "Choisissez la version actuelle. L’autre sera conservée comme instantané.",
       "device": "Cet appareil",

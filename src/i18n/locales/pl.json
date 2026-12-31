@@ -21,6 +21,23 @@
       "notOwned": "Możesz dodać do ulubionych tylko własne zdjęcia.",
       "failed": "Nie udało się zsynchronizować stanu ulubionych"
     },
+    "albumTarget": {
+      "new": "Nowy album",
+      "create": "Utwórz nowy album",
+      "choose": "Wybierz jako cel",
+      "none": "Bez albumu",
+      "photos": "Pokaż tylko w sekcji „Zdjęcia”.",
+      "confirm": "Przesłać zdjęcia?",
+      "local": "Tylko w telefonie {{number}} z {{total}}",
+      "original": "Oryginał zostanie przesłany do Immich. Plik pozostanie w telefonie.",
+      "originals": "Oryginały zostaną przesłane do Immich. Pliki pozostaną w telefonie.",
+      "one": "Następnie zdjęcie zostanie dodane do albumu „{{name}}”.",
+      "all": "Następnie wszystkie zdjęcia ({{total}}) zostaną dodane do albumu „{{name}}”.",
+      "upload": "Prześlij i dodaj ({{number}})",
+      "assign": "Dodawanie zdjęć do albumu",
+      "title": "Album „{{name}}”",
+      "unknown": "Nie potwierdzono utworzenia albumu. Wybierz album docelowy ponownie."
+    },
     "album": {
       "incomplete": "Niekompletne",
       "resume": "Wznów",

@@ -4,14 +4,16 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
+import type { TransferOptions } from './uploadQueue';
 import { ActionMenu } from './ImmichActionUI';
 
 export interface SelectionTools {
   devices?: ReadonlyMap<string, DevicePhoto>;
   unavailable?: Set<string>;
+  checksums?: Record<string, string>;
   tile?: (image: ImageFile) => ReactNode;
   actions: {
-    upload?: (paths: string[]) => void;
+    upload?: (paths: string[], options?: TransferOptions) => void;
     compose: (kind: MergeKind | 'collage', paths: string[], finish: () => void) => void;
   };
 }
@@ -21,6 +23,12 @@ export function selectionName(item: GalleryItem, local?: SelectionTools) {
   return path
     ? (local?.devices?.get(path)?.name ?? path.slice(path.lastIndexOf('/') + 1))
     : item.remote?.originalFileName;
+}
+
+export type SelectionOriginal = { path: string; name: string; checksum?: string };
+
+export function originalFiles(originals: SelectionOriginal[]) {
+  return Object.fromEntries(originals.map(({ path, name, checksum }) => [path, { name, checksum }]));
 }
 
 const merges = [
@@ -34,7 +42,7 @@ const merges = [
 export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTools, finish?: () => void) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<'collage' | 'merge' | 'choose' | 'upload'>();
-  if (!local || !finish) return { actions: [] };
+  if (!local || !finish) return { actions: [], originals: [] };
   const { compose, upload } = local.actions;
   const sources = items.flatMap((item) => {
     const file = displayLocal(item);
@@ -43,7 +51,9 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
     const device = local.devices?.get(path);
     const name = selectionName(item, local);
     const original = !item.cloud && !item.uncertainMatch && !file.is_virtual_copy && !path.includes('?vc=');
-    return [{ path, name, original, redacted: device?.original === false }];
+    return [
+      { path, name: name ?? path, checksum: local.checksums?.[path], original, redacted: device?.original === false },
+    ];
   });
   const originals = sources.filter(({ original }) => original);
   const needsAccess = originals.some(({ redacted }) => redacted);
@@ -88,6 +98,7 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
   }
   return {
     actions,
+    originals: upload && !needsAccess ? originals : [],
     dialog: dialog && (
       <ActionMenu
         remote={false}
@@ -127,7 +138,7 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
                 if (dialog === 'upload') {
                   if (!upload || needsAccess) return;
                   finish();
-                  upload(paths);
+                  upload(paths, { files: originalFiles(originals) });
                 } else if (dialog === 'merge') setDialog('choose');
                 else start('collage');
               }}

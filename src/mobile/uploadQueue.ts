@@ -77,7 +77,7 @@ export function copied(item: UploadItem) {
 }
 
 export function needsCopy(job: UploadJob) {
-  return job.stage && !job.items.every(copied);
+  return job.stage && !job.items.every((item) => confirmed(item) || copied(item));
 }
 
 export function createUploadQueue(upload: Upload, options: Options = {}) {
@@ -352,12 +352,19 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       if (closed) return;
       const reserved = reservedUploads(jobs);
       const additions: UploadItem[] = [];
+      const seen = new Set<string>();
       for (const path of paths) {
         const key = options.files?.[path]?.checksum ?? path;
-        if (reserved.has(key) || reserved.has(path)) continue;
-        const item: UploadItem = { path, status: 'queued' };
-        additions.push(item);
-        reserved.set(key, item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const prior = reserved.get(key) ?? reserved.get(path);
+        if (!prior) additions.push({ path, status: 'queued' });
+        else if (options.album) {
+          // A second destination can reuse an earlier confirmation. Never
+          // silently shrink an album selection to the non-reserved subset.
+          if (!confirmed(prior) || !prior.assetId) return;
+          additions.push({ path, status: 'existing', assetId: prior.assetId });
+        }
       }
       if (!additions.length) return;
       const job: UploadJob = {

@@ -465,3 +465,18 @@ test('a different checksum after restart blocks the whole staged job until the m
   await resumed.retryJob(saved.id);
   assert.deepEqual(sent, ['a', 'b']);
 });
+
+test('album-only jobs reuse confirmed assets from another grant without reading the originals', async () => {
+  const events = [];
+  const files = { card: { name: 'one', checksum: 'a' }, phone: { name: 'two', checksum: 'a' } };
+  const queue = createUploadQueue(
+    async (path) => {
+      events.push(path);
+      return { status: 'uploaded', assetId: 'original' };
+    },
+    { album: { add: async (id, assetId) => events.push([id, assetId]) } },
+  );
+  await queue.add(['card'], { files });
+  await queue.add(['phone'], { files, album: { id: 'existing', name: 'Trip', assets: ['remote'] } });
+  assert.deepEqual(events, ['card', ['existing', 'remote'], ['existing', 'original']]);
+});

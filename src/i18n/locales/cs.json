@@ -21,6 +21,23 @@
       "notOwned": "Mezi oblíbené můžete přidávat jen vlastní fotky.",
       "failed": "Oblíbené se nepodařilo synchronizovat"
     },
+    "albumTarget": {
+      "new": "Nové album",
+      "create": "Vytvořit nové album",
+      "choose": "Vybrat jako cíl",
+      "none": "Bez alba",
+      "photos": "Zobrazit pouze ve Fotkách.",
+      "confirm": "Nahrát fotky?",
+      "local": "{{number}} z {{total}} pouze v telefonu",
+      "original": "Tento originál se nahraje na Immich. Soubor zůstane v telefonu.",
+      "originals": "Tyto originály se nahrají na Immich. Soubory zůstanou v telefonu.",
+      "one": "Fotka se poté přidá do alba „{{name}}“.",
+      "all": "Všechny fotky ({{total}}) se poté přidají do alba „{{name}}“.",
+      "upload": "Nahrát a přidat ({{number}})",
+      "assign": "Přidávání fotek do alba",
+      "title": "Album „{{name}}“",
+      "unknown": "Vytvoření alba nebylo potvrzeno. Vyberte cílové album znovu."
+    },
     "album": {
       "incomplete": "Neúplné",
       "resume": "Pokračovat",

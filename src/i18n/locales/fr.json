@@ -274,6 +274,14 @@
       "pause": "Suspendre",
       "photos": "Voir dans Photos",
       "all": "Tous les transferts"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} déjà dans Immich",
+      "unknown": "État inconnu dans Immich",
+      "empty": "Aucun fichier sélectionné",
+      "none": "Aucun nouveau fichier",
+      "skip": "Les fichiers déjà dans Immich seront ignorés.",
+      "hint": "Les fichiers RAW et JPEG d’une même prise de vue partagent une vignette. Utilisez le filtre de format pour sélectionner un seul type de fichier."
     }
   }
 }

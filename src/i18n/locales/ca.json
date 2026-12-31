@@ -274,6 +274,14 @@
       "pause": "Posa en pausa",
       "photos": "Mostra a Fotos",
       "all": "Totes les transferències"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} ja a Immich",
+      "unknown": "Estat a Immich desconegut",
+      "empty": "Cap fitxer seleccionat",
+      "none": "Cap fitxer nou",
+      "skip": "S’ometran els fitxers que ja són a Immich.",
+      "hint": "Els fitxers RAW i JPEG d’una mateixa foto comparteixen mosaic. Utilitza el filtre de format per seleccionar un sol tipus de fitxer."
     }
   }
 }

@@ -275,6 +275,14 @@
       "pause": "Pausieren",
       "photos": "In Fotos ansehen",
       "all": "Alle Übertragungen"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} bereits in Immich",
+      "unknown": "Immich-Status unbekannt",
+      "empty": "Keine Dateien ausgewählt",
+      "none": "Keine neuen Dateien",
+      "skip": "Bereits in Immich vorhandene Dateien werden übersprungen.",
+      "hint": "RAW und JPEG derselben Aufnahme liegen auf einer Kachel. Mit dem Formatfilter wählst du nur einen Dateityp aus."
     }
   }
 }

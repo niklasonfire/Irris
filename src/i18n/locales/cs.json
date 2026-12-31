@@ -274,6 +274,14 @@
       "pause": "Pozastavit",
       "photos": "Zobrazit ve Fotkách",
       "all": "Všechny přenosy"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} už je v Immich",
+      "unknown": "Stav v Immich není znám",
+      "empty": "Nejsou vybrány žádné soubory",
+      "none": "Žádné nové soubory",
+      "skip": "Soubory, které už jsou v Immich, se přeskočí.",
+      "hint": "Soubory RAW a JPEG stejného snímku sdílejí jednu dlaždici. Filtrem formátu můžete vybrat jen jeden typ souboru."
     }
   }
 }

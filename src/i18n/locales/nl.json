@@ -274,6 +274,14 @@
       "pause": "Pauzeren",
       "photos": "Bekijken in Foto’s",
       "all": "Alle overdrachten"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} al in Immich",
+      "unknown": "Status in Immich onbekend",
+      "empty": "Geen bestanden geselecteerd",
+      "none": "Geen nieuwe bestanden",
+      "skip": "Bestanden die al in Immich staan, worden overgeslagen.",
+      "hint": "RAW en JPEG van dezelfde opname delen één tegel. Gebruik het formaatfilter om één bestandstype te selecteren."
     }
   }
 }

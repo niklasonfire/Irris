@@ -274,6 +274,14 @@
       "pause": "暂停",
       "photos": "在照片中查看",
       "all": "所有传输"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} 个已在 Immich 中",
+      "unknown": "Immich 状态未知",
+      "empty": "未选择文件",
+      "none": "没有新文件",
+      "skip": "将跳过 Immich 中已有的文件。",
+      "hint": "同一张照片的 RAW 和 JPEG 文件共用一个缩略图。可使用格式筛选器仅选择一种文件类型。"
     }
   }
 }

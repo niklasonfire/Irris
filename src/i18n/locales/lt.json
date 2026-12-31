@@ -274,6 +274,14 @@
       "pause": "Pristabdyti",
       "photos": "Rodyti nuotraukose",
       "all": "Visi perkėlimai"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} jau yra „Immich“",
+      "unknown": "Būsena „Immich“ nežinoma",
+      "empty": "Nepasirinkta jokių failų",
+      "none": "Naujų failų nėra",
+      "skip": "Failai, kurie jau yra „Immich“, bus praleisti.",
+      "hint": "To paties kadro RAW ir JPEG failai rodomi vienoje plytelėje. Formato filtru galite pasirinkti tik vieno tipo failus."
     }
   }
 }

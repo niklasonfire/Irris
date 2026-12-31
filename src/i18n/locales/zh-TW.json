@@ -274,6 +274,14 @@
       "pause": "暫停",
       "photos": "在相片中檢視",
       "all": "所有傳輸"
+    },
+    "uploadPairs": {
+      "existing": "已有 {{number}} 個在 Immich 中",
+      "unknown": "Immich 狀態不明",
+      "empty": "未選取檔案",
+      "none": "沒有新檔案",
+      "skip": "將略過 Immich 中已有的檔案。",
+      "hint": "同一張照片的 RAW 和 JPEG 檔案共用一張縮圖。可使用格式篩選器只選取一種檔案類型。"
     }
   }
 }

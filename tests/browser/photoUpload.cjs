@@ -3,10 +3,14 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { center, longPress } = require('./selectionGesture.cjs');
 
-function provider() {
-  const files = ['gleich.JPG', 'gleich.JPG', 'zweite.ARW', 'letzte.DNG'].map((name, i) => ({
+function provider({ pairs } = {}) {
+  const files = (
+    pairs
+      ? ['IMG.ARW', 'IMG.JPG', 'IMG.jpeg', 'IMG.NEF', 'solo.dng', 'last.jpg']
+      : ['gleich.JPG', 'gleich.JPG', 'zweite.ARW', 'letzte.DNG']
+  ).map((name, i) => ({
     name,
-    folder: 'DCIM/' + i,
+    folder: 'DCIM/' + (pairs ? Math.floor(i / 2) : i),
     path: 'source:' + i,
     size: (i + 1) * 1024 * 1024,
   }));
@@ -42,6 +46,15 @@ function provider() {
         case 'mobile_upload_files':
           if (args.tree === 'content://external/camera') return { files: phone, more: false };
           return { files: args.next ? files.slice(2) : files.slice(0, 2), more: !args.next };
+        case 'mobile_immich_check_source': {
+          const index = [...files, ...phone].findIndex((file) => file.path === args.path);
+          if (args.scope !== 'owner' || index < 0) throw 'unexpected source';
+          return {
+            checksum: String(index).repeat(40),
+            size: files[index]?.size,
+            existing: args.online ? window.allPresent || (pairs && [0, 5].includes(index)) || false : null,
+          };
+        }
         case 'mobile_source_thumbnail':
           return canvas.toDataURL('image/jpeg').split(',')[1];
         case 'mobile_import_document':
@@ -60,6 +73,7 @@ function provider() {
         case 'mobile_immich_upload_original': {
           const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           window.calls.push(args.path);
+          if (args.checksum !== String(index).repeat(40)) throw 'changed';
           if (window.missing && !sessionStorage.getItem([args.scope, args.stagedJob, args.path].join('/')))
             throw 'source';
           const photo = {
@@ -257,4 +271,49 @@ test('card copy controls and permission recovery stay reachable at 320px with la
     await text('Übertragungen').waitFor();
     await page.close();
   }
+});
+
+test('RAW and JPEG share one tile per folder, only the new files in the chosen format reach Immich', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { pairs: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('6 Dateien · 2 bereits in Immich').waitFor();
+  await page.getByText('4 Dateien ausgewählt · 14 MB').waitFor();
+  assert.equal(await page.getByText('RAW + JPEG', { exact: true }).count(), 1);
+  await button('RAW').tap();
+  await page.getByText('3 Dateien · 1 bereits in Immich').waitFor();
+  await page.getByText('2 Dateien ausgewählt · 9 MB').waitFor();
+  await button('solo.dng').tap();
+  await button('JPEG').tap();
+  await page.getByText('2 Dateien ausgewählt · 5 MB').waitFor();
+  await button('Keine').tap();
+  assert.ok(await button('Weiter').isDisabled());
+  await button('Alle neuen').tap();
+  await button('Alle').tap();
+  await page.getByText('3 Dateien ausgewählt · 9 MB').waitFor();
+  await button('Weiter').tap();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByText('3 Dateien ausgewählt · 9 MB').waitFor();
+  await button('JPEG').tap();
+  await button('Weiter').tap();
+  await button('2 Dateien hochladen').tap();
+  await page.getByText('Upload bestätigt', { exact: true }).filter({ visible: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:1', 'source:2']);
+  await button('In Fotos ansehen').tap();
+  await page.evaluate(() => {
+    window.allPresent = true;
+  });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('6 Dateien · 6 bereits in Immich').waitFor();
+  await page.getByText('Keine neuen Dateien').waitFor();
+  assert.ok(await button('Weiter').isDisabled());
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Fotos').waitFor();
 });

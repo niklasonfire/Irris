@@ -274,6 +274,14 @@
       "pause": "Wstrzymaj",
       "photos": "Pokaż w Zdjęciach",
       "all": "Wszystkie zadania"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} już w Immich",
+      "unknown": "Stan w Immich nieznany",
+      "empty": "Nie wybrano plików",
+      "none": "Brak nowych plików",
+      "skip": "Pliki, które są już w Immich, zostaną pominięte.",
+      "hint": "Pliki RAW i JPEG tego samego zdjęcia są na jednym kafelku. Użyj filtra formatu, aby wybrać tylko jeden typ pliku."
     }
   }
 }

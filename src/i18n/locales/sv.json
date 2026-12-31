@@ -274,6 +274,14 @@
       "pause": "Pausa",
       "photos": "Visa i Foton",
       "all": "Alla överföringar"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} finns redan i Immich",
+      "unknown": "Okänd status i Immich",
+      "empty": "Inga filer valda",
+      "none": "Inga nya filer",
+      "skip": "Filer som redan finns i Immich hoppas över.",
+      "hint": "RAW och JPEG från samma bild visas i en ruta. Använd formatfiltret för att välja bara en filtyp."
     }
   }
 }

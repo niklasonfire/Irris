@@ -274,6 +274,14 @@
       "pause": "Pausar",
       "photos": "Ver em Fotos",
       "all": "Todas as transferências"
+    },
+    "uploadPairs": {
+      "existing": "{{number}} já no Immich",
+      "unknown": "Estado no Immich desconhecido",
+      "empty": "Nenhum arquivo selecionado",
+      "none": "Nenhum arquivo novo",
+      "skip": "Os arquivos que já estão no Immich serão ignorados.",
+      "hint": "Os arquivos RAW e JPEG da mesma foto compartilham uma miniatura. Use o filtro de formato para selecionar apenas um tipo de arquivo."
     }
   }
 }

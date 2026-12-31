@@ -92,7 +92,13 @@ export function useGalleryViewport(
     const offset = body.current!.offsetTop;
     if (old && (old.layout !== layout || old.offset !== offset || old.screenY !== screenY)) {
       // The DOM may have scrolled before React receives the next scroll event.
-      const top = node.scrollTop - old.offset;
+      // Removing controls can already have clamped scrollTop at the last row.
+      // Keep its measured position instead of subtracting the lost height twice.
+      const current = node.scrollTop - old.offset;
+      const top =
+        offset < old.offset && node.scrollTop + node.clientHeight >= node.scrollHeight - 1
+          ? Math.max(view.top, current)
+          : current;
       // Keep the same photo at its screen offset when pages, checksums or column counts change.
       const photo = old.layout.rows[rowAt(old.layout.rows, top)]?.photos[0];
       const key = photo?.local?.path ?? photo?.key;

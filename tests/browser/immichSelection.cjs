@@ -103,6 +103,8 @@ function installBackend({ local, paged, many, language = 'en' }) {
         case 'mobile_immich_unpin':
           window.pinned = window.pinned.filter((id) => id !== args.assetId);
           return;
+        case 'mobile_immich_transfer_wifi':
+          return true;
         case 'mobile_immich_upload_original':
           window.uploads.push([args.scope, args.path]);
           return { photo: { ...items[0], id: 'uploaded' }, existing: false };

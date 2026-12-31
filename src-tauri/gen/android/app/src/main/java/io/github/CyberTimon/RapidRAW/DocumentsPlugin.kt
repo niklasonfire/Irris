@@ -116,6 +116,12 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   fun deviceChecksums(invoke: Invoke) = media.checksums(invoke)
 
   @Command
+  fun copyDevice(invoke: Invoke) = run(invoke) {
+    val args = invoke.getArgs()
+    media.copy(args.getString("path"), File(args.getString("directory")))
+  }
+
+  @Command
   fun pickPhotos(invoke: Invoke) {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
       addCategory(Intent.CATEGORY_OPENABLE)

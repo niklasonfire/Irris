@@ -82,7 +82,7 @@
              adjustments::lut_processing::list_luts,
              adjustments::lut_processing::import_luts,
              adjustments::lut_processing::remove_lut,
-@@ -690,6 +713,26 @@
+@@ -690,6 +713,30 @@
              platform::viewer_window::release_viewer_video,
              render::commands::sample_preview_area,
              platform::android::resolve_android_content_uri_name,
@@ -94,6 +94,10 @@
 +            platform::documents::mobile_device_image,
 +            #[cfg(target_os = "android")]
 +            platform::documents::mobile_device_checksums,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_device_sources,
++            #[cfg(target_os = "android")]
++            platform::documents::mobile_device_release,
 +            #[cfg(target_os = "android")]
 +            platform::documents::mobile_pick_folder,
 +            #[cfg(target_os = "android")]

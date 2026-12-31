@@ -99,7 +99,19 @@
     "selection": {
       "count": "{{number}}장 선택됨",
       "hint": "사진을 탭하여 선택하세요.",
-      "mixed": "일부만 즐겨찾기에 포함됨"
+      "mixed": "일부만 즐겨찾기에 포함됨",
+      "localOnly": "기기에만 있음",
+      "inImmich": "Immich에 {{number}}장",
+      "local": "로컬 {{number}}장",
+      "unchanged": "{{number}}장 변경 없음",
+      "immichOnly": "이 작업에는 식별된 Immich 사진이 필요합니다. 사용 가능한 도구는 ‘더 보기’에서 확인하세요.",
+      "changeOnly": "Immich 사진만 변경",
+      "keep": "목록에 있는 Immich 사본만 변경됩니다. 기기의 원본과 다른 버전은 유지됩니다.",
+      "upload": "원본 업로드",
+      "tools": "HDR, 파노라마 등",
+      "toImmich": "기기에서 Immich로 {{number}}장",
+      "available": "기기에서 {{number}}장 사용 가능",
+      "unclear": "{{number}}장 미확인"
     },
     "storage": {
       "exportPair": "사진과 .rrdata 내보내기",

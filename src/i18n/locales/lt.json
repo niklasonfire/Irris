@@ -99,7 +99,19 @@
     "selection": {
       "count": "Pasirinkta {{number}}",
       "hint": "Bakstelėkite norimas pasirinkti nuotraukas.",
-      "mixed": "Tik dalis yra mėgstamos"
+      "mixed": "Tik dalis yra mėgstamos",
+      "localOnly": "Tik įrenginyje",
+      "inImmich": "{{number}} „Immich“",
+      "local": "{{number}} vietinių",
+      "unchanged": "{{number}} nekeičiama",
+      "immichOnly": "Šiam veiksmui reikia aiškiai nustatytos „Immich“ nuotraukos. Įrankius rasite skiltyje „Daugiau“.",
+      "changeOnly": "Keisti tik „Immich“ nuotraukas",
+      "keep": "Bus pakeistos tik nurodytos „Immich“ kopijos. Įrenginio originalai ir kitos versijos liks.",
+      "upload": "Įkelti originalus",
+      "tools": "HDR, panorama ir kt.",
+      "toImmich": "{{number}} iš telefono į „Immich“",
+      "available": "{{number}} pasiekiama įrenginyje",
+      "unclear": "{{number}} neatpažinta"
     },
     "storage": {
       "exportPair": "Eksportuoti nuotrauką ir .rrdata",

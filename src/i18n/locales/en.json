@@ -100,7 +100,19 @@
     "selection": {
       "count": "{{number}} selected",
       "hint": "Tap photos to select them.",
-      "mixed": "Mixed favorites"
+      "mixed": "Mixed favorites",
+      "localOnly": "Only on device",
+      "inImmich": "{{number}} in Immich",
+      "local": "{{number}} local",
+      "unchanged": "{{number}} unchanged",
+      "immichOnly": "This action needs an identified Immich photo. See More for available tools.",
+      "changeOnly": "Change only Immich photos",
+      "keep": "Only the listed Immich copies will change. Device originals and other versions are kept.",
+      "upload": "Upload originals",
+      "tools": "HDR, panorama and more",
+      "toImmich": "{{number}} from device to Immich",
+      "available": "{{number}} available on device",
+      "unclear": "{{number}} unidentified"
     },
     "storage": {
       "exportPair": "Export photo and .rrdata",

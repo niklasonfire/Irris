@@ -62,11 +62,13 @@ export function ActionFeedback({ message, error, failed, undo, retry }: ActionNo
 
 export function ActionMenu({
   name,
+  remote = true,
   title,
   close,
   children,
 }: {
   name: string;
+  remote?: boolean;
   title?: string;
   close: () => void;
   children: React.ReactNode;
@@ -110,7 +112,8 @@ export function ActionMenu({
           </button>
         </div>
         <p className="mb-1 border-b border-line pb-3 text-sm text-muted [overflow-wrap:anywhere]">
-          {name} · {'Immich'}
+          {name}
+          {remote && ' · Immich'}
         </p>
         {children}
       </div>

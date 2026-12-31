@@ -1,5 +1,5 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
-import type { Photo } from './ImmichThumbnail';
+import type { GalleryItem } from './gallery';
 
 interface Range {
   start: string;
@@ -13,13 +13,12 @@ function selectableTile(target: EventTarget | null) {
 
 export function useSelectionGesture(
   grid: RefObject<HTMLDivElement | null>,
-  photos: Photo[],
+  photos: GalleryItem[],
   picked: Set<string> | undefined,
   setPicked: (next?: Set<string>) => void,
-  disabled: boolean,
 ) {
   const [entering, setEntering] = useState(false);
-  const positions = useMemo(() => new Map(photos.map(({ id }, index) => [id, index])), [photos]);
+  const positions = useMemo(() => new Map(photos.map(({ key }, index) => [key, index])), [photos]);
   const currentPicks = useEffectEvent(() => picked);
   const begin = useEffectEvent((start: string) => {
     if (!positions.has(start)) return;
@@ -34,14 +33,13 @@ export function useSelectionGesture(
     // Always reconstruct from the original picks, including when reversing past the start.
     const next = new Set(before);
     for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-      if (before?.has(start)) next.delete(photos[i].id);
-      else next.add(photos[i].id);
+      if (before?.has(start)) next.delete(photos[i].key);
+      else next.add(photos[i].key);
     }
     setPicked(next);
   });
 
   useLayoutEffect(() => {
-    if (disabled) return;
     const node = grid.current!;
     let finish: ((cancel?: boolean) => void) | undefined;
 
@@ -171,6 +169,6 @@ export function useSelectionGesture(
       node.removeEventListener('touchstart', start);
       window.removeEventListener('mobile-back', stop);
     };
-  }, [grid, disabled, setPicked]);
+  }, [grid, setPicked]);
   return entering;
 }

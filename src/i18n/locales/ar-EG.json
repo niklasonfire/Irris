@@ -99,7 +99,19 @@
     "selection": {
       "count": "تم تحديد {{number}}",
       "hint": "اضغط على الصور لتحديدها.",
-      "mixed": "بعض الصور في المفضلة"
+      "mixed": "بعض الصور في المفضلة",
+      "localOnly": "على الجهاز فقط",
+      "inImmich": "{{number}} في Immich",
+      "local": "{{number}} محليًا",
+      "unchanged": "{{number}} دون تغيير",
+      "immichOnly": "هذا الإجراء متاح لصور Immich المحددة بوضوح. تجد الأدوات المتاحة ضمن «المزيد».",
+      "changeOnly": "تغيير صور Immich فقط",
+      "keep": "ستتغير نُسخ Immich المدرجة فقط. ستبقى الملفات الأصلية على الجهاز والإصدارات الأخرى كما هي.",
+      "upload": "رفع الملفات الأصلية",
+      "tools": "HDR وبانوراما والمزيد",
+      "toImmich": "{{number}} من الهاتف إلى Immich",
+      "available": "{{number}} على الجهاز",
+      "unclear": "{{number}} غير محددة"
     },
     "storage": {
       "exportPair": "تصدير الصورة وملف ‎.rrdata",

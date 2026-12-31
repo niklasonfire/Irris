@@ -99,7 +99,19 @@
     "selection": {
       "count": "{{number}} seçildi",
       "hint": "Seçmek için fotoğraflara dokunun.",
-      "mixed": "Yalnızca bazıları favori"
+      "mixed": "Yalnızca bazıları favori",
+      "localOnly": "Yalnızca cihazda",
+      "inImmich": "{{number}} Immich’te",
+      "local": "{{number}} yerel",
+      "unchanged": "{{number}} değişmeyecek",
+      "immichOnly": "Bu işlem için Immich fotoğrafı kesin olarak belirlenmelidir. Kullanılabilir araçlar için “Daha fazla”ya bakın.",
+      "changeOnly": "Yalnızca Immich fotoğraflarını değiştir",
+      "keep": "Yalnızca listelenen Immich kopyaları değişecek. Cihazdaki orijinaller ve diğer sürümler korunacak.",
+      "upload": "Orijinalleri yükle",
+      "tools": "HDR, panorama ve daha fazlası",
+      "toImmich": "{{number}} telefondan Immich’e",
+      "available": "{{number}} cihazda kullanılabilir",
+      "unclear": "{{number}} tanımlanamadı"
     },
     "storage": {
       "exportPair": "Fotoğrafı ve .rrdata dosyasını dışa aktar",

@@ -101,6 +101,13 @@ function installBackend() {
           if (window.holdScan) await new Promise((resolve) => (window.finishScan = resolve));
           if (window.slow) await new Promise((resolve) => setTimeout(resolve, 650));
           return { 1: window.cameraChecksum ?? checksum };
+        case 'mobile_device_sources':
+          window.staged = args.paths;
+          if (window.access === 'denied') throw Error('revoked');
+          return { token: 'session', paths: ['/cache/camera.jpg'] };
+        case 'mobile_device_release':
+          window.released = args.token;
+          return;
         case 'mobile_device_image':
           if (window.failure === 'tile') window.failedTile = true;
           if (window.failure === (args.preview ? 'preview' : 'tile')) throw Error('unavailable');
@@ -476,5 +483,29 @@ test('favorites use the matched Immich asset, never a local path or a device id'
   await favorite.click();
   await page.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.favorite), { scope: 'photos', assetId: 'one', favorite: true });
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
+test('device composition uses a temporary copy only for the open tool and handles revoked access', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: 'android' };
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('camera.jpg').press('Shift+Space');
+  await button('More').click();
+  await button('Frame Editor').click();
+  await button('Close').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.staged), ['device:1:1']);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.waitForFunction(() => window.released === 'session');
+  await button('More').click();
+  await page.evaluate(() => {
+    window.access = 'denied';
+  });
+  await button('Frame Editor').click();
+  await page.getByRole('alert').waitFor();
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });

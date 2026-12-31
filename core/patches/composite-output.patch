@@ -1,0 +1,15 @@
+--- a/src-tauri/src/merge/output.rs
++++ b/src-tauri/src/merge/output.rs
+@@ -164,6 +164,12 @@
+     let parent_dir = first_path
+         .parent()
+         .ok_or_else(|| "Could not determine the folder of the first image.".to_string())?;
++    // Never save a merge or collage beside an ephemeral device source.
++    #[cfg(target_os = "android")]
++    let library = crate::platform::android::get_android_internal_library_root()?;
++    #[cfg(target_os = "android")]
++    let parent_dir =
++        if parent_dir.starts_with(&library) { parent_dir } else { library.as_path() };
+     let stem = first_path
+         .file_stem()
+         .map(|s| s.to_string_lossy().into_owned())

@@ -2,7 +2,7 @@ use super::android::{get_android_internal_library_root, resolve_android_content_
 use crate::decode::formats::is_supported_image_file;
 use crate::metadata::sidecar::{ImageMetadata, get_primary_sidecar_path, parse_sidecar};
 use serde_json::json;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::{
     Manager, State, Wry,
     plugin::{Builder, PluginHandle, TauriPlugin},
@@ -14,12 +14,79 @@ pub struct Documents {
 }
 
 impl Documents {
+    pub(crate) async fn copy_device(
+        &self,
+        path: &str,
+        directory: &Path,
+    ) -> Result<PathBuf, String> {
+        let name: String = self
+            .handle
+            .run_mobile_plugin_async("copyDevice", json!({"path": path, "directory": directory}))
+            .await
+            .map_err(|e| e.to_string())?;
+        if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())
+            || !is_supported_image_file(&name)
+            || name.contains("?vc=")
+        {
+            return Err("Invalid device photo".into());
+        }
+        Ok(directory.join(name))
+    }
+
     pub(crate) async fn unmetered_wifi(&self) -> bool {
         self.handle
             .run_mobile_plugin_async("unmeteredWifi", json!({}))
             .await
             .unwrap_or(false)
     }
+}
+
+// Keep source files out of the media library. A killed process may leave a
+// session behind, so the first use in a new process clears this private cache.
+fn source_cache(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    static INITIALIZE: std::sync::Once = std::sync::Once::new();
+    let root = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("selection");
+    INITIALIZE.call_once(|| {
+        let _ = std::fs::remove_dir_all(&root);
+    });
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root)
+}
+
+#[tauri::command]
+pub async fn mobile_device_sources(
+    app: tauri::AppHandle,
+    documents: State<'_, Documents>,
+    paths: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    let root = source_cache(&app)?;
+    let staging = tempfile::tempdir_in(&root).map_err(|e| e.to_string())?;
+    let token = Uuid::new_v4().to_string();
+    let folder = root.join(&token);
+    let mut files = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        let child = index.to_string();
+        let directory = staging.path().join(&child);
+        std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
+        let file = documents.copy_device(path, &directory).await?;
+        files.push(
+            folder
+                .join(child)
+                .join(file.file_name().ok_or("Missing name")?),
+        );
+    }
+    std::fs::rename(staging.path(), folder).map_err(|e| e.to_string())?;
+    Ok(json!({"token":token, "paths":files}))
+}
+
+#[tauri::command]
+pub async fn mobile_device_release(app: tauri::AppHandle, token: String) -> Result<(), String> {
+    let token = Uuid::parse_str(&token).map_err(|e| e.to_string())?;
+    std::fs::remove_dir_all(source_cache(&app)?.join(token.to_string())).map_err(|e| e.to_string())
 }
 
 pub fn plugin() -> TauriPlugin<Wry> {

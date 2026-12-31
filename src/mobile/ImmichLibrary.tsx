@@ -3,7 +3,7 @@ import { useFavoriteRejections } from './immichFavorites';
 import { useAlbumRevision } from './albumMembership';
 import { ArchiveFeedback, ArchiveView, useArchive, type Collection } from './ImmichArchive';
 import { useImmichSelection } from './ImmichSelection';
-import type { DevicePhoto } from './DeviceAlbums';
+import type { SelectionTools } from './SelectionTools';
 import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
@@ -15,7 +15,7 @@ import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import clsx from 'clsx';
-import { Cloud, LoaderCircle, Layers, ChevronDown } from 'lucide-react';
+import { CloudOff, LoaderCircle, Layers, ChevronDown } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -138,16 +138,13 @@ export function ImmichLibrary({
 }: {
   header?: ReactNode;
   timeline?: Timeline;
-  local?: {
+  local?: SelectionTools & {
     images?: ImageFile[];
-    devices?: ReadonlyMap<string, DevicePhoto>;
     checksums: Record<string, string>;
     cached?: Set<string>;
-    unavailable?: Set<string>;
     scanning?: boolean;
     preview: (photo: Photo | string) => LocalPreview | undefined;
     selected: string | null;
-    selecting: boolean;
     inert: boolean;
     open: (path: string | null) => void;
     failed: () => void;
@@ -402,7 +399,7 @@ export function ImmichLibrary({
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const dayLabel = useMemo(() => dayLabels(i18n.language, today), [i18n.language, today]);
   const items = useMemo(() => {
-    const merged = mergeGallery(
+    return mergeGallery(
       local?.images ?? [],
       local?.checksums ?? {},
       archive.visible(result.items, view),
@@ -411,35 +408,32 @@ export function ImmichLibrary({
       local?.unavailable,
       local?.devices,
     );
-    return local?.selecting ? merged.filter((item) => item.local) : merged;
   }, [
     local?.devices,
     local?.images,
     local?.checksums,
     local?.cached,
     local?.unavailable,
-    local?.selecting,
     result.items,
     view,
     archive,
     stacks,
   ]);
   const days = useMemo(() => (search?.kind === 'smart' ? new Map([['', items]]) : groupDays(items)), [items, search]);
-  const selection = useImmichSelection(days, grid, !!local?.selecting);
+  const selection = useImmichSelection(days, grid, local);
   const viewport = useGalleryViewport(grid, days, columns, pinch, selection.hideControls);
   const { range, direction, rows } = viewport;
-  const showTimeRail = !local?.selecting && !selection.selecting && months.length > 1;
+  const showTimeRail = !selection.selecting && months.length > 1;
   useEffect(() => {
-    if (local?.selecting) return;
     const windowRows = range(0, hashScreens);
     if (direction < 0) windowRows.reverse();
     return preparePlaceholders(
       windowRows.flatMap((row) => row.photos.map((item) => (displayLocal(item) ? null : item.remote?.thumbhash))),
     );
-  }, [range, direction, local?.selecting]);
+  }, [range, direction]);
   const offline = timeline?.offline;
   useEffect(() => {
-    if (local?.selecting || !rows.length) return;
+    if (!rows.length) return;
     // Mounted canvases already cover one screen on each side. Fetch the next two without decoding.
     const extra = range(1, 3).filter((row) => row.top < rows[0].top || row.top > rows[rows.length - 1].top);
     if (direction < 0) extra.reverse();
@@ -453,11 +447,10 @@ export function ImmichLibrary({
       }
     }
     return () => requests.forEach((request) => request.release?.());
-  }, [scope, range, direction, rows, local?.scanning, local?.selecting, offline]);
+  }, [scope, range, direction, rows, local?.scanning, offline]);
   useEffect(() => {
-    if (!local?.selecting && result.more && !failed && !busy && viewport.nearEnd)
-      void load(result.month, result.page + 1);
-  }, [result, failed, busy, load, local?.selecting, viewport.nearEnd]);
+    if (result.more && !failed && !busy && viewport.nearEnd) void load(result.month, result.page + 1);
+  }, [result, failed, busy, load, viewport.nearEnd]);
 
   useLayoutEffect(() => {
     const month = pendingMonth.current;
@@ -569,11 +562,7 @@ export function ImmichLibrary({
                     {t(failed.message)} · {t('ui.errors.retry')}
                   </button>
                 )}
-                {local && (
-                  <div className={local.selecting ? 'contents' : undefined} inert={selection.selecting}>
-                    {!selection.hideControls && local.toolbar}
-                  </div>
-                )}
+                {local && <div inert={selection.selecting}>{!selection.hideControls && local.toolbar}</div>}
                 {!items.length && !result.more && (!local || local.images) && (
                   <p className="p-gutter text-muted">
                     {t(
@@ -607,14 +596,14 @@ export function ImmichLibrary({
                       >
                         {photos.map((item) => {
                           const { key, cloud, remote: photo } = item;
-                          const image = local?.selecting ? item.local : displayLocal(item);
+                          const image = displayLocal(item);
                           return (
                             <div
                               className="relative aspect-square select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
                               key={key}
                               data-key={key}
                               data-remote={photo?.id}
-                              data-selectable={!local?.selecting && !item.uncertainMatch ? photo?.id : undefined}
+                              data-selectable={key}
                             >
                               <div inert={selection.selecting} aria-hidden={selection.selecting}>
                                 {image
@@ -635,16 +624,16 @@ export function ImmichLibrary({
                                       </button>
                                     )}
                               </div>
-                              {cloud && (
-                                <Cloud
-                                  aria-label={t('immich.settings.title')}
+                              {timeline && !cloud && image && (
+                                <CloudOff
+                                  aria-label={t('mobile.selection.localOnly')}
                                   role="img"
                                   size={23}
                                   className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
                                 />
                               )}
                               {selection.tile(item)}
-                              {photo && !selection.selecting && !local?.selecting && stacks.has(photo.id) && (
+                              {photo && !selection.selecting && stacks.has(photo.id) && (
                                 <button
                                   aria-label={t('mobile.versions.stack')}
                                   className="absolute end-0 top-0 icon-button"

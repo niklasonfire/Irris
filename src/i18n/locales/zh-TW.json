@@ -99,7 +99,19 @@
     "selection": {
       "count": "已選取 {{number}} 張",
       "hint": "輕觸相片以選取。",
-      "mixed": "已將部分相片加入收藏"
+      "mixed": "已將部分相片加入收藏",
+      "localOnly": "僅在裝置上",
+      "inImmich": "Immich 中有 {{number}} 張",
+      "local": "本機 {{number}} 張",
+      "unchanged": "{{number}} 張保持不變",
+      "immichOnly": "此操作需要明確識別 Immich 相片。請在「更多」中查看可用工具。",
+      "changeOnly": "只變更 Immich 相片",
+      "keep": "只會變更列出的 Immich 副本。裝置上的原始檔與其他版本會保留。",
+      "upload": "上傳原始檔",
+      "tools": "HDR、全景等",
+      "toImmich": "從手機上傳 {{number}} 張至 Immich",
+      "available": "裝置上有 {{number}} 張可用",
+      "unclear": "{{number}} 張未識別"
     },
     "storage": {
       "exportPair": "匯出照片與 .rrdata",

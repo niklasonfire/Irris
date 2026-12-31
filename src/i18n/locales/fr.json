@@ -99,7 +99,19 @@
     "selection": {
       "count": "Sélection de {{number}}",
       "hint": "Touchez les photos pour les sélectionner.",
-      "mixed": "Certaines photos sont favorites"
+      "mixed": "Certaines photos sont favorites",
+      "localOnly": "Sur cet appareil uniquement",
+      "inImmich": "{{number}} dans Immich",
+      "local": "{{number}} en local",
+      "unchanged": "{{number}} sans changement",
+      "immichOnly": "Cette action exige une photo clairement identifiée dans Immich. Consultez les outils disponibles dans « Plus ».",
+      "changeOnly": "Modifier uniquement les photos Immich",
+      "keep": "Seules les copies Immich indiquées seront modifiées. Les originaux sur l’appareil et les autres versions seront conservés.",
+      "upload": "Envoyer les originaux",
+      "tools": "HDR, panorama et plus",
+      "toImmich": "{{number}} du téléphone vers Immich",
+      "available": "{{number}} disponibles sur l’appareil",
+      "unclear": "{{number}} non identifiées"
     },
     "storage": {
       "exportPair": "Exporter la photo et le fichier .rrdata",

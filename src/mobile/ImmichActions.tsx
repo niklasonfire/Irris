@@ -1,3 +1,4 @@
+import { useSelectionPins } from './OfflineAlbum';
 import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import { RatingControls, RatingFeedback, Stars, type Review } from './ImmichRating';
@@ -24,6 +25,8 @@ import {
 } from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSelectionTools, type SelectionTools } from './SelectionTools';
+import type { GalleryItem } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 
 export type PinStatus = string[] | null | 'loading' | 'unavailable';
@@ -32,7 +35,7 @@ type Props = {
   scope: string;
   offline?: boolean;
   albumId?: string;
-} & ({ photos: Photo[] } | ViewerActions);
+} & ({ photos: Photo[]; items: GalleryItem[]; local?: SelectionTools; finish: () => void } | ViewerActions);
 
 interface ViewerActions {
   review: Review;
@@ -52,6 +55,7 @@ interface Action {
   slot?: 1 | 2 | 3 | 4 | 5;
   icon: LucideIcon;
   label: string;
+  detail?: string;
   accessibleName?: string;
   disabled?: boolean;
   busy?: boolean;
@@ -130,42 +134,71 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const reject: Action = {
     icon: Flag,
     label: t('library.duplicates.reject'),
-    disabled: viewer?.loadingStack || rating.disabled,
+    disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
     pressed: rating.mixedRejection ? 'mixed' : rating.value === -1,
     run: () => void rate(rating.value === -1 ? 0 : -1),
   };
-  const [confirm, setConfirm] = useState<Photo[]>();
+  const [confirm, setConfirm] = useState<'favorite' | 'reject' | 'archive' | 'trash' | 'album' | 'local'>();
+  const group = 'items' in props ? props : undefined;
+  const items = group?.items;
+  const tools = useSelectionTools(items, group?.local, group?.finish);
+  const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
+  const total = items?.length ?? 1;
+  const inImmich = (number: number) => t('mobile.selection.inImmich', { number });
+  const unchanged = (number: number) => t('mobile.selection.unchanged', { number });
+  const summary = (number: number) => inImmich(number) + (number < total ? ' · ' + unchanged(total - number) : '');
+  const pins = useSelectionPins(props.scope, selection, more, !!props.offline, summary(photos.length));
+  function remote(targets: Photo[], kind: 'favorite' | 'reject' | 'album', run: () => void) {
+    if (!targets.length) setConfirm('local');
+    else if (targets.length < total) setConfirm(kind);
+    else run();
+  }
   const archive = useArchive();
   const eligible = photos.filter((p) => typeof archive.status(p) === 'boolean');
   const archived = eligible.length > 0 && eligible.every(archive.status);
+  const archiveLabel = t(archived ? 'mobile.organize.unarchive' : 'mobile.organize.archiveAction');
+  const move = () => void archive.apply(eligible, archived ? 'unarchive' : 'archive');
   const actions: Action[] = [
-    { slot: 4, disabled: viewer?.loadingStack, ...albums.picker },
+    ...tools.actions,
+    {
+      slot: 4,
+      disabled: viewer?.loadingStack,
+      ...albums.picker,
+      run: () => remote(photos, 'album', albums.picker.run),
+    },
     {
       slot: 1,
       label: t('mobile.actions.favorite'),
       icon: favorite.disabled && !favorite.busy ? HeartOff : Heart,
       pressed: favorite.pressed,
       busy: favorite.busy,
-      disabled: viewer?.loadingStack || favorite.disabled,
-      run: favorite.toggle,
+      disabled: viewer?.loadingStack || (!!photos.length && favorite.disabled),
+      run: () => remote(favorite.eligible, 'favorite', favorite.toggle),
     },
     {
       slot: review?.active ? undefined : 2,
       icon: Star,
       label: t('mobile.rating.rate'),
-      disabled: viewer?.loadingStack || rating.disabled,
+      disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
       pressed: rating.mixed ? 'mixed' : (rating.value ?? 0) > 0,
       expanded: ratingMenu,
-      run: () => setRatingMenu(true),
+      run: () => (photos.length ? setRatingMenu(true) : setConfirm('local')),
     },
-    { ...reject, slot: selection ? 3 : review?.active ? 2 : undefined },
     {
-      label: t(archived ? 'mobile.organize.unarchive' : 'mobile.organize.archiveAction'),
-      icon: archived ? ArchiveRestore : Archive,
-      disabled: !eligible.length || archive.busy,
-      run: () => void archive.apply(eligible, archived ? 'unarchive' : 'archive'),
+      ...reject,
+      slot: selection ? 3 : review?.active ? 2 : undefined,
+      run: () => remote(rating.eligible, 'reject', reject.run),
     },
   ];
+  if (pins.action) actions.push(pins.action);
+  if (photos.length)
+    actions.push({
+      label: archiveLabel,
+      detail: selection && inImmich(eligible.length),
+      icon: archived ? ArchiveRestore : Archive,
+      disabled: !eligible.length || archive.busy,
+      run: () => (selection ? setConfirm('archive') : move()),
+    });
   if (viewer) {
     const { loadingStack, pinStatus, changePin, stack, edit } = viewer;
     const pinLoading = pinStatus === 'loading';
@@ -199,11 +232,12 @@ function ActionBar(props: Props & { rating: Ratings }) {
     label: t('mobile.organize.move'),
     disabled: !!props.offline || !eligible.length || archive.busy,
     danger: true,
-    run: () => setConfirm(eligible),
+    detail: selection && inImmich(eligible.length),
+    run: () => setConfirm('trash'),
   };
-  actions.push(trash);
+  if (photos.length) actions.push(trash);
   const menu = actions.filter((action) => !action.slot);
-  if (menu.length)
+  if (menu.length || selection)
     actions.push({
       slot: 5,
       icon: Ellipsis,
@@ -213,6 +247,25 @@ function ActionBar(props: Props & { rating: Ratings }) {
       run: () => setMore(true),
     });
   const shortcuts = actions.filter((action) => action.slot).sort((a, b) => a.slot! - b.slot!);
+  const remoteActions = {
+    favorite: {
+      targets: favorite.eligible,
+      label: t('mobile.actions.favorite'),
+      run: favorite.toggle,
+      disabled: favorite.busy || favorite.disabled,
+    },
+    reject: { targets: rating.eligible, label: reject.label, run: reject.run, disabled: rating.disabled },
+    album: { targets: photos, label: albums.picker.label, run: albums.picker.run, disabled: albums.picker.busy },
+    archive: { targets: eligible, label: archiveLabel, run: move, disabled: archive.busy },
+    trash: {
+      targets: eligible,
+      label: t('mobile.organize.trash'),
+      run: () => void archive.apply(eligible, 'trash'),
+      disabled: trash.disabled,
+    },
+  };
+  const proposal = confirm && confirm !== 'local' ? remoteActions[confirm] : undefined;
+  const closeConfirm = () => setConfirm(undefined);
   return (
     <>
       {selection && favorite.pressed === 'mixed' && (
@@ -246,6 +299,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
         )}
         {albums.feedback}
       </ActionNotices>
+      {pins.dialog}
+      {tools.dialog}
       {albums.dialog}
       {viewer && (
         <RatingControls photo={viewer.photo} review={viewer.review} rate={rate}>
@@ -254,7 +309,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
       )}
       {ratingMenu && (
         <ActionMenu
-          name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
+          name={viewer?.photo.originalFileName ?? summary(rating.eligible.length)}
+          remote={!!viewer}
           title={t('mobile.rating.rate')}
           close={() => setRatingMenu(false)}
         >
@@ -276,26 +332,56 @@ function ActionBar(props: Props & { rating: Ratings }) {
           <ActionButton key={action.slot} action={action} />
         ))}
       </div>
-      {confirm && (
+      {confirm === 'local' && (
+        <ActionMenu
+          remote={false}
+          title={uncertain ? t('mobile.selection.unclear', { number: uncertain }) : t('mobile.selection.localOnly')}
+          name={t('mobile.selection.count', { number: total })}
+          close={closeConfirm}
+        >
+          <p className="my-3 text-sm">{t('mobile.selection.immichOnly')}</p>
+          <button
+            className="primary-button"
+            onClick={() => {
+              closeConfirm();
+              setMore(true);
+            }}
+          >
+            {t('mobile.actions.more')}
+          </button>
+        </ActionMenu>
+      )}
+      {proposal && (
         <ActionMenu
           name={
-            confirm.length === 1 ? confirm[0].originalFileName : t('mobile.selection.count', { number: confirm.length })
+            confirm === 'trash'
+              ? proposal.targets.length === 1
+                ? proposal.targets[0].originalFileName
+                : t('mobile.selection.count', { number: proposal.targets.length })
+              : inImmich(proposal.targets.length)
           }
-          title={t('mobile.organize.trash')}
-          close={() => setConfirm(undefined)}
+          remote={confirm === 'trash'}
+          title={proposal.label}
+          close={closeConfirm}
         >
-          <p className="my-3 text-sm [overflow-wrap:anywhere]">
-            {t('mobile.organize.confirm', { number: confirm.length })}
-          </p>
-          {photos.length > 1 && (
+          {confirm === 'trash' && (
+            <p className="my-3 text-sm [overflow-wrap:anywhere]">
+              {t('mobile.organize.confirm', { number: proposal.targets.length })}
+            </p>
+          )}
+          {confirm === 'archive' && <p className="my-3 text-sm">{t('mobile.selection.keep')}</p>}
+          {total > proposal.targets.length && (
+            <p className="my-2 text-sm text-muted">{unchanged(total - proposal.targets.length)}</p>
+          )}
+          {selection && (
             <ul className="mb-2 max-h-[28dvh] shrink-0 overflow-y-auto text-sm">
-              {confirm.map(({ id, originalFileName }) => (
+              {proposal.targets.map(({ id, originalFileName }) => (
                 <li className="[overflow-wrap:anywhere]" key={id}>
                   {originalFileName}
                 </li>
               ))}
               {photos
-                .filter((item) => !confirm.includes(item))
+                .filter((item) => !proposal.targets.includes(item))
                 .map(({ id, originalFileName }) => (
                   <li className="text-muted [overflow-wrap:anywhere]" key={id}>
                     <span>{t('mobile.organize.excluded')} · </span>
@@ -304,20 +390,43 @@ function ActionBar(props: Props & { rating: Ratings }) {
                 ))}
             </ul>
           )}
-          <ActionButton
-            action={{ ...trash, run: () => void archive.apply(confirm, 'trash') }}
-            close={() => setConfirm(undefined)}
-          />
-          <button className="min-h-touch w-full text-start" onClick={() => setConfirm(undefined)}>
+          <button
+            className={confirm === 'trash' ? 'min-h-touch text-start text-error' : 'primary-button'}
+            disabled={proposal.disabled || !proposal.targets.length}
+            onClick={() => {
+              closeConfirm();
+              proposal.run();
+            }}
+          >
+            {confirm === 'trash'
+              ? trash.label
+              : confirm === 'archive'
+                ? archiveLabel
+                : t('mobile.selection.changeOnly')}
+          </button>
+          <button className="min-h-touch w-full text-start" onClick={closeConfirm}>
             {t('library.header.cancel')}
           </button>
         </ActionMenu>
       )}
       {more && (
         <ActionMenu
-          name={viewer?.photo.originalFileName ?? t('mobile.selection.count', { number: photos.length })}
+          name={
+            viewer?.photo.originalFileName ??
+            [
+              t('mobile.selection.count', { number: total }),
+              inImmich(photos.length),
+              t('mobile.selection.local', { number: total - photos.length - uncertain }),
+              uncertain ? t('mobile.selection.unclear', { number: uncertain }) : undefined,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }
+          remote={!!viewer}
+          title={selection ? t('mobile.actions.more') : undefined}
           close={() => setMore(false)}
         >
+          {!menu.length && <p className="py-2 text-sm">{t('mobile.openFailed')}</p>}
           {menu.map((action) => (
             <ActionButton key={action.label} action={action} close={() => setMore(false)} />
           ))}
@@ -332,7 +441,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
   return (
     <button
       style={action.slot && { gridColumn: action.slot }}
-      aria-label={action.accessibleName}
+      aria-label={action.accessibleName ?? (action.detail ? action.label : undefined)}
       aria-busy={action.busy}
       aria-pressed={action.pressed}
       aria-expanded={action.expanded}
@@ -356,7 +465,10 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
         className={action.busy ? 'shrink-0 animate-spin' : 'shrink-0'}
         fill={action.pressed === true && action.slot ? 'currentColor' : 'none'}
       />
-      <span>{action.label}</span>
+      <span>
+        {action.label}
+        {action.detail && <span className="block text-sm text-muted">{action.detail}</span>}
+      </span>
     </button>
   );
 }

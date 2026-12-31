@@ -171,7 +171,7 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
     }
   }
 
-  const first = data?.byPhoto.get(photos[0].id);
+  const first = photos.length ? data?.byPhoto.get(photos[0].id) : undefined;
   const recent = notice?.pending && data && !data.pending ? undefined : notice;
   return {
     notice: recent ?? data?.rejected ?? (data?.pending ? { message: t('mobile.sync.pending') } : undefined),

@@ -339,10 +339,10 @@ function SourceGrid({
             )}
           </button>
           {access && (
-            <div className="grid justify-items-center gap-3 px-gutter py-16 text-center" role="alert">
+            <div className="grid justify-items-center gap-3 px-8 py-16 text-center" role="status">
               <SdCard size={40} className="text-muted" />
-              <h2 className="text-lg font-semibold">{t('mobile.transfers.missing')}</h2>
-              <p className="text-sm text-muted">
+              <h2 className="text-[1.06rem] leading-[1.3] font-semibold">{t('mobile.transfers.missing')}</h2>
+              <p className="text-[0.875rem] text-pretty text-muted">
                 {t(access === 'missing' ? 'mobile.removable.choose' : 'mobile.uploadSource.access')}
               </p>
             </div>

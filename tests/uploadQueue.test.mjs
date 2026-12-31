@@ -551,3 +551,62 @@ test('reinsertion before Android reports the interrupted read retries only that 
   await resumed.mount([]);
   assert.deepEqual(sent, ['a', 'b']);
 });
+
+test('a card removed after the last local copy stays unnecessary if Android interrupted the final queue write', async () => {
+  const sent = [];
+  let saved;
+  const queue = createUploadQueue(async () => 'uploaded', {
+    network: 'offline',
+    save: async (job) => {
+      if (!job.items[1].copy) saved = structuredClone(job);
+    },
+    stage: async (path) => path + '-digest',
+  });
+  const source = { volume: '1234-ABCD', tree: 'tree:1234/DCIM', name: 'DCIM', card: true };
+  await queue.mount([{ volume: source.volume, sources: [source] }]);
+  await queue.add(['a', 'b'], {
+    ...source,
+    stage: true,
+    files: { a: { name: 'a', checksum: 'a-digest' }, b: { name: 'b', checksum: 'b-digest' } },
+  });
+  assert.equal(saved.items[1].copy, undefined);
+  const resumed = createUploadQueue(
+    async (path) => {
+      sent.push(path);
+      return 'uploaded';
+    },
+    {
+      jobs: [saved],
+      stage: async (path, _, expected) => {
+        assert.equal(expected, path + '-digest');
+        return expected;
+      },
+    },
+  );
+  await resumed.mount([]);
+  assert.deepEqual(sent, ['a', 'b']);
+});
+
+test('a same-card refresh after background removal retries only source errors, without trusting the replacement bytes', async () => {
+  const calls = [];
+  const source = { volume: '1234-ABCD', tree: 'tree:1234/DCIM', name: 'DCIM', card: true };
+  const attached = [{ volume: source.volume, sources: [source] }];
+  const queue = createUploadQueue(async (path, _, job) => {
+    calls.push(path);
+    if (path === 'a') throw 'forbidden';
+    if (calls.length === 2 || job.files[path].checksum !== 'new-digest') throw 'source';
+    return 'uploaded';
+  });
+  await queue.mount(attached);
+  await queue.add(['a', 'b'], {
+    ...source,
+    files: { a: { name: '1.JPG', checksum: 'a-digest' }, b: { name: '2.JPG', checksum: 'old-digest' } },
+  });
+  // No unmount notification was delivered while the app was stopped.
+  await queue.mount(attached);
+  assert.deepEqual(calls, ['a', 'b', 'b']);
+  assert.deepEqual(
+    queue.items().map((row) => row.error),
+    ['forbidden', 'source'],
+  );
+});

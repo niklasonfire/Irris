@@ -83,7 +83,7 @@ export function needsCopy(job: UploadJob) {
 }
 
 export function needsCard(job: UploadJob) {
-  return job.card && job.items.some((item) => !confirmed(item) && !item.copy);
+  return job.card && job.items.some((item) => !confirmed(item) && !item.copy && !item.verifying);
 }
 
 export function createUploadQueue(upload: Upload, options: Options = {}) {
@@ -97,11 +97,15 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   let jobs = (options.jobs ?? []).map((job) => {
     // Reopen local copies without consulting the card. Completed jobs may already be cleaned up.
     const recheck = job.stage && !job.items.every(confirmed);
+    // Copies are serial. The next row can already have an atomic receipt on disk
+    // if Android killed the process before the IndexedDB transaction committed.
+    const interrupted =
+      recheck && job.items.find((row) => !row.copy && (row.status === 'queued' || row.status === 'copying'));
     return {
       ...job,
       items: job.items.map((row) => {
         const item = row.status === 'uploading' || row.status === 'copying' ? requeue(row) : row;
-        return recheck && item.copy ? { ...item, verifying: true } : item;
+        return recheck && (item.copy || row === interrupted) ? { ...item, verifying: true } : item;
       }),
     };
   });
@@ -317,11 +321,13 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       return cards;
     },
     mount(next: UploadCard[]) {
-      const restored = jobs.filter((job) => needsCard(job) && job.volume && (!cards || access(job)));
       cards = next;
       mounts++;
-      for (const job of restored) {
-        if (access(job) || !job.items.some((item) => item.error === 'source')) continue;
+      // Android can miss the unmount while stopped. A fresh match for the
+      // original tree may retry provider errors, never unrelated failures.
+      for (const job of jobs) {
+        if (!job.volume || access(job) || !needsCard(job) || !job.items.some((item) => item.error === 'source'))
+          continue;
         update(job, { items: job.items.map((row) => (row.error === 'source' ? requeue(row) : row)) });
       }
       notify();

@@ -264,8 +264,8 @@ export function UploadDetails({
   async function restore() {
     const source = await pickUploadSource(job.volume).catch(() => null);
     if (!source || source.tree !== job.tree) return;
-    if (source.volume) await queue.refreshCards();
-    if (!blocked) void queue.retryJob(job.id, 'source');
+    if (job.volume) await queue.refreshCards();
+    else void queue.retryJob(job.id, 'source');
   }
   const stopped =
     !blocked &&

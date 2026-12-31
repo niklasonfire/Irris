@@ -12,6 +12,8 @@ import android.util.Base64
 import android.util.Size
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import org.json.JSONArray
 
 // All calls run on DocumentsPlugin.io. A single scan owns at most one open
@@ -147,20 +149,39 @@ internal class UploadSources(private val resolver: ContentResolver) {
     }
   }
 
-  fun copy(key: String, directory: File): String = with(Source(key)) {
+  fun copy(key: String, directory: File, required: Long): String = with(Source(key)) {
     require(name.isNotEmpty() && name == File(name).name && !name.startsWith('.') && !name.contains("?vc="))
     val target = File(directory, name)
-    check(target.createNewFile())
+    val digest = if (required >= 0) MessageDigest.getInstance("SHA-1") else null
     requireNotNull(resolver.openAssetFileDescriptor(uri, "r")).use { descriptor ->
       val length = descriptor.length
+      if (digest != null) {
+        check(maxOf(size, length) > 0) { "source" }
+        check(directory.usableSpace > maxOf(size, length, required)) { "no-space" }
+      }
+      check(target.createNewFile())
       val copied = descriptor.createInputStream().use { input ->
-        target.outputStream().use { input.copyTo(it) }
+        val source = if (digest == null) input else DigestInputStream(input, digest)
+        target.outputStream().use {
+          val count = source.copyTo(it)
+          if (digest != null) it.fd.sync()
+          count
+        }
       }
       check(copied > 0 && (length < 0 || length == copied))
       check(size <= 0 || size == copied)
     }
     verify()
     if (modified > 0) target.setLastModified(modified)
+    if (digest != null) {
+      // The digest belongs to the provider stream. Rust compares it to a fresh read of the copy.
+      val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+      val receipt = JSONArray().put(name).put(checksum)
+      File(directory, ".receipt").outputStream().use {
+        it.write(receipt.toString().toByteArray())
+        it.fd.sync()
+      }
+    }
     name
   }
 }

@@ -24,6 +24,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 pub mod conflict;
 pub mod import;
 pub mod stack;
+pub mod staging;
 
 type Result<T> = std::result::Result<T, &'static str>;
 pub(crate) const BASE: &str = ".mobile-base";

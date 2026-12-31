@@ -7,13 +7,16 @@ export type TransferOptions = {
   tree?: string;
   cover?: string;
   card?: boolean;
+  stage?: boolean;
   mobile?: boolean;
-  files?: Record<string, { name: string; size?: number }>;
+  files?: Record<string, { name: string; size?: number; checksum?: string }>;
 };
 
 export type UploadItem = {
   path: string;
-  status: 'queued' | 'uploading' | 'failed' | Result;
+  copy?: string;
+  verifying?: boolean;
+  status: 'queued' | 'copying' | 'uploading' | 'failed' | Result;
   percent?: number;
   error?: string;
   assetId?: string;
@@ -35,6 +38,7 @@ type Upload = (
 
 interface Options {
   jobs?: UploadJob[];
+  stage?: (path: string, job: UploadJob) => Promise<string>;
   save?: (job: UploadJob) => Promise<void>;
   network?: Network;
   mobile?: boolean;
@@ -44,12 +48,33 @@ export function confirmed(item: UploadItem) {
   return item.status === 'uploaded' || item.status === 'existing';
 }
 
+export function copied(item: UploadItem) {
+  return !!item.copy && !item.verifying;
+}
+
+export function needsCopy(job: UploadJob) {
+  return job.stage && !job.items.every(copied);
+}
+
 export function createUploadQueue(upload: Upload, options: Options = {}) {
-  let jobs = (options.jobs ?? []).map((job) => ({
-    ...job,
-    // Interrupted requests re-enter the native duplicate check, never assume success.
-    items: job.items.map((row) => (row.status === 'uploading' ? { ...row, status: 'queued' as const } : row)),
-  }));
+  function requeue(row: UploadItem): UploadItem {
+    const next = { ...row, status: 'queued' as const };
+    delete next.error;
+    delete next.percent;
+    return next;
+  }
+
+  let jobs = (options.jobs ?? []).map((job) => {
+    // Reopen local copies without consulting the card. Completed jobs may already be cleaned up.
+    const recheck = job.stage && !job.items.every(confirmed);
+    return {
+      ...job,
+      items: job.items.map((row) => {
+        const item = row.status === 'uploading' || row.status === 'copying' ? requeue(row) : row;
+        return recheck && item.copy ? { ...item, verifying: true } : item;
+      }),
+    };
+  });
   let network = options.network ?? 'wifi';
   let mobile = options.mobile ?? false;
   let running = false;
@@ -89,6 +114,29 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     notify();
   }
 
+  function needsStaging(row: UploadItem) {
+    return row.verifying || (!row.copy && row.status === 'queued');
+  }
+
+  async function stage(job: UploadJob, item: UploadItem) {
+    const replace = (next: UploadItem, save = true) => {
+      const current = jobs.find((entry) => entry.id === job.id);
+      if (!current) return;
+      const index = current.items.findIndex((entry) => entry.path === item.path);
+      update(current, { items: current.items.with(index, next) }, save);
+    };
+    const { path } = item;
+    if (!item.verifying) replace({ path, status: 'copying' }, false);
+    try {
+      const copy = await options.stage?.(path, job);
+      if (!copy) throw 'missing-copy';
+      const current = jobs.find((entry) => entry.id === job.id)?.items.find((row) => row.path === path);
+      if (current) replace({ ...(item.verifying ? current : item), copy, verifying: undefined });
+    } catch (reason) {
+      replace({ path, status: 'failed', error: String(reason) });
+    }
+  }
+
   async function drain() {
     if (running) return writing;
     running = true;
@@ -100,9 +148,18 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           if (writing === pending) writing = undefined;
           continue;
         }
-        const job = jobs.find((job) => allowed(job) && job.items.some(({ status }) => status === 'queued'));
+        // A staged job never starts sending until every local file has been verified.
+        const job = jobs.find((job) =>
+          needsCopy(job)
+            ? !job.paused && job.items.some(needsStaging)
+            : allowed(job) && job.items.some(({ status }) => status === 'queued'),
+        );
         if (!job) break;
-        const { path } = job.items.find(({ status }) => status === 'queued')!;
+        if (needsCopy(job)) {
+          await stage(job, job.items.find(needsStaging)!);
+          continue;
+        }
+        const { path, copy } = job.items.find(({ status }) => status === 'queued')!;
         const controller = new AbortController();
         active = { id: job.id, controller };
         const replace = (item: UploadItem) => {
@@ -115,6 +172,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
             current.items[index].status === item.status
           )
             return;
+          if (copy && item.error !== 'missing-copy') item.copy = copy;
           update(current, { items: current.items.with(index, item) }, item.status !== 'uploading');
         };
         const progress = (percent: number) => replace({ path, status: 'uploading', percent });
@@ -194,7 +252,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       if (!job) return;
       return configure(id, {
         items: job.items.map((row) =>
-          row.status === 'failed' && (!reason || row.error === reason) ? { path: row.path, status: 'queued' } : row,
+          row.status === 'failed' && (!reason || row.error === reason) ? requeue(row) : row,
         ),
       });
     },
@@ -202,7 +260,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       const job = jobs.find((job) => job.items.some((row) => row.path === path && row.status === 'failed'));
       if (!job) return;
       return configure(job.id, {
-        items: [...job.items.filter((row) => row.path !== path), { path, status: 'queued' }],
+        items: [...job.items.filter((row) => row.path !== path), requeue(job.items.find((row) => row.path === path)!)],
       });
     },
     add(paths: string[], options: TransferOptions = {}) {

@@ -19,7 +19,7 @@ impl Documents {
         path: &str,
         directory: &Path,
     ) -> Result<PathBuf, String> {
-        self.copy_photo("copyDevice", path, directory).await
+        self.copy_photo("copyDevice", path, directory, None).await
     }
 
     pub(crate) async fn copy_source(
@@ -27,7 +27,17 @@ impl Documents {
         path: &str,
         directory: &Path,
     ) -> Result<PathBuf, String> {
-        self.copy_photo("copySource", path, directory).await
+        self.copy_photo("copySource", path, directory, None).await
+    }
+
+    pub(crate) async fn stage_source(
+        &self,
+        path: &str,
+        directory: &Path,
+        required: u64,
+    ) -> Result<PathBuf, String> {
+        self.copy_photo("copySource", path, directory, Some(required))
+            .await
     }
 
     async fn copy_photo(
@@ -35,10 +45,14 @@ impl Documents {
         command: &str,
         path: &str,
         directory: &Path,
+        required: Option<u64>,
     ) -> Result<PathBuf, String> {
         let name: String = self
             .handle
-            .run_mobile_plugin_async(command, json!({"path": path, "directory": directory}))
+            .run_mobile_plugin_async(
+                command,
+                json!({"path": path, "directory": directory, "required":required}),
+            )
             .await
             .map_err(|e| e.to_string())?;
         if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())

@@ -49,6 +49,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           progress,
           requestId,
           mobile: job.mobile,
+          stagedJob: job.stage ? job.id : undefined,
         });
         signal.throwIfAborted();
         reconnecting.delete(path);
@@ -67,7 +68,24 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
         signal.removeEventListener('abort', cancel);
       }
     },
-    { ...storage, network: 'offline', mobile: localStorage.getItem(preference) === 'true' },
+    {
+      ...storage,
+      network: 'offline',
+      mobile: localStorage.getItem(preference) === 'true',
+      stage: (path, job) => {
+        const required = job.items.reduce(
+          (sum, item) => sum + (item.copy ? 0 : (job.files?.[item.path]?.size ?? 0)),
+          0,
+        );
+        return invoke<string>('mobile_immich_stage_original', {
+          scope,
+          jobId: job.id,
+          path,
+          required,
+          checksum: job.items.find((row) => row.path === path)?.copy ?? job.files?.[path]?.checksum,
+        });
+      },
+    },
   );
   return Object.assign(queue, {
     scope,

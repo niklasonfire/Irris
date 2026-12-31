@@ -49,6 +49,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           progress,
           requestId,
           mobile: job.mobile,
+          checksum: job.files?.[path]?.checksum,
           stagedJob: job.stage ? job.id : undefined,
         });
         signal.throwIfAborted();

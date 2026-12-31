@@ -173,6 +173,11 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun sourceChecksum(invoke: Invoke) = run(invoke) {
+    sources.checksum(invoke.getArgs().getString("path"))
+  }
+
+  @Command
   fun copySource(invoke: Invoke) = run(invoke) {
     val args = invoke.getArgs()
     sources.copy(args.getString("path"), File(args.getString("directory")), args.optLong("required", -1L))

@@ -292,3 +292,28 @@ test('partial card reads and space errors withhold all uploads, then recover onl
     assert.deepEqual(sent.sort(), ['a', 'b', 'c']);
   }
 });
+
+test('one account queues a source checksum only once, even through different grants or after restart', async () => {
+  const calls = [];
+  const upload = async (path) => {
+    calls.push(path);
+    return 'uploaded';
+  };
+  const photos = {
+    'source:folder': { name: 'same.JPG', checksum: 'a'.repeat(40) },
+    'source:card': { name: 'other.JPG', checksum: 'a'.repeat(40) },
+    'source:second': { name: 'same.JPG', checksum: 'b'.repeat(40) },
+  };
+  const first = createUploadQueue(upload, { network: 'offline' });
+  await first.add(['source:folder', 'source:card'], { files: photos });
+  await first.add(['source:card', 'source:second'], { files: photos });
+  assert.equal(first.jobs().length, 2);
+  await first.connection('wifi');
+  const next = createUploadQueue(upload, { jobs: first.jobs() });
+  await next.add(['source:card'], { files: photos });
+  // Some providers don't change the path or timestamp when a file is replaced.
+  await next.add(['source:folder'], { files: { 'source:folder': { name: 'same.JPG', checksum: 'c'.repeat(40) } } });
+  assert.deepEqual(calls, ['source:folder', 'source:second', 'source:folder']);
+  await createUploadQueue(upload).add(['source:card'], { files: photos });
+  assert.equal(calls.at(-1), 'source:card');
+});

@@ -22,6 +22,20 @@ impl Documents {
         self.copy_photo("copyDevice", path, directory, None).await
     }
 
+    pub(crate) async fn source_checksum(&self, path: &str) -> Result<(String, u64), String> {
+        #[derive(serde::Deserialize)]
+        struct Digest {
+            checksum: String,
+            size: u64,
+        }
+        let result: Digest = self
+            .handle
+            .run_mobile_plugin_async("sourceChecksum", json!({"path":path}))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok((result.checksum, result.size))
+    }
+
     pub(crate) async fn copy_source(
         &self,
         path: &str,

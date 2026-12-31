@@ -12,6 +12,7 @@ import android.util.Base64
 import android.util.Size
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -149,34 +150,59 @@ internal class UploadSources(private val resolver: ContentResolver) {
     }
   }
 
+  // Check the grant, revision and byte count for both the initial streaming
+  // checksum and the eventual copy. Preflight never writes a local original.
+  private fun Source.read(directory: File? = null, required: Long = -1, consume: (InputStream) -> Long): Long {
+    val count = requireNotNull(resolver.openAssetFileDescriptor(uri, "r")).use { descriptor ->
+      val length = descriptor.length
+      if (directory != null && required >= 0) {
+        check(maxOf(size, length) > 0) { "source" }
+        check(directory.usableSpace > maxOf(size, length, required)) { "no-space" }
+      }
+      val copied = descriptor.createInputStream().use(consume)
+      check(copied > 0 && (length < 0 || length == copied))
+      check(size <= 0 || size == copied)
+      copied
+    }
+    verify()
+    return count
+  }
+
+  private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
+
+  fun checksum(key: String): Map<String, Any> {
+    val digest = MessageDigest.getInstance("SHA-1")
+    val count = Source(key).read { input ->
+      val buffer = ByteArray(128 * 1024)
+      var total = 0L
+      while (true) {
+        val n = input.read(buffer)
+        if (n < 0) break
+        digest.update(buffer, 0, n)
+        total += n
+      }
+      total
+    }
+    return mapOf("checksum" to digest.hex(), "size" to count)
+  }
+
   fun copy(key: String, directory: File, required: Long): String = with(Source(key)) {
     require(name.isNotEmpty() && name == File(name).name && !name.startsWith('.') && !name.contains("?vc="))
     val target = File(directory, name)
     val digest = if (required >= 0) MessageDigest.getInstance("SHA-1") else null
-    requireNotNull(resolver.openAssetFileDescriptor(uri, "r")).use { descriptor ->
-      val length = descriptor.length
-      if (digest != null) {
-        check(maxOf(size, length) > 0) { "source" }
-        check(directory.usableSpace > maxOf(size, length, required)) { "no-space" }
-      }
+    read(directory, required) { input ->
       check(target.createNewFile())
-      val copied = descriptor.createInputStream().use { input ->
-        val source = if (digest == null) input else DigestInputStream(input, digest)
-        target.outputStream().use {
-          val count = source.copyTo(it)
-          if (digest != null) it.fd.sync()
-          count
-        }
+      val source = if (digest == null) input else DigestInputStream(input, digest)
+      target.outputStream().use {
+        val count = source.copyTo(it)
+        if (digest != null) it.fd.sync()
+        count
       }
-      check(copied > 0 && (length < 0 || length == copied))
-      check(size <= 0 || size == copied)
     }
-    verify()
     if (modified > 0) target.setLastModified(modified)
     if (digest != null) {
       // The digest belongs to the provider stream. Rust compares it to a fresh read of the copy.
-      val checksum = digest.digest().joinToString("") { "%02x".format(it) }
-      val receipt = JSONArray().put(name).put(checksum)
+      val receipt = JSONArray().put(name).put(digest.hex())
       File(directory, ".receipt").outputStream().use {
         it.write(receipt.toString().toByteArray())
         it.fd.sync()

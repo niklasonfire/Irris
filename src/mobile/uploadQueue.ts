@@ -48,6 +48,18 @@ export function confirmed(item: UploadItem) {
   return item.status === 'uploaded' || item.status === 'existing';
 }
 
+// Scoped to a single account's queue. Different grants can refer to the
+// same bytes and a provider can reuse a path for a different original.
+export function reservedUploads(jobs: UploadJob[]) {
+  const reserved = new Map<string, UploadItem>();
+  for (const job of jobs) {
+    for (const item of job.items) {
+      reserved.set(job.files?.[item.path]?.checksum ?? item.copy ?? item.path, item);
+    }
+  }
+  return reserved;
+}
+
 export function copied(item: UploadItem) {
   return !!item.copy && !item.verifying;
 }
@@ -265,16 +277,23 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     },
     add(paths: string[], options: TransferOptions = {}) {
       if (closed) return;
-      const additions = new Set(paths);
-      for (const job of jobs) for (const row of job.items) additions.delete(row.path);
-      if (!additions.size) return;
+      const reserved = reservedUploads(jobs);
+      const additions: UploadItem[] = [];
+      for (const path of paths) {
+        const key = options.files?.[path]?.checksum ?? path;
+        if (reserved.has(key) || reserved.has(path)) continue;
+        const item: UploadItem = { path, status: 'queued' };
+        additions.push(item);
+        reserved.set(key, item);
+      }
+      if (!additions.length) return;
       const job: UploadJob = {
         ...options,
         id: uuid(),
         created: Date.now(),
         paused: false,
         mobile: options.mobile ?? mobile,
-        items: Array.from(additions, (path) => ({ path, status: 'queued' })),
+        items: additions,
       };
       jobs = [...jobs, job];
       persist(job);

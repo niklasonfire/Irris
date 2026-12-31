@@ -487,6 +487,21 @@ test('pinning a mixed selection confirms the Immich subset and can be reversed',
   await page.waitForFunction(() => !window.pinned.length);
 });
 
+test('only unmatched photos show the device marker and More names the selected photo', async (t) => {
+  const { page, button } = await openLibrary(t, { local: true });
+  await button('merged.jpg').waitFor();
+  await button('local.jpg').waitFor();
+  assert.equal(await page.getByRole('img', { name: 'Only on device' }).count(), 1);
+  await longPress(page, button('local.jpg'));
+  await button('More').tap();
+  await button('Metadata').tap();
+  const dialog = page.getByRole('dialog', { name: 'Metadata' });
+  await dialog.getByText('local.jpg').waitFor();
+  await dialog.getByText('Only on device').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('local.jpg', true).waitFor();
+});
+
 test('a later page can rename a selected photo without changing its target', async (t) => {
   const { page, button } = await openLibrary(t, { paged: true });
   await longPress(page, button('b.jpg'));

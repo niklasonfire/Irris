@@ -15,6 +15,8 @@ import {
   CloudOff,
   Ellipsis,
   Flag,
+  Info,
+  ThumbsDown,
   Star,
   RotateCcw,
   Heart,
@@ -25,9 +27,9 @@ import {
 } from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSelectionTools, type SelectionTools } from './SelectionTools';
-import type { GalleryItem } from './gallery';
-import type { Photo } from './ImmichThumbnail';
+import { selectionName, useSelectionTools, type SelectionTools } from './SelectionTools';
+import { displayLocal, type GalleryItem } from './gallery';
+import { Thumbnail, type Photo } from './ImmichThumbnail';
 
 export type PinStatus = string[] | null | 'loading' | 'unavailable';
 
@@ -132,7 +134,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
   }
   const [ratingMenu, setRatingMenu] = useState(false);
   const reject: Action = {
-    icon: Flag,
+    icon: selection ? ThumbsDown : Flag,
     label: t('library.duplicates.reject'),
     disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
     pressed: rating.mixedRejection ? 'mixed' : rating.value === -1,
@@ -144,6 +146,9 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const tools = useSelectionTools(items, group?.local, group?.finish);
   const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
   const total = items?.length ?? 1;
+  const single = items?.length === 1 ? items[0] : undefined;
+  const localFile = single && displayLocal(single);
+  const [info, setInfo] = useState(false);
   const inImmich = (number: number) => t('mobile.selection.inImmich', { number });
   const unchanged = (number: number) => t('mobile.selection.unchanged', { number });
   const summary = (number: number) => inImmich(number) + (number < total ? ' · ' + unchanged(total - number) : '');
@@ -169,7 +174,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     {
       slot: 1,
       label: t('mobile.actions.favorite'),
-      icon: favorite.disabled && !favorite.busy ? HeartOff : Heart,
+      icon: photos.length && favorite.disabled && !favorite.busy ? HeartOff : Heart,
       pressed: favorite.pressed,
       busy: favorite.busy,
       disabled: viewer?.loadingStack || (!!photos.length && favorite.disabled),
@@ -236,6 +241,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     run: () => setConfirm('trash'),
   };
   if (photos.length) actions.push(trash);
+  if (single) actions.push({ icon: Info, label: t('editor.metadata.title'), run: () => setInfo(true) });
   const menu = actions.filter((action) => !action.slot);
   if (menu.length || selection)
     actions.push({
@@ -299,6 +305,31 @@ function ActionBar(props: Props & { rating: Ratings }) {
         )}
         {albums.feedback}
       </ActionNotices>
+      {info && single && (
+        <ActionMenu
+          remote={false}
+          title={t('editor.metadata.title')}
+          name={selectionName(single, group?.local) ?? ''}
+          close={() => setInfo(false)}
+        >
+          <div className="flex items-center gap-3 py-3">
+            <div className="size-14 shrink-0 overflow-hidden rounded-control" inert>
+              {localFile
+                ? group?.local?.tile?.(localFile)
+                : single.remote && <Thumbnail scope={props.scope} offline={props.offline} photo={single.remote} />}
+            </div>
+            <span>
+              {uncertain
+                ? t('mobile.selection.unclear', { number: 1 })
+                : !single.cloud
+                  ? t('mobile.selection.localOnly')
+                  : localFile
+                    ? inImmich(1) + ' · ' + t('mobile.selection.available', { number: 1 })
+                    : inImmich(1)}
+            </span>
+          </div>
+        </ActionMenu>
+      )}
       {pins.dialog}
       {tools.dialog}
       {albums.dialog}
@@ -341,7 +372,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
         >
           <p className="my-3 text-sm">{t('mobile.selection.immichOnly')}</p>
           <button
-            className="primary-button"
+            className="primary-button bg-marker font-semibold text-canvas"
             onClick={() => {
               closeConfirm();
               setMore(true);
@@ -391,7 +422,11 @@ function ActionBar(props: Props & { rating: Ratings }) {
             </ul>
           )}
           <button
-            className={confirm === 'trash' ? 'min-h-touch text-start text-error' : 'primary-button'}
+            className={
+              confirm === 'trash'
+                ? 'min-h-touch text-start text-error'
+                : 'primary-button bg-marker font-semibold text-canvas'
+            }
             disabled={proposal.disabled || !proposal.targets.length}
             onClick={() => {
               closeConfirm();
@@ -454,8 +489,9 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       className={
         action.slot
           ? 'flex min-h-touch flex-col items-center justify-center gap-1 py-1 leading-tight [overflow-wrap:anywhere] aria-pressed:text-marker' +
-            (action.slot === 3 ? ' rounded-xl bg-control' : '')
+            (action.icon === SlidersHorizontal ? ' rounded-xl bg-control' : '')
           : 'flex min-h-touch w-full items-center gap-3 text-start [overflow-wrap:anywhere]' +
+            (action.detail ? ' shrink-0 py-2.5' : '') +
             (action.danger ? ' mt-2 border-t border-line pt-2 text-error' : '')
       }
     >
@@ -467,7 +503,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       />
       <span>
         {action.label}
-        {action.detail && <span className="block text-sm text-muted">{action.detail}</span>}
+        {action.detail && <span className="mt-1 block text-sm text-muted">{action.detail}</span>}
       </span>
     </button>
   );

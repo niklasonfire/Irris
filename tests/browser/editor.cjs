@@ -78,11 +78,7 @@ async function openGallery(t, viewport, photo, scale, bottom = 0) {
   return { page, button };
 }
 
-for (const [width, height, bottom, scale] of [
-  [320, 640, 24, 1.25],
-  [360, 780, 0, 1],
-  [424, 820, 48, 1],
-]) {
+for (const [width, height, bottom, scale] of [[320, 640, 24, 1.25], [360, 780, 0, 1], [424, 820, 48, 1]]) {
   test(`bottom navigation stays anchored through editing at ${width}×${height} with ${bottom}px inset`, async (t) => {
     const { page, button } = await openGallery(t, { width, height }, { width: 450, height: 300 }, scale, bottom);
     const navigation = page.getByRole('navigation');
@@ -446,12 +442,7 @@ test('the wheel and graph are fully visible without scrolling or covering the ph
   ]) {
     await button(tool).click();
     const control = page.locator(selector).first();
-    for (const [width, height] of [
-      [640, 320],
-      [533, 320],
-      [320, 480],
-      [424, 820],
-    ]) {
+    for (const [width, height] of [[640, 320], [533, 320], [320, 480], [424, 820]]) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.ok((await visiblePart(control)).fraction > 0.99, tool + ' at ' + width);
@@ -528,10 +519,7 @@ test('dragging the wheel and the curve changes only the instrument under the fin
 
 test('scrolling advanced options leaves the photo, ruler and actions in place on a short phone', async (t) => {
   const { page, button, image, slider, ready } = await openLight(
-    t,
-    { width: 320, height: 480 },
-    { width: 300, height: 600 },
-    1.25,
+    t, { width: 320, height: 480 }, { width: 300, height: 600 }, 1.25,
   );
   const original = await image.boundingBox();
   await button('Options').tap();

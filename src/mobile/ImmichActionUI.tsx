@@ -104,9 +104,10 @@ export function ActionMenu({
         close();
       }}
     >
-      <div className="sheet-panel overflow-y-auto text-start">
+      <div className={'sheet-panel overflow-y-auto text-start' + (remote ? '' : ' max-h-[94%] rounded-t-2xl pt-2.5')}>
+        {!remote && <span aria-hidden className="mx-auto h-1 w-9 shrink-0 rounded-full bg-white/25" />}
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg [overflow-wrap:anywhere]">{title ?? t('mobile.actions.title')}</h2>
+          <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{title ?? t('mobile.actions.title')}</h2>
           <button className="icon-button" aria-label={t('modals.culling.close')} onClick={close}>
             <X size={20} />
           </button>

@@ -603,7 +603,7 @@ export function ImmichLibrary({
                               key={key}
                               data-key={key}
                               data-remote={photo?.id}
-                              data-selectable={key}
+                              data-selectable={selection.selectionKey(item)}
                             >
                               <div inert={selection.selecting} aria-hidden={selection.selecting}>
                                 {image
@@ -629,7 +629,7 @@ export function ImmichLibrary({
                                   aria-label={t('mobile.selection.localOnly')}
                                   role="img"
                                   size={23}
-                                  className="pointer-events-none absolute start-1 bottom-1 rounded bg-black/60 p-0.5 text-white"
+                                  className="pointer-events-none absolute start-[5px] bottom-[5px] rounded bg-black/75 p-1 text-white"
                                 />
                               )}
                               {selection.tile(item)}

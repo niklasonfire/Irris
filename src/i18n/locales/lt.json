@@ -45,6 +45,15 @@
       "unauthorized": "Patikrinkite API raktą.",
       "version": "Reikia „Immich“ 2.5.0 ar naujesnės versijos."
     },
+    "removable": {
+      "detected": "Aptikta SD kortelė",
+      "shot": "{{number}} kadras",
+      "shots": "Kadrų skaičius: {{number}}",
+      "choose": "Vėl įdėkite kortelę arba pasirinkite kitą aplanką.",
+      "again": "Vėl įdėkite SD kortelę",
+      "resume": "Perkėlimas bus tęsiamas automatiškai.",
+      "removed": "SD kortelė išimta"
+    },
     "deviceAlbums": {
       "title": "Šiame įrenginyje",
       "manage": "Tvarkyti matomus albumus",

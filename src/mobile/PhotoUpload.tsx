@@ -25,6 +25,7 @@ import {
   sourceThumbnail,
   type SourceFile,
   type SourceFormat,
+  type UploadCard,
   type UploadSource,
 } from './uploadSource';
 import { useGalleryViewport } from './useGalleryViewport';
@@ -34,13 +35,15 @@ import { useSelectionGesture } from './useSelectionGesture';
 export function PhotoUpload({
   active,
   back,
-  initialSource,
+  initialCard,
 }: {
   active: boolean;
   back: () => void;
-  initialSource?: UploadSource;
+  initialCard?: UploadCard;
 }) {
   const { t } = useTranslation();
+  const { uploads } = useTransfers();
+  const initialSource = initialCard?.sources[0];
   const [source, setSource] = useState(initialSource);
   const [failure, setFailure] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -50,8 +53,11 @@ export function PhotoUpload({
     setPicking(true);
     setFailure(false);
     try {
-      const chosen = await pickUploadSource();
+      const chosen = await pickUploadSource(!source ? initialCard?.volume : undefined);
       if (chosen) {
+        const restoring = source?.tree === chosen.tree && uploads!.access(chosen) === 'permission';
+        if (chosen.volume) await uploads!.refreshCards();
+        if (restoring) return;
         setSource(chosen);
         refresh((n) => n + 1);
       } else if (!source) back();
@@ -167,8 +173,13 @@ function SourceGrid({
   const grid = useRef<HTMLDivElement>(null);
   const pinch = useRef(null);
   const label = t(source.card ? 'mobile.uploadSource.card' : 'mobile.uploadSource.phone') + ' · ' + source.name;
+  const access = uploads!.access(source);
+  const ready = state === 'ready';
 
   useEffect(() => {
+    // Keep an already checked selection and its original hashes on reinsertion.
+    // Resume an interrupted scan only while the same grant is readable.
+    if (access || ready) return;
     let active = true;
     async function scan() {
       try {
@@ -185,14 +196,12 @@ function SourceGrid({
         for (let i = 0; i < scanned.length; i += 4) {
           if (!active) return;
           const batch = await Promise.all(
-            scanned
-              .slice(i, i + 4)
-              .map((file) =>
-                checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline').catch(() => ({
-                  ...file,
-                  unreadable: true,
-                })),
-              ),
+            scanned.slice(i, i + 4).map((file) =>
+              checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline').catch(() => ({
+                ...file,
+                unreadable: true,
+              })),
+            ),
           );
           if (!active) return;
           scanned.splice(i, batch.length, ...batch);
@@ -209,7 +218,7 @@ function SourceGrid({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [source, uploads]);
+  }, [source, uploads, access, ready]);
 
   useLayoutEffect(() => {
     if (!active || !setup) return;
@@ -329,20 +338,32 @@ function SourceGrid({
               <ChevronDown size={18} className="shrink-0 text-muted" />
             )}
           </button>
-          {(failed || state === 'missing') && (
+          {access && (
+            <div className="grid justify-items-center gap-3 px-gutter py-16 text-center" role="alert">
+              <SdCard size={40} className="text-muted" />
+              <h2 className="text-lg font-semibold">{t('mobile.transfers.missing')}</h2>
+              <p className="text-sm text-muted">
+                {t(access === 'missing' ? 'mobile.removable.choose' : 'mobile.uploadSource.access')}
+              </p>
+            </div>
+          )}
+          {!access && (failed || state === 'missing') && (
             <p className="p-gutter text-error" role="alert">
               {t('mobile.uploadSource.access')}
             </p>
           )}
-          {state === 'ready' && skipped > 0 && (
+          {!access && ready && skipped > 0 && (
             <p className="px-gutter py-2 text-sm text-error" role="alert">
               {t('library.opened.skipped', { count: skipped })}
             </p>
           )}
-          {state === 'ready' && !files.length && (
+          {!access && ready && !files.length && (
             <p className="p-gutter text-muted">{t('library.grid.emptyViews.all')}</p>
           )}
-          <div className="flex min-h-14 flex-wrap items-center gap-1.5 px-gutter text-[0.8125rem] max-[355px]:gap-1 max-[355px]:px-2.5">
+          <div
+            hidden={!!access}
+            className="flex min-h-14 flex-wrap items-center gap-1.5 px-gutter text-[0.8125rem] max-[355px]:gap-1 max-[355px]:px-2.5"
+          >
             {(['all', 'raw', 'jpeg'] as const).map((value) => (
               <button
                 key={value}
@@ -362,7 +383,7 @@ function SourceGrid({
               </button>
             )}
           </div>
-          <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
+          <div hidden={!!access} ref={viewport.body} className="relative" style={{ height: viewport.height }}>
             {viewport.rows.map(({ top, photos }) => (
               <div key={photos[0].key} className="absolute inset-x-0 grid grid-cols-3 gap-[2px]" style={{ top }}>
                 {photos.map(({ key, preview, visible, available, queued, unreadable }) => {
@@ -400,7 +421,7 @@ function SourceGrid({
               </div>
             ))}
           </div>
-          <div className="space-y-3 p-gutter text-sm text-muted">
+          <div hidden={!!access} className="space-y-3 p-gutter text-sm text-muted">
             <p className="flex items-center gap-2">
               <CloudCheck className="shrink-0 text-green-200" size={20} />
               {t('mobile.uploadPairs.skip')}
@@ -408,13 +429,15 @@ function SourceGrid({
             <p>{t('mobile.uploadPairs.hint')}</p>
           </div>
         </div>
-        <ActionBar
-          hint={summary}
-          disabled={picking || !selected.length || state !== 'ready'}
-          onClick={() => setSetup(true)}
-        >
-          {t('mobile.uploadSource.next')} <ArrowRight size={20} className="rtl:rotate-180" />
-        </ActionBar>
+        {!access && (
+          <ActionBar
+            hint={summary}
+            disabled={picking || !selected.length || state !== 'ready'}
+            onClick={() => setSetup(true)}
+          >
+            {t('mobile.uploadSource.next')} <ArrowRight size={20} className="rtl:rotate-180" />
+          </ActionBar>
+        )}
       </div>
       {setup && (
         <TransferSetup
@@ -435,7 +458,7 @@ function SourceGrid({
 function TransferSetup({
   selected,
   label,
-  source: { card, tree },
+  source: { card, tree, volume },
   stage,
   setStage,
   mobile,
@@ -453,12 +476,14 @@ function TransferSetup({
 }) {
   const { t } = useTranslation();
   const { uploads, enqueue } = useTransfers();
+  const unavailable = uploads!.access({ tree, volume });
   const cover = useLocalThumbnail(selected[0]?.path, sourceThumbnail);
   const allowed = uploads!.network === 'wifi' || (uploads!.network === 'mobile' && mobile);
   const paths = selected.map((file) => file.path);
   const options: TransferOptions = {
     source: label,
     tree,
+    volume,
     card,
     stage,
     mobile,
@@ -530,11 +555,19 @@ function TransferSetup({
               )}
             />
           )}
+          {unavailable && (
+            <TransferNote
+              Icon={SdCard}
+              tone="error"
+              title={t('mobile.transfers.missing')}
+              detail={t('mobile.uploadSource.access')}
+            />
+          )}
         </div>
       </div>
       <ActionBar
         hint={t(card ? 'mobile.uploadSource.originals' : 'mobile.transfers.originals')}
-        disabled={!paths.length}
+        disabled={!paths.length || !!unavailable}
         onClick={() => enqueue(paths, options)}
       >
         {stage

@@ -45,6 +45,15 @@
       "unauthorized": "Sprawdź klucz API.",
       "version": "Wymagana wersja Immich 2.5.0 lub nowsza."
     },
+    "removable": {
+      "detected": "Wykryto kartę SD",
+      "shot": "{{number}} zdjęcie",
+      "shots": "Liczba zdjęć: {{number}}",
+      "choose": "Włóż kartę ponownie lub wybierz inny folder.",
+      "again": "Włóż ponownie kartę SD",
+      "resume": "Transfer zostanie automatycznie wznowiony.",
+      "removed": "Wyjęto kartę SD"
+    },
     "deviceAlbums": {
       "title": "Na tym urządzeniu",
       "manage": "Zarządzaj widocznymi albumami",

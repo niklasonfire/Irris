@@ -2,6 +2,7 @@ package io.github.CyberTimon.RapidRAW
 
 import android.Manifest.permission
 import android.os.Build
+import android.os.storage.StorageManager
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import android.app.Activity
@@ -38,6 +39,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   private val host = activity
   private val resolver = activity.contentResolver
   private val sources = UploadSources(resolver)
+  private val storage = activity.getSystemService(StorageManager::class.java)
   private val links = activity.getSharedPreferences("document-folders", Activity.MODE_PRIVATE)
   private val external = ExternalPhotos(links)
   private var selected: Uri? = null
@@ -147,13 +149,22 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun removableCards(invoke: Invoke) = run(invoke) { sources.cards(storage) }
+
+  private fun requestedVolume(invoke: Invoke) = invoke.getArgs().optString("volume").takeIf { it.isNotEmpty() }
+
+  @Command
   fun pickUploadSource(invoke: Invoke) {
-    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "uploadSourcePicked")
+    val id = requestedVolume(invoke)
+    val disk = id?.let { storage.storageVolumes.firstOrNull { id.equals(it.uuid, ignoreCase = true) } }
+    val intent = if (disk != null && Build.VERSION.SDK_INT >= 29) disk.createOpenDocumentTreeIntent()
+      else Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+    startActivityForResult(invoke, intent, "uploadSourcePicked")
   }
 
   @ActivityCallback
   fun uploadSourcePicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
-    if (result.resultCode == Activity.RESULT_OK) result.data?.let(sources::pick) else null
+    if (result.resultCode == Activity.RESULT_OK) result.data?.let { sources.pick(it, requestedVolume(invoke)) } else null
   }
 
   @Command

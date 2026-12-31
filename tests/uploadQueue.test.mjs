@@ -465,3 +465,89 @@ test('a different checksum after restart blocks the whole staged job until the m
   await resumed.retryJob(saved.id);
   assert.deepEqual(sent, ['a', 'b']);
 });
+
+test('card removal blocks outstanding reads until the same grant returns, without replacing the job', async () => {
+  const source = { volume: '1234-ABCD', tree: 'tree:1234/DCIM', name: 'DCIM', card: true };
+  const attached = [{ volume: source.volume, sources: [source] }];
+  const reading = Promise.withResolvers();
+  const interrupted = Promise.withResolvers();
+  const calls = [];
+  const queue = createUploadQueue(async (path, _, job) => {
+    calls.push([path, job.id, job.files[path].checksum]);
+    if (calls.length === 2) {
+      reading.resolve();
+      await interrupted.promise;
+      throw 'source';
+    }
+    return 'uploaded';
+  });
+  const paths = ['source:a', 'source:b', 'source:c'];
+  await queue.mount(attached);
+  assert.deepEqual(calls, []);
+  const running = queue.add(paths, {
+    ...source,
+    files: Object.fromEntries(paths.map((path, i) => [path, { name: 'IMG.JPG', checksum: String(i).repeat(40) }])),
+  });
+  await reading.promise;
+  const { id } = queue.jobs()[0];
+  queue.mount([]);
+  interrupted.resolve();
+  await running;
+  assert.equal(queue.access(source), 'missing');
+  await queue.mount([{ volume: '5678-EFAB', sources: [{ ...source, tree: 'tree:5678/DCIM' }] }]);
+  assert.equal(queue.access(source), 'missing');
+  await queue.mount([{ volume: source.volume, sources: [] }]);
+  assert.equal(queue.access(source), 'permission');
+  assert.equal(calls.length, 2);
+  await queue.mount(attached);
+  assert.deepEqual(calls, [
+    ['source:a', id, '0'.repeat(40)],
+    ['source:b', id, '1'.repeat(40)],
+    ['source:b', id, '1'.repeat(40)],
+    ['source:c', id, '2'.repeat(40)],
+  ]);
+  assert.equal(queue.jobs().length, 1);
+  assert.ok(queue.items().every((row) => row.status === 'uploaded'));
+});
+
+test('reinsertion before Android reports the interrupted read retries only that file, even when staging offline', async () => {
+  const source = { volume: '1234-ABCD', tree: 'tree:1234/DCIM', name: 'DCIM', card: true };
+  const attached = [{ volume: source.volume, sources: [source] }];
+  const reading = Promise.withResolvers();
+  const interrupted = Promise.withResolvers();
+  const copies = [];
+  const sent = [];
+  const upload = async (path) => {
+    sent.push(path);
+    return 'uploaded';
+  };
+  const queue = createUploadQueue(upload, {
+    network: 'offline',
+    stage: async (path) => {
+      copies.push(path);
+      if (copies.length === 2) {
+        reading.resolve();
+        await interrupted.promise;
+        throw 'source';
+      }
+      return path + '-digest';
+    },
+  });
+  await queue.mount(attached);
+  const running = queue.add(['a', 'b'], { ...source, stage: true });
+  await reading.promise;
+  queue.mount([]);
+  queue.mount(attached);
+  interrupted.resolve();
+  await running;
+  assert.deepEqual(copies, ['a', 'b', 'b']);
+  const resumed = createUploadQueue(upload, {
+    jobs: queue.jobs(),
+    stage: async (path, _, expected) => {
+      assert.equal(expected, path + '-digest');
+      return expected;
+    },
+  });
+  await resumed.mount([]);
+  assert.deepEqual(sent, ['a', 'b']);
+});

@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createUploadQueue, type UploadJob } from './uploadQueue';
+import type { UploadCard } from './uploadSource';
 import { transferAlbums } from './albumMembership';
 import type { Timeline } from './ImmichLibrary';
 import type { Photo } from './ImmichThumbnail';
@@ -90,9 +91,16 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
       },
     },
   );
+  let revision = 0;
   return Object.assign(queue, {
     scope,
+    async refreshCards() {
+      const current = ++revision;
+      const cards = await invoke<UploadCard[]>('mobile_removable_cards').catch(() => []);
+      if (current === revision) void queue.mount(cards ?? []);
+    },
     close() {
+      revision++;
       queue.clear();
       storage.close();
     },
@@ -138,6 +146,17 @@ export function useUploads(timeline: Timeline | undefined, published: (saved: Sa
   }, [scope, revision]);
 
   const uploads = loaded?.scope === scope ? loaded : undefined;
+  useEffect(() => {
+    if (!uploads) return;
+    const refresh = uploads.refreshCards;
+    void refresh();
+    window.addEventListener('irris-storage', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('irris-storage', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [uploads]);
   useEffect(() => {
     if (!uploads) return;
     let revision = 0;

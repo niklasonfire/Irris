@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract as Documents
 import android.provider.DocumentsContract.Document
 import android.util.Base64
@@ -32,8 +34,27 @@ internal class UploadSources(private val resolver: ContentResolver) {
     return cursor
   }
 
-  fun pick(data: Intent): Map<String, Any> {
+  private fun volume(tree: Uri): String? {
+    if (tree.authority != "com.android.externalstorage.documents" || !Documents.isTreeUri(tree)) return null
+    return Documents.getTreeDocumentId(tree).substringBefore(':').takeUnless { it == "primary" || it == "home" }
+  }
+
+  fun cards(storage: StorageManager): List<Map<String, Any>> {
+    val grants = resolver.persistedUriPermissions.filter { it.isReadPermission }.sortedByDescending { it.persistedTime }
+    return storage.storageVolumes.mapNotNull { disk ->
+      if (disk.isPrimary || !disk.isRemovable ||
+        disk.state !in setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)) return@mapNotNull null
+      val id = disk.uuid ?: return@mapNotNull null
+      // Android keeps persisted grants for unmounted volumes and deleted folders.
+      val folders = grants.filter { id.equals(volume(it.uri), ignoreCase = true) }
+        .mapNotNull { runCatching { describe(it.uri) }.getOrNull() }
+      mapOf("volume" to id.uppercase(), "sources" to folders)
+    }
+  }
+
+  fun pick(data: Intent, expected: String?): Map<String, Any> {
     val tree = requireNotNull(data.data)
+    if (expected != null) check(expected.equals(volume(tree), ignoreCase = true)) { "source" }
     if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
       resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
@@ -46,8 +67,10 @@ internal class UploadSources(private val resolver: ContentResolver) {
       check(it.moveToFirst() && it.getString(2) == Document.MIME_TYPE_DIR)
       requireNotNull(it.getString(1))
     }
-    val card = tree.authority == "com.android.externalstorage.documents" && root.substringBefore(':') != "primary"
-    return mapOf("tree" to tree.toString(), "name" to name, "card" to card)
+    val id = volume(tree)
+    val source = mutableMapOf<String, Any>("tree" to tree.toString(), "name" to name, "card" to (id != null))
+    if (id != null) source["volume"] = id.uppercase()
+    return source
   }
 
   // Include the grant, provider identity and revision. Names are display

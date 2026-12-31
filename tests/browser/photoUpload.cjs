@@ -40,7 +40,16 @@ function provider({ pairs } = {}) {
           return '/photos';
         case 'mobile_immich_transfer_wifi':
           return true;
+        case 'mobile_removable_cards':
+          return window.cards ?? [];
         case 'mobile_pick_upload_source':
+          if (window.cards) {
+            window.picked = args.volume;
+            if (window.cancel) return null;
+            window.missing = false;
+            window.cards = [{ volume: window.card.volume, sources: [window.card] }];
+            return window.card;
+          }
           if (window.phone) return { tree: 'content://external/camera', name: 'Kamera', card: false };
           return window.cancel ? null : { tree: 'content://external/card', name: 'DCIM', card: true };
         case 'mobile_upload_files':
@@ -75,6 +84,10 @@ function provider({ pairs } = {}) {
         case 'mobile_immich_upload_original': {
           const index = [...files, ...phone].findIndex((file) => file.path === args.path);
           window.calls.push(args.path);
+          if (window.block === args.path) {
+            window.block = undefined;
+            await new Promise((resolve) => (window.finishRead = resolve));
+          }
           if (args.checksum !== String(index).repeat(40)) throw 'changed';
           if (window.missing && !sessionStorage.getItem([args.scope, args.stagedJob, args.path].join('/')))
             throw 'source';
@@ -367,4 +380,128 @@ test('one pair with two new originals gets two confirmations, a partial pair get
   await button('Foto Upload').tap();
   await page.getByText('Keine neuen Dateien').waitFor();
   assert.ok(await button('Weiter').isDisabled());
+});
+
+function removableCard() {
+  window.cards = [];
+  window.card = { volume: '1234-ABCD', tree: 'content://external/card', name: 'DCIM', card: true };
+  window.insert = (volume = window.card.volume, grant = true) => {
+    window.missing = volume !== window.card.volume || !grant;
+    window.cards = volume
+      ? [
+          {
+            volume,
+            sources: grant ? [{ ...window.card, tree: window.card.tree + (window.missing ? '2' : ''), volume }] : [],
+          },
+        ]
+      : [];
+    window.dispatchEvent(new Event('irris-storage'));
+  };
+}
+
+test('library offers the mounted card only, asks for its folder and reuses the same selection after reinsertion', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { pairs: true });
+  await page.addInitScript(removableCard);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await button('Bibliothek').tap();
+  const notice = page.getByRole('button', { name: /SD-Karte erkannt/ });
+  assert.equal(await notice.count(), 0);
+  await page.evaluate(() => window.insert(undefined, false));
+  await notice.waitFor();
+  assert.doesNotMatch(await notice.innerText(), /DCIM|Aufnahmen/);
+  await page.evaluate(() => (window.cancel = true));
+  await notice.tap();
+  await notice.waitFor();
+  assert.equal(await page.evaluate(() => window.picked), '1234-ABCD');
+  await page.evaluate(() => (window.cancel = false));
+  await notice.tap();
+  await page.getByText('4 Dateien ausgewählt · 14 MB').waitFor();
+  await button('solo.dng').tap();
+  await page.evaluate(() => window.insert(null));
+  await page.getByText('SD-Karte fehlt', { exact: true }).waitFor();
+  assert.equal(await button('Weiter').isVisible(), false);
+  await page.evaluate(() => window.insert('5678-EFAB'));
+  await page.getByText('SD-Karte fehlt', { exact: true }).waitFor();
+  await page.evaluate(() => window.insert());
+  await page.getByText('3 Dateien ausgewählt · 9 MB').waitFor();
+  await button('Weiter').tap();
+  await page.evaluate(() => window.insert(null));
+  await page
+    .getByText(/SD-Karte fehlt/)
+    .filter({ visible: true })
+    .waitFor();
+  assert.equal(await button('3 Dateien hochladen').isEnabled(), false);
+  await page.evaluate(() => window.insert());
+  await back();
+  await back();
+  await notice.filter({ hasText: 'DCIM · 4 Aufnahmen' }).waitFor();
+  await page.evaluate(() => (window.cancel = true));
+  await notice.tap();
+  await page.getByText('4 Dateien ausgewählt · 14 MB').waitFor();
+  await back();
+  await page.evaluate(() => window.insert(null));
+  await notice.waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+});
+
+test('removing the card during direct transfer waits for the original folder and resumes the same job', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  for (const inset of [18, 48]) {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(provider);
+    await page.addInitScript(removableCard);
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    await page.addStyleTag({
+      content: `html{font-size:21px!important} .app-screen{padding-block:26px ${inset}px!important}`,
+    });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const text = (name) => page.getByText(name, { exact: true }).filter({ visible: true }).first();
+    await button('Bibliothek').tap();
+    await page.evaluate(() => {
+      window.insert();
+      window.block = 'source:1';
+    });
+    const notice = page.getByRole('button', { name: /SD-Karte erkannt/ }).filter({ hasText: 'DCIM · 4 Aufnahmen' });
+    await notice.scrollIntoViewIfNeeded();
+    const box = await notice.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.y + box.height <= 640 - inset);
+    await notice.tap();
+    await button('Weiter').tap();
+    await button('4 Dateien hochladen').tap();
+    await page.waitForFunction(() => window.finishRead);
+    await page.evaluate(() => window.insert(null));
+    await text('SD-Karte fehlt').waitFor();
+    await text('Danach geht es automatisch weiter.').waitFor();
+    assert.equal(await page.getByText('SD-Karte kann entfernt werden').count(), 0);
+    await page.evaluate(() => {
+      window.finishRead();
+      window.insert('5678-EFAB');
+    });
+    await text('SD-Karte fehlt').waitFor();
+    await page.evaluate(() => window.insert(undefined, false));
+    await button('Ordner öffnen').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.calls), ['source:0', 'source:1']);
+    await button('Ordner öffnen').tap();
+    await text('Upload bestätigt').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.calls), [
+      'source:0',
+      'source:1',
+      'source:1',
+      'source:2',
+      'source:3',
+    ]);
+    await page.evaluate(() => window.__handleAndroidBack());
+    await text('Übertragungen').waitFor();
+    assert.equal(await page.getByRole('button', { name: /DCIM/ }).count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await page.close();
+  }
 });

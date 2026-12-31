@@ -153,12 +153,24 @@ pub async fn mobile_copy_log(documents: State<'_, Documents>, text: String) -> R
 }
 
 #[tauri::command]
+pub async fn mobile_removable_cards(
+    documents: State<'_, Documents>,
+) -> Result<serde_json::Value, String> {
+    documents
+        .handle
+        .run_mobile_plugin_async("removableCards", json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn mobile_pick_upload_source(
     documents: State<'_, Documents>,
+    volume: Option<String>,
 ) -> Result<Option<serde_json::Value>, String> {
     documents
         .handle
-        .run_mobile_plugin_async("pickUploadSource", json!({}))
+        .run_mobile_plugin_async("pickUploadSource", json!({"volume": volume.unwrap_or_default()}))
         .await
         .map_err(|e| e.to_string())
 }

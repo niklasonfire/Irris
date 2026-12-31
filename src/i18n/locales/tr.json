@@ -45,6 +45,15 @@
       "unauthorized": "API anahtarınızı kontrol edin.",
       "version": "Immich 2.5.0 veya üstü gerekli."
     },
+    "removable": {
+      "detected": "SD kart algılandı",
+      "shot": "{{number}} çekim",
+      "shots": "{{number}} çekim",
+      "choose": "Kartı yeniden takın veya başka bir klasör seçin.",
+      "again": "SD kartı yeniden takın",
+      "resume": "Aktarım otomatik olarak devam edecek.",
+      "removed": "SD kart çıkarıldı"
+    },
     "deviceAlbums": {
       "title": "Bu cihazda",
       "manage": "Görünür albümleri yönet",

@@ -45,6 +45,15 @@
       "unauthorized": "请检查 API 密钥。",
       "version": "需要 Immich 2.5.0 或更高版本。"
     },
+    "removable": {
+      "detected": "已检测到 SD 卡",
+      "shot": "{{number}} 张照片",
+      "shots": "{{number}} 张照片",
+      "choose": "请重新插入存储卡或选择其他文件夹。",
+      "again": "请重新插入 SD 卡",
+      "resume": "传输将自动继续。",
+      "removed": "SD 卡已移除"
+    },
     "deviceAlbums": {
       "title": "此设备上的相册",
       "manage": "管理可见相册",

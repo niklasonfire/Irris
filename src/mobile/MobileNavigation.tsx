@@ -15,6 +15,7 @@ import {
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Timeline } from './ImmichLibrary';
+import type { UploadCard } from './uploadSource';
 
 const destinations = {
   open: { title: 'mobile.menu.open', description: 'mobile.menu.openHint', Icon: FileImage },
@@ -29,7 +30,7 @@ export type MenuPage = keyof typeof destinations | 'transfer';
 
 export const MobileNavigation = createContext<{
   openMenu: () => void;
-  openPage: (page: MenuPage) => void;
+  openPage: (page: MenuPage, card?: UploadCard) => void;
   notice: boolean;
 } | null>(null);
 

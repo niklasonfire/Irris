@@ -45,6 +45,15 @@
       "unauthorized": "API キーを確認してください。",
       "version": "Immich 2.5.0 以降が必要です。"
     },
+    "removable": {
+      "detected": "SD カードを検出",
+      "shot": "{{number}} 枚",
+      "shots": "{{number}} 枚",
+      "choose": "カードを再挿入するか、別のフォルダーを選んでください。",
+      "again": "SD カードを再挿入してください",
+      "resume": "転送は自動的に再開されます。",
+      "removed": "SD カードを取り外しました"
+    },
     "deviceAlbums": {
       "title": "この端末",
       "manage": "表示するアルバムを管理",

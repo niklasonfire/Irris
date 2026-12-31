@@ -45,6 +45,15 @@
       "unauthorized": "Controleer je API-sleutel.",
       "version": "Immich 2.5.0 of hoger vereist."
     },
+    "removable": {
+      "detected": "SD-kaart gedetecteerd",
+      "shot": "{{number}} opname",
+      "shots": "{{number}} opnamen",
+      "choose": "Plaats de kaart terug of kies een andere map.",
+      "again": "Plaats de SD-kaart terug",
+      "resume": "De overdracht wordt automatisch hervat.",
+      "removed": "SD-kaart verwijderd"
+    },
     "deviceAlbums": {
       "title": "Op dit apparaat",
       "manage": "Zichtbare albums beheren",

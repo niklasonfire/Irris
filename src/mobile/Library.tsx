@@ -13,6 +13,7 @@ import {
 import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MobileNavigation } from './MobileNavigation';
+import { CardNotices } from './CardNotices';
 import { useImmichAlbums } from './ImmichAlbums';
 import { useCollectionCount, type Collection } from './ImmichArchive';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
@@ -199,6 +200,7 @@ export default function PhotoLibrary({ timeline, active, pages, device, open, ba
           />
         )}
         <AlbumSection {...device} device />
+        <CardNotices active={active && !current} />
         <section className="mt-3">
           <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
             {t('mobile.collections')}

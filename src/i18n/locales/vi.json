@@ -45,6 +45,15 @@
       "unauthorized": "Kiểm tra khóa API.",
       "version": "Yêu cầu Immich 2.5.0 trở lên."
     },
+    "removable": {
+      "detected": "Đã phát hiện thẻ SD",
+      "shot": "{{number}} ảnh",
+      "shots": "{{number}} ảnh",
+      "choose": "Lắp lại thẻ hoặc chọn thư mục khác.",
+      "again": "Lắp lại thẻ SD",
+      "resume": "Quá trình truyền sẽ tự động tiếp tục.",
+      "removed": "Đã tháo thẻ SD"
+    },
     "deviceAlbums": {
       "title": "Trên thiết bị này",
       "manage": "Quản lý album hiển thị",

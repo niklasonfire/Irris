@@ -45,6 +45,15 @@
       "unauthorized": "Comprueba tu clave API.",
       "version": "Se requiere Immich 2.5.0 o posterior."
     },
+    "removable": {
+      "detected": "Tarjeta SD detectada",
+      "shot": "{{number}} toma",
+      "shots": "{{number}} tomas",
+      "choose": "Vuelve a insertar la tarjeta o elige otra carpeta.",
+      "again": "Vuelve a insertar la tarjeta SD",
+      "resume": "La transferencia se reanudará automáticamente.",
+      "removed": "Tarjeta SD extraída"
+    },
     "deviceAlbums": {
       "title": "En este dispositivo",
       "manage": "Gestionar álbumes visibles",

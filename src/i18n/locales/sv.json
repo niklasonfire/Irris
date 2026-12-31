@@ -45,6 +45,15 @@
       "unauthorized": "Kontrollera din API-nyckel.",
       "version": "Kräver Immich 2.5.0 eller senare."
     },
+    "removable": {
+      "detected": "SD-kort upptäckt",
+      "shot": "{{number}} bild",
+      "shots": "{{number}} bilder",
+      "choose": "Sätt i kortet igen eller välj en annan mapp.",
+      "again": "Sätt i SD-kortet igen",
+      "resume": "Överföringen återupptas automatiskt.",
+      "removed": "SD-kortet har tagits ut"
+    },
     "deviceAlbums": {
       "title": "På den här enheten",
       "manage": "Hantera synliga album",

@@ -99,6 +99,23 @@
       "start": "{{quantity}} hochladen",
       "later": "Upload vormerken"
     },
+    "cardCopy": {
+      "method": "Erst aufs Handy kopieren",
+      "hint": "Karte nach dem Kopieren entfernen. Der Upload kann später starten.",
+      "now": "Kopieren und hochladen",
+      "later": "Kopieren, später hochladen",
+      "wait": "Kopieren ist möglich. Der Upload wartet auf WLAN.",
+      "copying": "Kopieren aufs Handy",
+      "step": "Aufs Handy kopieren",
+      "working": "Temporäre Kopien werden erstellt.",
+      "complete": "Kopieren abgeschlossen.",
+      "after": "Nach dem Kopieren.",
+      "safe": "SD-Karte kann entfernt werden",
+      "saved": "{{quantity}} auf dem Handy zwischengespeichert.",
+      "keep": "Bis alle Dateien auf dem Handy sind.",
+      "space": "Nicht genug Speicherplatz",
+      "failed": "Kopieren fehlgeschlagen"
+    },
     "localUpload": {
       "originals": "Originale zu Immich hochladen",
       "save": "In Immich speichern"

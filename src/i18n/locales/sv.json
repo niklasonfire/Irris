@@ -98,6 +98,23 @@
       "start": "Ladda upp {{quantity}}",
       "later": "Köa uppladdning"
     },
+    "cardCopy": {
+      "method": "Kopiera till telefonen först",
+      "hint": "Ta ut kortet efter kopieringen. Uppladdningen kan starta senare.",
+      "now": "Kopiera och ladda upp",
+      "later": "Kopiera nu, ladda upp senare",
+      "wait": "Du kan kopiera nu. Uppladdningen väntar på wifi.",
+      "copying": "Kopierar till telefonen",
+      "step": "Kopiera till telefonen",
+      "working": "Skapar tillfälliga kopior.",
+      "complete": "Kopieringen är klar.",
+      "after": "Efter kopieringen.",
+      "safe": "Du kan ta ut SD-kortet",
+      "saved": "{{quantity}} sparades tillfälligt på telefonen.",
+      "keep": "Tills alla filer finns på telefonen.",
+      "space": "Inte tillräckligt med lagringsutrymme",
+      "failed": "Kopieringen misslyckades"
+    },
     "localUpload": {
       "originals": "Ladda upp original till Immich",
       "save": "Spara i Immich"

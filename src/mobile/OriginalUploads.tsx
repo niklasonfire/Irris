@@ -2,6 +2,7 @@ import { formatBytes } from '@rapidraw/utils/formatBytes';
 import {
   ArrowUpDown,
   Check,
+  CheckCheck,
   ChevronRight,
   CloudCheck,
   FileImage,
@@ -19,7 +20,7 @@ import { SettingSwitch } from './SettingSwitch';
 import { syncError } from './ImmichConflict';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
-import { confirmed, type TransferOptions, type UploadItem, type UploadJob } from './uploadQueue';
+import { confirmed, copied, needsCopy, type TransferOptions, type UploadItem, type UploadJob } from './uploadQueue';
 
 export const SdCard = createLucideIcon('SdCard', [
   ['path', { d: 'M5 8 11 2h7a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1Z', key: 'card' }],
@@ -122,13 +123,20 @@ function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
   if (job.items.every(confirmed)) return 'mobile.transfers.done';
   if (job.paused) return 'library.aiJobs.pausedItem';
+  if (needsCopy(job)) {
+    if (job.items.some((item) => !copied(item) && (item.verifying || item.status !== 'failed'))) {
+      return 'mobile.cardCopy.copying';
+    }
+    if (job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
+    return 'mobile.cardCopy.failed';
+  }
   if (!job.items.some((item) => item.status === 'queued' || item.status === 'uploading')) {
     if (job.card && job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
     return job.items.filter((item) => item.status === 'failed').length === 1
       ? 'mobile.transfers.failed'
       : 'mobile.transfers.error';
   }
-  if (queue.network === 'offline') return 'mobile.disconnected';
+  if (queue.network === 'offline' && (!job.stage || job.mobile)) return 'mobile.disconnected';
   if (!job.mobile && queue.network !== 'wifi') return 'mobile.transfers.wait';
   return 'mobile.transfers.uploading';
 }
@@ -236,6 +244,7 @@ export function UploadDetails({
   const total = job.items.length;
   const count = job.items.filter(confirmed).length;
   const done = total === count;
+  const copying = needsCopy(job);
   const failed = job.items.filter((row) => row.status === 'failed');
   const current = job.items.find((row) => row.status === 'uploading');
   const missing = job.tree && failed.some((row) => row.error === 'source');
@@ -243,7 +252,9 @@ export function UploadDetails({
     const source = await pickUploadSource().catch(() => null);
     if (source && source.tree === job.tree) void queue.retryJob(job.id, 'source');
   }
-  const stopped = count + failed.length === total && !done;
+  const stopped = copying
+    ? job.items.every((item) => copied(item) || (!item.verifying && item.status === 'failed'))
+    : count + failed.length === total && !done;
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
   const detail = done
@@ -269,12 +280,30 @@ export function UploadDetails({
           </h2>
           <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
             <summary className="list-none">
+              {job.stage && (
+                <TransferStage
+                  number={1}
+                  title={t('mobile.cardCopy.step')}
+                  count={job.items.filter(copied).length}
+                  total={total}
+                  detail={t(
+                    !copying
+                      ? 'mobile.cardCopy.complete'
+                      : stopped
+                        ? 'mobile.transfers.retry'
+                        : job.paused
+                          ? 'mobile.transfers.paused'
+                          : 'mobile.cardCopy.working',
+                  )}
+                />
+              )}
               <TransferStage
-                number={1}
+                number={job.stage ? 2 : 1}
+                active={!copying}
                 title={t('mobile.transfers.confirmed')}
                 count={count}
                 total={total}
-                detail={detail}
+                detail={copying ? t('mobile.cardCopy.after') : detail}
               />
             </summary>
             {expanded &&
@@ -288,12 +317,16 @@ export function UploadDetails({
                     <button className="max-w-[50%] text-error" onClick={() => void queue.retry(row.path)}>
                       {t('ui.errors.retry')}
                     </button>
+                  ) : row.status === 'copying' || row.verifying ? (
+                    t('mobile.cardCopy.copying')
                   ) : row.status === 'existing' ? (
                     t('library.navigator.alreadyInAlbum', { name: 'Immich' })
                   ) : confirmed(row) ? (
                     <Check className="shrink-0 text-green-200" aria-label={t('mobile.transfers.done')} />
                   ) : row.status === 'uploading' ? (
                     t('video.export.uploading', { percent: row.percent })
+                  ) : copied(row) ? (
+                    t('mobile.cardCopy.complete')
                   ) : (
                     t('library.aiJobs.queuedItem')
                   )}
@@ -316,27 +349,37 @@ export function UploadDetails({
           )}
           {failed
             .filter((row) => !missing || row.error !== 'source')
-            .map((row) => (
-              <TransferNote
-                key={row.path}
-                Icon={TriangleAlert}
-                tone="error"
-                title={t('mobile.transfers.error')}
-                detail={
-                  <>
-                    {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
-                    {row.error === 'permission'
-                      ? t('mobile.device.original')
-                      : syncError(row.error) && t(syncError(row.error)!)}
-                    {failed.length > 1 && (
-                      <button className="block text-error" onClick={() => void queue.retry(row.path)}>
-                        {t('ui.errors.retry')}
-                      </button>
-                    )}
-                  </>
-                }
-              />
-            ))}
+            .map((row) =>
+              job.stage && !row.copy ? (
+                <TransferNote
+                  key={row.path}
+                  Icon={TriangleAlert}
+                  tone="error"
+                  title={t(row.error === 'no-space' ? 'mobile.cardCopy.space' : 'mobile.cardCopy.failed')}
+                  detail={name(row)}
+                />
+              ) : (
+                <TransferNote
+                  key={row.path}
+                  Icon={TriangleAlert}
+                  tone="error"
+                  title={t('mobile.transfers.error')}
+                  detail={
+                    <>
+                      {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
+                      {row.error === 'permission'
+                        ? t('mobile.device.original')
+                        : syncError(row.error) && t(syncError(row.error)!)}
+                      {failed.length > 1 && (
+                        <button className="block text-error" onClick={() => void queue.retry(row.path)}>
+                          {t('ui.errors.retry')}
+                        </button>
+                      )}
+                    </>
+                  }
+                />
+              ),
+            )}
           {done ? (
             <TransferNote
               Icon={CloudCheck}
@@ -344,13 +387,26 @@ export function UploadDetails({
               tone="success"
               detail={t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
             />
+          ) : job.stage && !copying && !queue.storageError ? (
+            <TransferNote
+              Icon={CheckCheck}
+              title={t('mobile.cardCopy.safe')}
+              tone="success"
+              detail={t('mobile.cardCopy.saved', {
+                quantity: t(total === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number: total }),
+              })}
+            />
           ) : (
             job.card &&
             !missing && (
-              <TransferNote Icon={SdCard} title={t('mobile.transfers.keep')} detail={t('mobile.transfers.read')} />
+              <TransferNote
+                Icon={SdCard}
+                title={t('mobile.transfers.keep')}
+                detail={t(job.stage ? 'mobile.cardCopy.keep' : 'mobile.transfers.read')}
+              />
             )
           )}
-          {!done && !job.mobile && queue.network === 'mobile' && (
+          {!done && !copying && !stopped && !job.mobile && queue.network !== 'wifi' && (
             <TransferNote
               Icon={WifiOff}
               tone="warn"

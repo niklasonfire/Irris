@@ -98,6 +98,23 @@
       "start": "Puja {{quantity}}",
       "later": "Posa la pujada a la cua"
     },
+    "cardCopy": {
+      "method": "Copia primer al mòbil",
+      "hint": "Pots treure la targeta després de copiar els fitxers i pujar-los més tard.",
+      "now": "Copia i puja",
+      "later": "Copia ara i puja més tard",
+      "wait": "Pots copiar ara. La pujada esperarà que hi hagi Wi-Fi.",
+      "copying": "S’està copiant al mòbil",
+      "step": "Copia al mòbil",
+      "working": "S’estan creant còpies temporals.",
+      "complete": "Còpia completada.",
+      "after": "Després de copiar.",
+      "safe": "Ja pots treure la targeta SD",
+      "saved": "S’han desat temporalment al mòbil {{quantity}}.",
+      "keep": "Fins que tots els fitxers siguin al mòbil.",
+      "space": "No hi ha prou espai",
+      "failed": "No s’ha pogut copiar"
+    },
     "localUpload": {
       "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"

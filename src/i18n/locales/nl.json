@@ -98,6 +98,23 @@
       "start": "{{quantity}} uploaden",
       "later": "In wachtrij zetten"
     },
+    "cardCopy": {
+      "method": "Eerst naar telefoon kopiëren",
+      "hint": "Verwijder de kaart na het kopiëren. Uploaden kan later.",
+      "now": "Kopiëren en uploaden",
+      "later": "Nu kopiëren, later uploaden",
+      "wait": "Je kunt nu kopiëren. Het uploaden wacht op wifi.",
+      "copying": "Kopiëren naar telefoon",
+      "step": "Naar telefoon kopiëren",
+      "working": "Tijdelijke kopieën maken.",
+      "complete": "Kopiëren voltooid.",
+      "after": "Na het kopiëren.",
+      "safe": "Je kunt de SD-kaart verwijderen",
+      "saved": "Tijdelijk op je telefoon opgeslagen {{quantity}}.",
+      "keep": "Tot alle bestanden op je telefoon staan.",
+      "space": "Onvoldoende opslagruimte",
+      "failed": "Kopiëren mislukt"
+    },
     "localUpload": {
       "originals": "Originelen uploaden naar Immich",
       "save": "Opslaan in Immich"

@@ -99,6 +99,23 @@
       "start": "Upload {{quantity}}",
       "later": "Queue upload"
     },
+    "cardCopy": {
+      "method": "Copy to phone first",
+      "hint": "Remove the card after copying. Uploads can start later.",
+      "now": "Copy and upload",
+      "later": "Copy now, upload later",
+      "wait": "You can copy now. Uploads will wait for Wi-Fi.",
+      "copying": "Copying to phone",
+      "step": "Copy to phone",
+      "working": "Creating temporary copies.",
+      "complete": "Copy complete.",
+      "after": "After copying.",
+      "safe": "You can remove the SD card",
+      "saved": "{{quantity}} stored temporarily on your phone.",
+      "keep": "Until all files are on your phone.",
+      "space": "Not enough storage space",
+      "failed": "Copy failed"
+    },
     "localUpload": {
       "originals": "Upload originals to Immich",
       "save": "Save to Immich"

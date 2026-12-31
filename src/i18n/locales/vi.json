@@ -98,6 +98,23 @@
       "start": "Tải lên {{quantity}}",
       "later": "Thêm vào hàng đợi"
     },
+    "cardCopy": {
+      "method": "Sao chép vào điện thoại trước",
+      "hint": "Tháo thẻ sau khi sao chép. Bạn có thể tải lên sau.",
+      "now": "Sao chép và tải lên",
+      "later": "Sao chép ngay, tải lên sau",
+      "wait": "Bạn có thể sao chép ngay. Quá trình tải lên sẽ chờ Wi-Fi.",
+      "copying": "Đang sao chép vào điện thoại",
+      "step": "Sao chép vào điện thoại",
+      "working": "Đang tạo bản sao tạm thời.",
+      "complete": "Đã sao chép xong.",
+      "after": "Sau khi sao chép.",
+      "safe": "Bạn có thể tháo thẻ SD",
+      "saved": "Đã lưu tạm {{quantity}} trên điện thoại.",
+      "keep": "Cho đến khi tất cả tệp đã có trên điện thoại.",
+      "space": "Không đủ dung lượng lưu trữ",
+      "failed": "Không sao chép được"
+    },
     "localUpload": {
       "originals": "Tải ảnh gốc lên Immich",
       "save": "Lưu vào Immich"

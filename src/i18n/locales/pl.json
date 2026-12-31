@@ -98,6 +98,23 @@
       "start": "Prześlij · {{quantity}}",
       "later": "Dodaj do kolejki"
     },
+    "cardCopy": {
+      "method": "Najpierw skopiuj na telefon",
+      "hint": "Po skopiowaniu wyjmij kartę. Przesyłanie może zacząć się później.",
+      "now": "Skopiuj i prześlij",
+      "later": "Skopiuj teraz, prześlij później",
+      "wait": "Możesz już kopiować. Przesyłanie poczeka na Wi-Fi.",
+      "copying": "Kopiowanie na telefon",
+      "step": "Skopiuj na telefon",
+      "working": "Tworzenie kopii tymczasowych.",
+      "complete": "Kopiowanie zakończone.",
+      "after": "Po skopiowaniu.",
+      "safe": "Możesz wyjąć kartę SD",
+      "saved": "Na telefonie tymczasowo zapisano {{quantity}}.",
+      "keep": "Aż wszystkie pliki znajdą się na telefonie.",
+      "space": "Za mało miejsca",
+      "failed": "Kopiowanie nie powiodło się"
+    },
     "localUpload": {
       "originals": "Prześlij oryginały do Immich",
       "save": "Zapisz w Immich"

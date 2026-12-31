@@ -98,6 +98,23 @@
       "start": "Įkelti · {{quantity}}",
       "later": "Įtraukti į eilę"
     },
+    "cardCopy": {
+      "method": "Pirmiausia kopijuoti į telefoną",
+      "hint": "Nukopijavę išimkite kortelę. Įkelti galėsite vėliau.",
+      "now": "Kopijuoti ir įkelti",
+      "later": "Kopijuoti dabar, įkelti vėliau",
+      "wait": "Kopijuoti galima dabar. Įkėlimas prasidės prisijungus prie „Wi-Fi“.",
+      "copying": "Kopijuojama į telefoną",
+      "step": "Kopijuoti į telefoną",
+      "working": "Kuriamos laikinos kopijos.",
+      "complete": "Kopijavimas baigtas.",
+      "after": "Po kopijavimo.",
+      "safe": "Galite išimti SD kortelę",
+      "saved": "Telefone laikinai saugoma {{quantity}}.",
+      "keep": "Kol visi failai bus telefone.",
+      "space": "Nepakanka vietos",
+      "failed": "Nepavyko nukopijuoti"
+    },
     "localUpload": {
       "originals": "Įkelti originalus į „Immich“",
       "save": "Išsaugoti „Immich“"

@@ -137,10 +137,6 @@
     @apply mt-1.5 border-t border-line;
   }
 
-  .compact-library .library-section > :first-child button {
-    @apply min-h-11;
-  }
-
   .collection-row {
     @apply min-h-[51px];
   }

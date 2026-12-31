@@ -347,7 +347,7 @@ export function UploadDetails({
                 >
                   <bdi>{name(row)}</bdi>
                   {row.status === 'failed' ? (
-                    <button className="max-w-[50%] text-error" onClick={() => void queue.retry(row.path)}>
+                    <button className="max-w-[50%] text-error" onClick={() => void queue.retry(job.id, row.path)}>
                       {t('ui.errors.retry')}
                     </button>
                   ) : row.status === 'copying' || row.verifying ? (
@@ -414,7 +414,7 @@ export function UploadDetails({
                         ? t('mobile.device.original')
                         : connectionMessage(row.error) && t(connectionMessage(row.error)!)}
                       {failed.length > 1 && (
-                        <button className="block text-error" onClick={() => void queue.retry(row.path)}>
+                        <button className="block text-error" onClick={() => void queue.retry(job.id, row.path)}>
                           {t('ui.errors.retry')}
                         </button>
                       )}

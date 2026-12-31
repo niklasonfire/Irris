@@ -515,7 +515,7 @@ function MixedAlbum({
   const close = () => choose();
   const paths = originals.map((file) => file.path);
   const known = reservedUploads(uploads?.jobs() ?? []);
-  const prior = originals.flatMap(({ path, checksum }) => known.get(checksum ?? path) ?? known.get(path) ?? []);
+  const prior = originals.flatMap(({ path, checksum }) => known(path, checksum) ?? []);
   const reserved = prior.filter((item) => !confirmed(item) || !item.assetId).length;
   const number = paths.length - prior.length + reserved;
   const total = assets.length + paths.length;

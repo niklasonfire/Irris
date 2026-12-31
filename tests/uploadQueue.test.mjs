@@ -38,9 +38,9 @@ test('a disconnect does not block later files and only the failed file can be re
   await queue.add(['a', 'b', 'c']);
   assert.deepEqual(queue.items()[1], { path: 'b', status: 'failed', error: 'offline' });
   assert.deepEqual(calls, ['a', 'b', 'c']);
-  await queue.retry('a');
-  await queue.retry('b');
-  await queue.retry('b');
+  await queue.retry(queue.jobs()[0].id, 'a');
+  await queue.retry(queue.jobs()[0].id, 'b');
+  await queue.retry(queue.jobs()[0].id, 'b');
   await queue.add(['a', 'b', 'c']);
   assert.deepEqual(calls, ['a', 'b', 'c', 'b']);
   assert.deepEqual(
@@ -64,8 +64,8 @@ test('retrying during another upload keeps that transfer intact and appends the 
   });
   const done = queue.add(['a', 'b', 'c']);
   const progress = await started.promise;
-  queue.retry('a');
-  queue.retry('a');
+  queue.retry(queue.jobs()[0].id, 'a');
+  queue.retry(queue.jobs()[0].id, 'a');
   progress(80);
   const mid = queue.items();
   finish.resolve();
@@ -287,7 +287,7 @@ test('partial card reads and space errors withhold all uploads, then recover onl
     assert.deepEqual(sent, []);
     assert.deepEqual(queue.items()[1], { path: 'b', status: 'failed', error: reason });
     blocked = false;
-    await queue.retry('b');
+    await queue.retry(queue.jobs()[0].id, 'b');
     assert.deepEqual(copies, ['a', 'b', 'c', 'b']);
     assert.deepEqual(sent.sort(), ['a', 'b', 'c']);
   }
@@ -568,7 +568,12 @@ test('reinsertion before Android reports the interrupted read retries only that 
 });
 
 test('all 15 copies survive a failure in any position and restart until every confirmation is durable, including duplicates', async () => {
-  for (const [autoRemove, failedIndex] of [[undefined, 14], [false, 14], [undefined, 0], [false, 0]]) {
+  for (const [autoRemove, failedIndex] of [
+    [undefined, 14],
+    [false, 14],
+    [undefined, 0],
+    [false, 0],
+  ]) {
     const paths = Array.from({ length: 15 }, (_, i) => 'source:' + i);
     const copies = new Set();
     const removed = [];
@@ -802,5 +807,40 @@ test('a same-card refresh after background removal retries only source errors, w
   assert.deepEqual(
     queue.items().map((row) => row.error),
     ['forbidden', 'source'],
+  );
+});
+
+test('a failed source read does not block a verified original under a different grant', async () => {
+  const calls = [];
+  const files = Object.fromEntries(
+    ['lost', 'other', 'later'].map((path) => [path, { name: 'same.JPG', checksum: 'a'.repeat(40) }]),
+  );
+  const queue = createUploadQueue(async (path) => {
+    calls.push(path);
+    if (path === 'lost') throw 'source';
+    return { status: 'uploaded', assetId: 'original' };
+  });
+  await queue.add(['lost'], { files });
+  await queue.add(['other'], { files });
+  await queue.add(['later'], { files });
+  assert.deepEqual(calls, ['lost', 'other']);
+  assert.equal(queue.items()[1].assetId, 'original');
+});
+
+test('retry targets the requested job when a document path was reused for different content', async () => {
+  const calls = [];
+  const queue = createUploadQueue(async (path, _, job) => {
+    calls.push(job.files[path].checksum);
+    if (calls.length <= 2) throw 'source';
+    return 'uploaded';
+  });
+  for (const checksum of ['first', 'second']) {
+    await queue.add(['p'], { files: { p: { name: 'same.jpg', checksum } } });
+  }
+  await queue.retry(queue.jobs()[1].id, 'p');
+  assert.deepEqual(calls, ['first', 'second', 'second']);
+  assert.deepEqual(
+    queue.items().map((row) => row.status),
+    ['failed', 'uploaded'],
   );
 });

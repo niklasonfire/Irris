@@ -70,7 +70,13 @@ export function reservedUploads(jobs: UploadJob[]) {
       reserved.set(job.files?.[item.path]?.checksum ?? item.copy ?? item.path, item);
     }
   }
-  return reserved;
+  return (path: string, checksum?: string) => {
+    const item = reserved.get(checksum ?? path) ?? reserved.get(path);
+    // A broken grant must not prevent a new read of the same original
+    // through a different grant. Keep working and staged copies reserved.
+    if (item?.status === 'failed' && !item.copy && item.path !== path) return;
+    return item;
+  };
 }
 
 export function jobDone(job: UploadJob) {
@@ -428,11 +434,12 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         ),
       });
     },
-    retry(path: string) {
-      const job = jobs.find((job) => job.items.some((row) => row.path === path && row.status === 'failed'));
-      if (!job) return;
-      return configure(job.id, {
-        items: [...job.items.filter((row) => row.path !== path), requeue(job.items.find((row) => row.path === path)!)],
+    retry(id: string, path: string) {
+      const job = jobs.find((entry) => entry.id === id);
+      const item = job?.items.find((row) => row.path === path && row.status === 'failed');
+      if (!job || !item) return;
+      return configure(id, {
+        items: [...job.items.filter((row) => row !== item), requeue(item)],
       });
     },
     add(paths: string[], options: TransferOptions = {}) {
@@ -444,7 +451,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         const key = options.files?.[path]?.checksum ?? path;
         if (seen.has(key)) continue;
         seen.add(key);
-        const prior = reserved.get(key) ?? reserved.get(path);
+        const prior = reserved(path, key);
         if (!prior) additions.push({ path, status: 'queued' });
         else if (options.album) {
           // A second destination can reuse an earlier confirmation. Never

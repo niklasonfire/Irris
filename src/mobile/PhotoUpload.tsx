@@ -257,7 +257,7 @@ function SourceGrid({
           skipped++;
           return false;
         }
-        const item = reserved.get(file.checksum ?? file.path) ?? reserved.get(file.path);
+        const item = reserved(file.path, file.checksum);
         if (file.existing || (item && confirmed(item))) {
           existing++;
           return false;
@@ -373,7 +373,7 @@ function SourceGrid({
               <button
                 key={value}
                 aria-pressed={filter === value}
-                className="relative isolate min-h-11 min-w-11 px-3 font-medium before:absolute before:inset-x-0 before:inset-y-[5px] before:-z-10 before:rounded-full before:bg-control aria-pressed:text-marker aria-pressed:before:bg-[#403714] max-[355px]:px-2"
+                className="relative isolate min-h-touch min-w-touch px-3 font-medium before:absolute before:inset-x-0 before:inset-y-[7px] before:-z-10 before:rounded-full before:bg-control aria-pressed:text-marker aria-pressed:before:bg-[#403714] max-[355px]:px-2"
                 onClick={() => {
                   setFilter(value);
                   grid.current?.scrollTo(0, 0);
@@ -383,7 +383,10 @@ function SourceGrid({
               </button>
             ))}
             {!!keys.length && (
-              <button className="ms-auto min-h-11 px-3 text-muted max-[355px]:px-2" onClick={() => toggle(keys, all)}>
+              <button
+                className="ms-auto min-h-touch px-3 text-muted max-[355px]:px-2"
+                onClick={() => toggle(keys, all)}
+              >
                 {t(all ? 'library.culling.none' : 'mobile.uploadSource.new')}
               </button>
             )}

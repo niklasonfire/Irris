@@ -1,3 +1,5 @@
+import { v4 as uuid } from 'uuid';
+
 type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
 export type TransferOptions = {
@@ -120,8 +122,11 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           const result = await upload(path, progress, job, controller.signal);
           replace({ path, ...(typeof result === 'string' ? { status: result } : result) });
         } catch (reason) {
-          if (reason === 'wifi') network = job.mobile ? 'offline' : 'mobile';
-          if (reason === 'disconnected') network = 'offline';
+          // A canceled request can report an older network after Wi-Fi has already returned.
+          if (!controller.signal.aborted) {
+            if (reason === 'wifi') network = job.mobile ? 'offline' : 'mobile';
+            if (reason === 'disconnected') network = 'offline';
+          }
           if (controller.signal.aborted || reason === 'wifi' || reason === 'disconnected') {
             replace({ path, status: 'queued' });
           } else {
@@ -206,7 +211,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       if (!additions.size) return;
       const job: UploadJob = {
         ...options,
-        id: crypto.randomUUID(),
+        id: uuid(),
         created: Date.now(),
         paused: false,
         mobile: options.mobile ?? mobile,

@@ -2,6 +2,10 @@
 
 Accepted on 31 December 2026 after the user approved the offline prototype.
 
+[ADR 0005](0005-library-views-and-foto-upload.md) supersedes the separate
+local selection and extends this gesture to mixed selections. Its rules
+for Immich actions still require an unambiguous target.
+
 ## Context
 
 Selecting several photos used to require a separate Select button and

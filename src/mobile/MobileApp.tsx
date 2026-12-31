@@ -6,11 +6,13 @@ import { MobileAiSettings } from './MobileModels';
 import { LoadingAnimationSettings } from './LoadingImage';
 import { applyTheme, DEFAULT_THEME_ID } from '@rapidraw/utils/themes';
 import ImmichSearch, { type SearchSelection } from './ImmichSearch';
-import PhotoLibrary, { type LibraryPage } from './Library';
+import { useDeviceAlbums, type DeviceAlbum } from './DeviceAlbums';
+import PhotoLibrary, { CollectionRow, type LibraryPage } from './Library';
+import type { GalleryItem } from './gallery';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
+import { PhotoUpload } from './PhotoUpload';
 import { OpenPhoto } from './OpenPhoto';
-import { PhotoImports } from './PhotoImports';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
 import { confirmed, type TransferOptions } from './uploadQueue';
@@ -41,6 +43,11 @@ const tabs = [
 ] as const;
 
 type Tab = (typeof tabs)[number]['id'];
+type Page = MenuPage | 'devices' | DeviceAlbum;
+
+function onlyLocal(items: GalleryItem[]) {
+  return items.filter((item) => item.local);
+}
 
 export default function MobileApp() {
   const { t, i18n } = useTranslation();
@@ -52,13 +59,17 @@ export default function MobileApp() {
   const [search, setSearch] = useState<SearchSelection>();
   const [library, setLibrary] = useState<LibraryPage[]>([]);
   const [menu, setMenu] = useState(false);
-  const [pages, setPages] = useState<MenuPage[]>([]);
+  const [pages, setPages] = useState<Page[]>([]);
   const page = pages.at(-1);
+  const album = pages.findLast((entry) => typeof entry === 'object');
+  const device = useDeviceAlbums(tab === 'albums' || pages.includes('devices'), album?.id, openPage);
+  const manageAlbums = () => openPage('devices');
+  const deviceTitle = t('mobile.deviceAlbums.title');
+  const showGrid = (!page && tab === 'photos') || typeof page === 'object';
   const [server, setServer] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<ConnectionError>();
   const [timeline, setTimeline] = useState<Timeline>();
-  const [importRevision, setImportRevision] = useState(0);
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
   const transfer = jobs.find((job) => job.id === jobId);
@@ -98,7 +109,7 @@ export default function MobileApp() {
     setLibrary((pages) => pages.slice(0, -1));
   }
 
-  function openPage(next: MenuPage) {
+  function openPage(next: Page) {
     navigation.current++;
     setMenu(false);
     if (next === 'transfers' && page === 'transfer') return back();
@@ -312,8 +323,8 @@ export default function MobileApp() {
         return true;
       }
       if (!window.dispatchEvent(new Event('mobile-back', { cancelable: true }))) return true;
-      if (page) back();
-      else if (selected) setSelected(null);
+      if (selected) setSelected(null);
+      else if (page) back();
       else if (tab === 'search' && search) setSearch(undefined);
       else if (tab === 'albums' && library.length) backInLibrary();
       else if (tab !== 'photos') navigate('photos');
@@ -350,11 +361,22 @@ export default function MobileApp() {
         <SelectionMode.Provider value={setSelecting}>
           <ImmichArchive timeline={timeline}>
             <ImmichStacks timeline={timeline}>
-              <section hidden={!!page || tab !== 'photos'} className="min-h-0 flex-1 overflow-y-auto">
+              <section hidden={!showGrid} className="min-h-0 flex-1 overflow-y-auto">
                 <LocalLibrary
+                  device={device}
                   timeline={timeline}
-                  active={!page && tab === 'photos'}
-                  importRevision={importRevision}
+                  active={showGrid}
+                  subset={album && {
+                    key: album.id,
+                    header: (
+                      <>
+                        <LibraryHeader title={album.title} onBack={back} />
+                        {!device.albumImages.length && device.notice}
+                      </>
+                    ),
+                    images: device.albumImages,
+                    select: onlyLocal,
+                  }}
                   onUpload={uploads && enqueue}
                   localTarget={timeline && { scope: timeline.scope, published }}
                   selected={selected}
@@ -367,6 +389,7 @@ export default function MobileApp() {
                 className="min-h-0 flex-1"
               >
                 <PhotoLibrary
+                  device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
                   timeline={timeline}
                   active={!page && tab === 'albums'}
                   pages={library}
@@ -399,19 +422,20 @@ export default function MobileApp() {
             )}
           </section>
         )}
-        {pages.map((entry) => (
+        {pages.includes('devices') && (
+          <section hidden={page !== 'devices'} className="min-h-0 flex-1 overflow-y-auto">
+            <LibraryHeader title={deviceTitle} onBack={back} />
+            {device.manager}
+          </section>
+        )}
+        {pages.filter((entry) => typeof entry === 'string' && entry !== 'devices').map((entry) => entry === 'upload' && uploads ? (
+          <PhotoUpload key={uploads.scope} active={entry === page} back={back} />
+        ) : (
           <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
+            {entry === 'upload' && (!timeline ? connectPrompt : loadFailed ? (
+              <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button>
+            ) : <LoaderCircle className="mx-auto mt-12 animate-spin" />)}
             {entry === 'open' && <OpenPhoto active={entry === page} />}
-            {entry === 'upload' &&
-              (!timeline ? (
-                connectPrompt
-              ) : (
-                <PhotoImports
-                  onImported={() => setImportRevision((n) => n + 1)}
-                  close={back}
-                  onUpload={uploads && enqueue}
-                />
-              ))}
             {entry === 'transfers' && (loadFailed ?
               <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button> :
               <UploadList queue={uploads} open={(id) => {
@@ -441,6 +465,12 @@ export default function MobileApp() {
                       <MobileDataSwitch checked={uploads.mobile} onChange={uploads.defaultMobile}
                         title={t('mobile.transfers.defaultMobile')} hint={t('mobile.transfers.defaultHint')} />
                     )}
+                  </div>
+                </section>
+                <section className="settings-group">
+                  <h2>{deviceTitle}</h2>
+                  <div className="-mx-gutter">
+                    <CollectionRow title={t('mobile.deviceAlbums.manage')} Icon={Images} open={manageAlbums} />
                   </div>
                 </section>
                 <MobileAiSettings />
@@ -474,7 +504,7 @@ export default function MobileApp() {
         {menu && <AppMenu pending={pending} timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
         </Transfers.Provider>
       </MobileNavigation.Provider>
-      <nav hidden={selecting || page === 'transfer'} inert={!!selected} className="bottom-bar">
+      <nav hidden={selecting || page === 'transfer' || page === 'upload'} inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

@@ -135,11 +135,14 @@ export function ImmichLibrary({
   photos,
   search,
   local,
+  onTimeline,
   header,
 }: {
   header?: ReactNode;
   timeline?: Timeline;
+  onTimeline?: (page: { source?: Timeline; items: Photo[] }) => void;
   local?: SelectionTools & {
+    select?: (items: GalleryItem[]) => GalleryItem[];
     images?: ImageFile[];
     checksums: Record<string, string>;
     cached?: Set<string>;
@@ -161,13 +164,16 @@ export function ImmichLibrary({
   const filtered = !!(albumId || search || collection || photos);
   const archive = useArchive();
   const rejected = useFavoriteRejections(filtered ? undefined : timeline?.scope);
-  const view = collection ?? (filtered ? 'results' : 'timeline');
+  const view = collection ?? (filtered && !local ? 'results' : 'timeline');
   const { t, i18n } = useTranslation();
   const scope = timeline?.scope ?? '';
   const { stacks: allStacks, applySaved } = useContext(StackContext)!;
   const stacks = useMemo(() => archive.visibleStacks(allStacks, view), [archive, allStacks, view]);
   const [months, setMonths] = useState<string[]>([]);
   const [result, setResult] = useState(() => firstPage(timeline, filtered));
+  useLayoutEffect(() => {
+    onTimeline?.(result);
+  }, [onTimeline, result]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ month: string; page: number; message: ConnectionError }>();
   const grid = useRef<HTMLDivElement>(null);
@@ -401,23 +407,25 @@ export function ImmichLibrary({
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const dayLabel = useMemo(() => dayLabels(i18n.language, today), [i18n.language, today]);
   const items = useMemo(() => {
-    if (photos)
+    if (photos && !local)
       return photos.map((remote): GalleryItem => ({
         key: remote.id,
         remote,
         cloud: true,
         fileCreatedAt: remote.fileCreatedAt,
       }));
-    return mergeGallery(
+    const merged = mergeGallery(
       local?.images ?? [],
       local?.checksums ?? {},
-      archive.visible(result.items, view),
+      archive.visible(photos ?? result.items, view),
       stacks,
       local?.cached,
       local?.unavailable,
       local?.devices,
     );
+    return local?.select ? local.select(merged) : merged;
   }, [
+    local?.select,
     local?.devices,
     local?.images,
     local?.checksums,
@@ -573,7 +581,7 @@ export function ImmichLibrary({
                   </button>
                 )}
                 {local && <div inert={selection.selecting}>{!selection.hideControls && local.toolbar}</div>}
-                {photos && !photos.length && (
+                {photos && !items.length && !local?.scanning && (
                   <div className="grid justify-items-center gap-3 px-8 py-16 text-center">
                     <Images className="text-muted" size={40} />
                     <h2 className="text-[1.06rem] font-semibold">{t('mobile.emptyCollection.title')}</h2>

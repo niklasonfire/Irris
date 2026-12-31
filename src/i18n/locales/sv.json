@@ -69,6 +69,26 @@
     },
     "importFailed": "Kunde inte importera fotot",
     "libraryFailed": "Kunde inte läsa in biblioteket",
+    "uploadSource": {
+      "selected": "{{quantity}} valda",
+      "card": "SD-kort",
+      "phone": "Telefon",
+      "access": "Det går inte att öppna mappen. Sätt i kortet igen eller välj mappen på nytt.",
+      "new": "Alla nya",
+      "next": "Nästa",
+      "method": "Överföringsmetod",
+      "direct": "Direkt från SD-kortet",
+      "directHint": "Ingen kopia på telefonen. Låt kortet sitta kvar tills uppladdningen är klar.",
+      "target": "Mål",
+      "album": "Immich-album",
+      "none": "Inget album · Bara i Foton",
+      "both": "Wi-Fi eller mobildata",
+      "wifi": "Ladda bara upp via Wi-Fi",
+      "wait": "Väntar på Wi-Fi. Låt SD-kortet sitta kvar.",
+      "originals": "Originalen finns kvar på SD-kortet.",
+      "start": "Ladda upp {{quantity}}",
+      "later": "Köa uppladdning"
+    },
     "localUpload": {
       "originals": "Ladda upp original till Immich",
       "save": "Spara i Immich"

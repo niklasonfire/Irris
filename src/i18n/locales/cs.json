@@ -69,6 +69,26 @@
     },
     "importFailed": "Fotku nelze importovat",
     "libraryFailed": "Knihovnu nelze načíst",
+    "uploadSource": {
+      "selected": "Vybráno · {{quantity}}",
+      "card": "SD karta",
+      "phone": "Telefon",
+      "access": "Složka není přístupná. Vložte kartu zpět nebo složku znovu vyberte.",
+      "new": "Všechny nové",
+      "next": "Další",
+      "method": "Způsob přenosu",
+      "direct": "Přímo z SD karty",
+      "directHint": "Bez kopie v telefonu. Kartu vyjměte až po dokončení nahrávání.",
+      "target": "Cíl",
+      "album": "Album v Immich",
+      "none": "Bez alba · Jen ve Fotkách",
+      "both": "Wi-Fi nebo mobilní data",
+      "wifi": "Nahrávat jen přes Wi-Fi",
+      "wait": "Čeká se na Wi-Fi. Nevytahujte SD kartu.",
+      "originals": "Originály zůstanou na SD kartě.",
+      "start": "Nahrát · {{quantity}}",
+      "later": "Zařadit do fronty"
+    },
     "localUpload": {
       "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"

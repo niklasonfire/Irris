@@ -2,6 +2,7 @@ import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
 import {
   Archive,
   ChevronRight,
+  Cloud,
   CloudDownload,
   Heart,
   Images,
@@ -9,8 +10,9 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MobileNavigation } from './MobileNavigation';
 import { useImmichAlbums } from './ImmichAlbums';
 import { useCollectionCount, type Collection } from './ImmichArchive';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
@@ -29,7 +31,7 @@ export interface AlbumEntry {
   open: () => void;
 }
 
-function AlbumCards({ entries, all }: { entries: AlbumEntry[]; all?: boolean }) {
+function AlbumCards({ entries, all, device }: { entries: AlbumEntry[]; all?: boolean; device?: boolean }) {
   const { t } = useTranslation();
   return (
     <div
@@ -47,7 +49,7 @@ function AlbumCards({ entries, all }: { entries: AlbumEntry[]; all?: boolean }) 
             className={
               all
                 ? 'relative aspect-[1.3] min-w-0 overflow-hidden rounded-[8px] text-start'
-                : 'flex w-2/5 shrink-0 flex-col gap-2 text-start'
+                : `flex shrink-0 flex-col gap-2 text-start ${device ? 'w-1/3' : 'w-2/5'}`
             }
             onClick={open}
             aria-label={title}
@@ -82,15 +84,16 @@ interface AlbumSectionProps {
   entries: AlbumEntry[];
   all: () => void;
   notice?: ReactNode;
+  device?: boolean;
 }
 
-function AlbumSection({ title, entries, all, notice }: AlbumSectionProps) {
+function AlbumSection({ title, entries, all, notice, device }: AlbumSectionProps) {
   const { t } = useTranslation();
   return (
-    <section>
+    <section className="[section+&]:mt-3">
       <div className="mb-1 flex min-h-touch items-center justify-between gap-2 px-gutter">
         <h2 className="text-[1.06rem] leading-[1.3] font-semibold">{title}</h2>
-        {!!entries.length && (
+        {(device || !!entries.length) && (
           <button
             className="-me-[5px] flex items-center justify-end gap-0.5 text-sm font-medium text-muted"
             aria-label={t('video.mediaPool.all') + ' · ' + title}
@@ -102,19 +105,20 @@ function AlbumSection({ title, entries, all, notice }: AlbumSectionProps) {
         )}
       </div>
       {notice}
-      <AlbumCards entries={entries} />
+      <AlbumCards entries={entries} device={device} />
     </section>
   );
 }
 
 interface CollectionRowProps {
   title: string;
+  hint?: string;
   count?: number;
   Icon: LucideIcon;
   open: () => void;
 }
 
-function CollectionRow({ title, count, Icon, open }: CollectionRowProps) {
+export function CollectionRow({ title, hint, count, Icon, open }: CollectionRowProps) {
   return (
     <button
       className="flex min-h-[51px] w-full items-center gap-[14px] rounded-none px-gutter py-2 text-start text-[0.94rem] leading-[1.4]"
@@ -123,7 +127,10 @@ function CollectionRow({ title, count, Icon, open }: CollectionRowProps) {
       aria-description={count?.toString()}
     >
       <Icon className="shrink-0" size={21} />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{title}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        {title}
+        {hint && <small className="mt-[3px] block text-sm text-muted">{hint}</small>}
+      </span>
       <span className="text-sm text-muted">{count}</span>
       <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
     </button>
@@ -134,11 +141,13 @@ interface Props {
   timeline?: Timeline;
   active: boolean;
   pages: LibraryPage[];
+  device: AlbumSectionProps;
   open: (page: LibraryPage) => void;
   back: () => void;
 }
 
-export default function PhotoLibrary({ timeline, active, pages, open, back }: Props) {
+export default function PhotoLibrary({ timeline, active, pages, device, open, back }: Props) {
+  const { openPage } = useContext(MobileNavigation)!;
   const { t } = useTranslation();
   const current = pages.at(-1);
   const albums = useImmichAlbums({
@@ -181,38 +190,51 @@ export default function PhotoLibrary({ timeline, active, pages, open, back }: Pr
     <>
       <div hidden={!!current} className="h-full overflow-y-auto pb-gutter">
         <LibraryHeader title={t('library.header.title')} />
-        {timeline ? (
+        {timeline && (
           <AlbumSection
             title={title}
             entries={albums.entries}
             notice={albums.notice}
             all={() => open({ kind: 'albums' })}
           />
-        ) : (
-          <p className="p-gutter text-muted">{t('library.folders.noAlbums')}</p>
         )}
-        {timeline && (
-          <section className="mt-3">
-            <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
-              {t('mobile.collections')}
-            </h2>
+        <AlbumSection {...device} device />
+        <section className="mt-3">
+          <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
+            {t('mobile.collections')}
+          </h2>
+          {timeline ? (
+            <>
+              <CollectionRow
+                title={favoriteTitle}
+                count={favorites.photos?.length}
+                Icon={Heart}
+                open={() => open({ kind: 'favorites' })}
+              />
+              <CollectionRow
+                title={offlineTitle}
+                count={offline.photos?.length}
+                Icon={CloudDownload}
+                open={() => open({ kind: 'offline' })}
+              />
+              <hr className="mx-gutter my-1 border-line" />
+              <CollectionRow
+                title={archive}
+                count={archiveCount}
+                Icon={Archive}
+                open={() => open({ kind: 'archive' })}
+              />
+              <CollectionRow title={trash} count={trashCount} Icon={Trash2} open={() => open({ kind: 'trash' })} />
+            </>
+          ) : (
             <CollectionRow
-              title={favoriteTitle}
-              count={favorites.photos?.length}
-              Icon={Heart}
-              open={() => open({ kind: 'favorites' })}
+              title={t('mobile.deviceAlbums.connect')}
+              hint={t('mobile.deviceAlbums.connectHint')}
+              Icon={Cloud}
+              open={() => openPage('settings')}
             />
-            <CollectionRow
-              title={offlineTitle}
-              count={offline.photos?.length}
-              Icon={CloudDownload}
-              open={() => open({ kind: 'offline' })}
-            />
-            <hr className="mx-gutter my-1 border-line" />
-            <CollectionRow title={archive} count={archiveCount} Icon={Archive} open={() => open({ kind: 'archive' })} />
-            <CollectionRow title={trash} count={trashCount} Icon={Trash2} open={() => open({ kind: 'trash' })} />
-          </section>
-        )}
+          )}
+        </section>
       </div>
       {pages[0]?.kind === 'albums' && (
         <div hidden={current?.kind !== 'albums'} className="h-full overflow-y-auto pb-gutter">

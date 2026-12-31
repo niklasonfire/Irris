@@ -4,6 +4,7 @@ type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
 export type TransferOptions = {
   source?: string;
+  tree?: string;
   cover?: string;
   card?: boolean;
   mobile?: boolean;

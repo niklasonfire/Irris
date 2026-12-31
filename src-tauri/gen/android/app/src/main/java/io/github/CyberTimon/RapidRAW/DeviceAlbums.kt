@@ -42,7 +42,8 @@ internal class DeviceAlbums(private val host: Context) {
 
   fun list(selection: JSONArray): Map<String, Any> {
     val selected = (0 until selection.length()).map { selection.getString(it) }.toSet()
-    val albums = mutableMapOf<String, String>()
+    data class Album(val title: String, val cover: Map<String, String>, var count: Int = 0)
+    val albums = mutableMapOf<String, Album>()
     val photos = mutableListOf<Map<String, Any>>()
     val access = access()
     val original = originals()
@@ -51,24 +52,38 @@ internal class DeviceAlbums(private val host: Context) {
     if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
     if (access != "denied") {
       val filter = if (Build.VERSION.SDK_INT >= 29) "${Media.IS_PENDING}=0" else null
-      requireNotNull(resolver.query(images, columns.toTypedArray(), filter, null, null)).use { cursor ->
+      // Count only rows visible to the app. A hidden album needs a cover, not its entire photo list.
+      val order = "${Media.DATE_MODIFIED} DESC, ${Media._ID} DESC"
+      requireNotNull(resolver.query(images, columns.toTypedArray(), filter, null, order)).use { cursor ->
         while (cursor.moveToNext()) {
           val bucket = cursor.getString(1) ?: continue
-          albums[bucket] = cursor.getString(2) ?: bucket
-          if (bucket !in selected) continue
+          val album = albums[bucket]
+          if (album != null && bucket !in selected) {
+            album.count++
+            continue
+          }
           val id = cursor.getString(0)
           val modified = cursor.getLong(4)
           val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(9) else 0
+          val version = "$original:$generation:$modified:${cursor.getLong(5)}"
+          albums.getOrPut(bucket) {
+            Album(cursor.getString(2) ?: bucket, mapOf("id" to id, "version" to version))
+          }.count++
+          if (bucket !in selected) continue
           photos.add(mapOf(
-            "id" to id, "name" to (cursor.getString(3) ?: id),
-            "original" to original, "version" to "$original:$generation:$modified:${cursor.getLong(5)}",
+            "id" to id, "name" to (cursor.getString(3) ?: id), "album" to bucket,
+            "original" to original, "version" to version,
             "taken" to cursor.getLong(6), "width" to cursor.getInt(7), "height" to cursor.getInt(8),
             "modified" to (cursor.getLong(6).takeIf { it > 0 }?.div(1000) ?: modified)
           ))
         }
       }
     }
-    return mapOf("original" to original, "access" to access, "albums" to albums, "photos" to photos)
+    check(access == access())
+    val summaries = albums.mapValues { (_, album) ->
+      mapOf("title" to album.title, "count" to album.count, "cover" to album.cover)
+    }
+    return mapOf("original" to original, "access" to access, "albums" to summaries, "photos" to photos)
   }
 
   private fun uri(id: String) = ContentUris.withAppendedId(images, id.toLong())
@@ -111,6 +126,7 @@ internal class DeviceAlbums(private val host: Context) {
       val result = mutableMapOf<String, String>()
       val buffer = ByteArray(65536)
       for (index in 0 until ids.length()) {
+        if (access() == "denied") break
         val id = ids.getString(index)
         try {
           val source = if (Build.VERSION.SDK_INT >= 29 && originals()) {
@@ -136,6 +152,7 @@ internal class DeviceAlbums(private val host: Context) {
   fun image(invoke: Invoke) {
     previews.execute {
       try {
+        check(access() != "denied")
         val args = invoke.getArgs()
         val source = uri(args.getString("id"))
         val preview = args.getBoolean("preview")

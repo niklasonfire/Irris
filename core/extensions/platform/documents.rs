@@ -128,17 +128,6 @@ pub async fn mobile_copy_log(documents: State<'_, Documents>, text: String) -> R
 }
 
 #[tauri::command]
-pub async fn mobile_pick_photos(
-    documents: State<'_, Documents>,
-) -> Result<Option<Vec<String>>, String> {
-    documents
-        .handle
-        .run_mobile_plugin_async("pickPhotos", json!({}))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 pub async fn mobile_pick_upload_source(
     documents: State<'_, Documents>,
 ) -> Result<Option<serde_json::Value>, String> {
@@ -219,22 +208,6 @@ pub async fn mobile_source_thumbnail(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn mobile_pick_folder(
-    documents: State<'_, Documents>,
-) -> Result<Option<Vec<String>>, String> {
-    let mut files: Option<Vec<String>> = documents
-        .handle
-        .run_mobile_plugin_async("pickFolder", json!({}))
-        .await
-        .map_err(|e| e.to_string())?;
-    if let Some(files) = &mut files {
-        files.retain(|file| is_supported_image_file(file));
-        files.sort_unstable();
-    }
-    Ok(files)
 }
 
 #[tauri::command]
@@ -365,49 +338,6 @@ pub async fn mobile_close_document(
         .run_mobile_plugin_async("closeDocument", json!({"token":token}))
         .await
         .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn mobile_import_document(
-    documents: State<'_, Documents>,
-    name: String,
-    uri: Option<String>,
-    sidecar: Option<String>,
-) -> Result<String, String> {
-    if !valid_photo_name(&name) || (uri.is_none() && sidecar.is_some()) {
-        return Err("Invalid photo".into());
-    }
-    if let Some(uri) = &uri
-        && resolve_android_content_uri_name(uri)? != name
-    {
-        return Err("Photo name changed".into());
-    }
-    if let Some(uri) = &sidecar
-        && resolve_android_content_uri_name(uri)? != format!("{name}.rrdata")
-    {
-        return Err("Sidecar name mismatch".into());
-    }
-    let root = get_android_internal_library_root()?;
-    let staging = tempfile::tempdir_in(root.parent().ok_or("Missing library parent")?)
-        .map_err(|e| e.to_string())?;
-    let destination = root.join(Uuid::new_v4().to_string());
-    let path = destination.join(&name);
-    let staged = staging.path().join(&name);
-    documents
-        .handle
-        .run_mobile_plugin_async::<()>(
-            "copyPhoto",
-            json!({"file": staged, "path":path, "uri":uri,"sidecar":sidecar}),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    let edits = get_primary_sidecar_path(&staged);
-    if edits.try_exists().map_err(|e| e.to_string())? {
-        let data = std::fs::read_to_string(edits).map_err(|e| e.to_string())?;
-        parse_sidecar(&data).ok_or("Invalid sidecar")?;
-    }
-    std::fs::rename(staging.path(), destination).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().into_owned())
 }
 
 async fn access(

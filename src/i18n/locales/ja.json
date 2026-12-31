@@ -69,6 +69,26 @@
     },
     "importFailed": "写真を読み込めませんでした",
     "libraryFailed": "ライブラリを読み込めませんでした",
+    "uploadSource": {
+      "selected": "{{quantity}}を選択中",
+      "card": "SD カード",
+      "phone": "スマートフォン",
+      "access": "フォルダーにアクセスできません。カードを挿し直すか、フォルダーを再選択してください。",
+      "new": "新規すべて",
+      "next": "次へ",
+      "method": "転送方法",
+      "direct": "SD カードから直接",
+      "directHint": "スマートフォンにはコピーしません。アップロードが完了するまでカードを抜かないでください。",
+      "target": "保存先",
+      "album": "Immich アルバム",
+      "none": "アルバムなし · 「写真」のみに表示",
+      "both": "Wi-Fi またはモバイルデータ",
+      "wifi": "Wi-Fi 接続時のみアップロード",
+      "wait": "Wi-Fi を待っています。SD カードを抜かないでください。",
+      "originals": "元のファイルは SD カードに残ります。",
+      "start": "{{quantity}}をアップロード",
+      "later": "アップロードを予約"
+    },
     "localUpload": {
       "originals": "オリジナルをImmichにアップロード",
       "save": "Immich に保存"

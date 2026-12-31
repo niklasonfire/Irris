@@ -325,17 +325,21 @@ test('the album list and its empty offline page recover after separate outages',
   await button('lake.jpg').waitFor();
 });
 
-test('gallery actions keep Gerätealben intact at 320px with enlarged text', async (t) => {
+test('Fotos starts at the grid and device albums stay reachable at 320px with enlarged text', async (t) => {
   const page = await start(t, 'german');
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => (document.documentElement.style.fontSize = '125%'));
-  const albums = buttons(page)('Gerätealben');
-  const lines = await albums.evaluate((button) => {
-    const range = document.createRange();
-    range.selectNodeContents(button.lastChild);
-    return range.getClientRects().length;
-  });
-  assert.equal(lines, 1);
+  const button = buttons(page);
+  await button('local.jpg').waitFor();
+  assert.equal(await button('Gerätealben').count(), 0);
+  await button('Bibliothek').tap();
+  const all = button('Alle · Auf diesem Gerät');
+  await all.tap();
+  await page.getByRole('heading', { name: 'Auf diesem Gerät' }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await all.waitFor();
+  await button('Fotos').tap();
+  await button('local.jpg').waitFor();
 });
 
 test('Render log places Close in the same touch target as the photo viewer', async (t) => {

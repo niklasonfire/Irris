@@ -131,8 +131,13 @@ internal class UploadSources(private val resolver: ContentResolver) {
   }
 
   fun thumbnail(key: String): String {
-    check(Build.VERSION.SDK_INT >= 29)
-    val image = resolver.loadThumbnail(Source(key).uri, Size(384, 384), null)
+    val uri = Source(key).uri
+    val image = if (Build.VERSION.SDK_INT >= 29) {
+      resolver.loadThumbnail(uri, Size(384, 384), null)
+    } else {
+      @Suppress("DEPRECATION")
+      requireNotNull(Documents.getDocumentThumbnail(resolver, uri, android.graphics.Point(384, 384), null))
+    }
     try {
       val output = ByteArrayOutputStream()
       check(image.compress(Bitmap.CompressFormat.JPEG, 78, output))

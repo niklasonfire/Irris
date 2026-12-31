@@ -69,6 +69,26 @@
     },
     "importFailed": "Nie można zaimportować zdjęcia",
     "libraryFailed": "Nie można wczytać biblioteki",
+    "uploadSource": {
+      "selected": "Wybrano · {{quantity}}",
+      "card": "Karta SD",
+      "phone": "Telefon",
+      "access": "Brak dostępu do folderu. Włóż kartę ponownie lub jeszcze raz wybierz folder.",
+      "new": "Wszystkie nowe",
+      "next": "Dalej",
+      "method": "Sposób przesyłania",
+      "direct": "Bezpośrednio z karty SD",
+      "directHint": "Bez kopii w telefonie. Nie wyjmuj karty do zakończenia przesyłania.",
+      "target": "Cel",
+      "album": "Album Immich",
+      "none": "Bez albumu · Tylko w Zdjęciach",
+      "both": "Wi-Fi lub dane komórkowe",
+      "wifi": "Przesyłaj tylko przez Wi-Fi",
+      "wait": "Oczekiwanie na Wi-Fi. Nie wyjmuj karty SD.",
+      "originals": "Oryginały pozostaną na karcie SD.",
+      "start": "Prześlij · {{quantity}}",
+      "later": "Dodaj do kolejki"
+    },
     "localUpload": {
       "originals": "Prześlij oryginały do Immich",
       "save": "Zapisz w Immich"

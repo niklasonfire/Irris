@@ -1,12 +1,16 @@
+import { SettingSwitch } from './SettingSwitch';
+import { useLocalThumbnail } from './useLocalThumbnail';
 import { savedHashes, rememberHashes } from './deviceHashes';
 import { invoke } from '@tauri-apps/api/core';
+import type { AlbumEntry } from './Library';
 import type { ImageFile } from '@rapidraw/types/library';
-import { Images, ImageOff, LoaderCircle } from 'lucide-react';
+import { ChevronRight, Images, ImageOff, LoaderCircle } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface DevicePhoto {
   id: string;
+  album: string;
   name: string;
   version: string;
   modified: number;
@@ -26,7 +30,7 @@ function devicePath(photo: DevicePhoto) {
 interface Snapshot {
   original: boolean;
   access: 'full' | 'limited' | 'denied';
-  albums: Record<string, string>;
+  albums: Record<string, { title: string; count: number; cover: Pick<DevicePhoto, 'id' | 'version'> }>;
   photos: DevicePhoto[];
 }
 
@@ -40,41 +44,51 @@ function savedAlbums(): string[] {
   }
 }
 
-export function useDeviceAlbums(active: boolean) {
+export type DeviceAlbum = { id: string; title: string };
+
+export function useDeviceAlbums(browse: boolean, opened: string | undefined, open: (album: DeviceAlbum) => void) {
   const { t } = useTranslation();
   const [albums, setAlbums] = useState(savedAlbums);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [listed, setListed] = useState<string[]>();
   const [scanned, setScanned] = useState<Map<string, DevicePhoto>>();
-  const [expanded, setExpanded] = useState(false);
+  // Opening a hidden album temporarily includes its rows in the native query, never in Photos.
+  const requested = useMemo(
+    () => (opened && !albums.includes(opened) ? [...albums, opened] : albums),
+    [albums, opened],
+  );
   const [requesting, setRequesting] = useState(false);
   const [revision, setRevision] = useState(0);
 
+  const enabled = browse || !!requested.length;
   useEffect(() => {
-    if (!active || requesting || (!albums.length && !expanded)) return;
+    if (!enabled || requesting) return;
+    let current = true;
     function resume() {
-      if (!document.hidden) setRevision((value) => value + 1);
+      if (document.hidden) {
+        current = false;
+        setSnapshot(undefined);
+      } else setRevision((value) => value + 1);
     }
     document.addEventListener('visibilitychange', resume);
-    let current = true;
-    void invoke<Snapshot>('mobile_device_albums', { albums, request: false })
+    void invoke<Snapshot>('mobile_device_albums', { albums: requested, request: false })
       .then((result) => {
         if (current) {
           setSnapshot(result);
-          setListed(albums);
+          setListed(requested);
         }
       })
       .catch(() => {
         if (current) {
           setSnapshot(undefined);
-          setListed(albums);
+          setListed(requested);
         }
       });
     return () => {
       document.removeEventListener('visibilitychange', resume);
       current = false;
     };
-  }, [albums, active, expanded, revision, requesting]);
+  }, [requested, enabled, revision, requesting]);
 
   async function requestAccess(original = false) {
     setRequesting(true);
@@ -89,7 +103,9 @@ export function useDeviceAlbums(active: boolean) {
 
   const photos = useMemo(() => {
     const result = new Map<string, DevicePhoto>();
-    for (const photo of snapshot?.photos ?? []) result.set(devicePath(photo), photo);
+    if (snapshot && snapshot.access !== 'denied') {
+      for (const photo of snapshot.photos ?? []) result.set(devicePath(photo), photo);
+    }
     return result;
   }, [snapshot]);
   const images = useMemo(
@@ -107,6 +123,14 @@ export function useDeviceAlbums(active: boolean) {
         needs_ai: false,
       })),
     [photos],
+  );
+  const gallery = useMemo(() => {
+    const visible = new Set(albums);
+    return images.filter(({ path }) => visible.has(photos.get(path)!.album));
+  }, [albums, images, photos]);
+  const albumImages = useMemo(
+    () => (opened ? images.filter(({ path }) => photos.get(path)!.album === opened) : []),
+    [opened, images, photos],
   );
   const hashes = useRef(new Map<string, string>());
   const [checksums, setChecksums] = useState<Record<string, string>>({});
@@ -151,82 +175,113 @@ export function useDeviceAlbums(active: boolean) {
     };
   }, [photos]);
 
-  const toggle = (
-    <button
-      className="gallery-action aria-expanded:ring-1 aria-expanded:ring-inset aria-expanded:ring-marker"
-      aria-label={t('mobile.device.title')}
-      aria-expanded={expanded}
-      onClick={() => setExpanded(!expanded)}
-    >
-      <Images size={20} className={albums.length ? 'text-marker' : undefined} />
-      {t('mobile.device.title')}
-    </button>
-  );
-  const picker = expanded && (
-    <div className="mx-gutter mb-2 max-h-[35vh] overflow-auto rounded-xl bg-panel p-4 text-sm">
-      <h3 className="font-medium">{t('mobile.device.title')}</h3>
-      {snapshot?.access === 'limited' && <p>{t('mobile.device.limited')}</p>}
-      {snapshot?.access !== 'full' && (
-        <button className="min-h-touch text-accent" disabled={requesting} onClick={() => requestAccess()}>
-          {t('mobile.device.access')}
+  const entries = Object.entries(snapshot?.access === 'denied' ? {} : (snapshot?.albums ?? {}))
+    .sort(([, a], [, b]) => b.count - a.count || a.title.localeCompare(b.title))
+    .map(([id, { title, count, cover }]): AlbumEntry => ({
+      id,
+      title,
+      count,
+      cover: <DeviceCover key={cover.id + ':' + cover.version} photo={cover} />,
+      open: () => open({ id, title }),
+    }));
+  const loading = listed !== requested;
+  const notice =
+    !snapshot && loading ? (
+      <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto my-6 animate-spin text-accent" />
+    ) : (
+      <div className="px-gutter text-sm text-muted">
+        {snapshot?.access === 'limited' && <p>{t('mobile.device.limited')}</p>}
+        {snapshot?.access !== 'full' && (
+          <button
+            className="block min-h-touch text-start text-accent"
+            disabled={requesting}
+            onClick={() => requestAccess()}
+          >
+            {t('mobile.device.access')}
+          </button>
+        )}
+        {snapshot?.access === 'full' && !entries.length && <p>{t('library.folders.noAlbums')}</p>}
+      </div>
+    );
+
+  function toggle(id: string) {
+    const next = albums.includes(id) ? albums.filter((entry) => entry !== id) : [...albums, id];
+    localStorage.setItem(storage, JSON.stringify(next));
+    setAlbums(next);
+  }
+  const manager = (
+    <div className="pb-gutter leading-normal [overflow-wrap:anywhere]">
+      <p className="px-gutter text-[0.875rem] text-muted">{t('mobile.deviceAlbums.hint')}</p>
+      {notice}
+      {entries.map(({ id, title, count, cover, open }) => (
+        <button
+          key={id}
+          aria-label={title}
+          className="flex min-h-14 w-full items-center gap-[14px] rounded-none px-gutter py-3 text-start text-[0.94rem]"
+          onClick={open}
+        >
+          <span className="grid size-touch shrink-0 place-items-center overflow-hidden rounded-md bg-control">
+            {cover}
+          </span>
+          <span className="min-w-0 flex-1">
+            {title}
+            <small className="mt-[3px] block text-sm text-muted">{t('video.timelapse.photoCount', { count })}</small>
+          </span>
+          <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
         </button>
+      ))}
+      {!!entries.length && (
+        <>
+          <hr className="mx-gutter my-3 border-line" />
+          <h2 className="mb-1 flex min-h-touch items-center px-gutter text-[1.06rem] font-semibold">
+            {t('mobile.deviceAlbums.show')}
+          </h2>
+          <div className="px-1">
+            {entries.map(({ id, title }) => (
+              <SettingSwitch key={id} title={title} checked={albums.includes(id)} onChange={() => toggle(id)} />
+            ))}
+          </div>
+          <p className="p-gutter text-[0.875rem] text-muted">{t('mobile.deviceAlbums.hidden')}</p>
+        </>
       )}
       {snapshot && snapshot.access !== 'denied' && snapshot.original === false && (
         <button
-          className="min-h-touch text-start text-marker"
+          className="min-h-touch px-gutter text-start text-sm text-marker"
           disabled={requesting}
           onClick={() => requestAccess(true)}
         >
           {t('mobile.device.original')}
         </button>
       )}
-      {Object.entries(snapshot?.albums ?? {})
-        .sort((a, b) => a[1].localeCompare(b[1]))
-        .map(([id, name]) => (
-          <label key={id} className="flex min-h-touch items-center gap-3">
-            <input
-              className="size-5 accent-marker"
-              type="checkbox"
-              checked={albums.includes(id)}
-              onChange={(event) => {
-                const next = event.target.checked ? [...albums, id] : albums.filter((entry) => entry !== id);
-                localStorage.setItem(storage, JSON.stringify(next));
-                setAlbums(next);
-                if (!next.length) setSnapshot(undefined);
-              }}
-            />
-            {name}
-          </label>
-        ))}
     </div>
   );
-  const scanning = albums.length > 0 && (listed !== albums || scanned !== photos);
-  return { photos, images, toggle, picker, checksums, scanning };
+  const scanning = requested.length > 0 && (loading || scanned !== photos);
+  return { photos, gallery, albumImages, entries, manager, notice, checksums, scanning };
 }
 
-// Limit outstanding native calls, skipping tiles that already scrolled away.
-let pending = Promise.resolve();
-export function useDeviceImage(photo?: DevicePhoto) {
-  const [src, setSrc] = useState<string | null>();
-  const id = photo?.id;
+function DeviceCover({ photo }: { photo: Pick<DevicePhoto, 'id' | 'version'> }) {
+  const tile = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!id) return;
-    let active = true;
-    const load = async () => {
-      if (!active) return;
-      try {
-        const data = await invoke<string>('mobile_device_image', { id, preview: false });
-        if (active) setSrc('data:image/jpeg;base64,' + data);
-      } catch {
-        if (active) setSrc(null);
-      }
-    };
-    pending = pending.then(load);
-    return () => {
-      active = false;
-    };
-  }, [id]);
-  return id ? src : undefined;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(tile.current!);
+    return () => observer.disconnect();
+  }, []);
+  const src = useDeviceImage(visible ? photo : undefined);
+  return (
+    <div ref={tile} className="grid size-full place-items-center overflow-hidden">
+      {src ? <img src={src} alt="" className="size-full object-cover" /> : <Images className="text-muted" />}
+    </div>
+  );
+}
+
+async function thumbnail(id: string) {
+  const data = await invoke<string>('mobile_device_image', { id, preview: false });
+  return 'data:image/jpeg;base64,' + data;
+}
+
+export function useDeviceImage(photo?: Pick<DevicePhoto, 'id' | 'version'>) {
+  return useLocalThumbnail(photo?.id, thumbnail, photo?.version);
 }
 
 export function DeviceTile({ photo, open, failed }: { photo: DevicePhoto; open: () => void; failed: () => void }) {

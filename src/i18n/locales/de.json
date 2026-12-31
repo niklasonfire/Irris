@@ -45,6 +45,15 @@
       "unauthorized": "Prüfe deinen API-Schlüssel.",
       "version": "Immich 2.5.0 oder neuer erforderlich."
     },
+    "deviceAlbums": {
+      "title": "Auf diesem Gerät",
+      "manage": "Sichtbare Alben verwalten",
+      "hint": "Öffne ein Album oder lege fest, welche Gerätealben unter „Fotos“ erscheinen.",
+      "show": "In „Fotos“ anzeigen",
+      "hidden": "Ausgeblendete Alben bleiben hier verfügbar. Dateien auf dem Handy bleiben unverändert.",
+      "connect": "Immich verbinden",
+      "connectHint": "Alben und Foto Upload nutzen."
+    },
     "device": {
       "original": "Originale mit Standortdaten zum Abgleich freigeben",
       "title": "Gerätealben",
@@ -70,6 +79,26 @@
     },
     "importFailed": "Foto konnte nicht importiert werden",
     "libraryFailed": "Bibliothek konnte nicht geladen werden",
+    "uploadSource": {
+      "selected": "{{quantity}} ausgewählt",
+      "card": "SD-Karte",
+      "phone": "Handy",
+      "access": "Kein Zugriff auf den Ordner. Lege die Karte wieder ein oder wähle den Ordner erneut.",
+      "new": "Alle neuen",
+      "next": "Weiter",
+      "method": "Übertragungsweg",
+      "direct": "Direkt von der SD-Karte",
+      "directHint": "Ohne Kopie auf dem Handy. Karte bis zum Ende eingesteckt lassen.",
+      "target": "Ziel",
+      "album": "Immich-Album",
+      "none": "Ohne Album · Nur in „Fotos“",
+      "both": "WLAN oder mobile Daten",
+      "wifi": "Nur über WLAN hochladen",
+      "wait": "Der Upload wartet auf WLAN. Die SD-Karte muss eingesteckt bleiben.",
+      "originals": "Die Originale auf der SD-Karte bleiben erhalten.",
+      "start": "{{quantity}} hochladen",
+      "later": "Upload vormerken"
+    },
     "localUpload": {
       "originals": "Originale zu Immich hochladen",
       "save": "In Immich speichern"

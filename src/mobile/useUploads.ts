@@ -30,11 +30,8 @@ async function history(scope: string) {
   return { jobs, save, close: () => db.close() };
 }
 
-function originalUploads(
-  scope: string,
-  published: (saved: Saved) => void,
-  storage: Awaited<ReturnType<typeof history>>,
-) {
+export async function openUploads(scope: string, published: (saved: Saved) => void) {
+  const storage = await history(scope);
   const preference = 'irris-mobile-data:' + scope;
   const queue = createUploadQueue(
     async (path, report, job, signal) => {
@@ -67,6 +64,10 @@ function originalUploads(
   );
   return Object.assign(queue, {
     scope,
+    close() {
+      queue.clear();
+      storage.close();
+    },
     defaultMobile(value: boolean) {
       localStorage.setItem(preference, String(value));
       queue.setDefault(value);
@@ -74,7 +75,7 @@ function originalUploads(
   });
 }
 
-export type Queue = ReturnType<typeof originalUploads>;
+export type Queue = Awaited<ReturnType<typeof openUploads>>;
 const empty = () => undefined;
 const noopSubscribe = () => empty;
 
@@ -91,14 +92,10 @@ export function useUploads(timeline: Timeline | undefined, published: (saved: Sa
     if (!scope) return;
     let active = true;
     let close: (() => void) | undefined;
-    void history(scope)
-      .then((storage) => {
-        if (!active) return storage.close();
-        const queue = originalUploads(scope, (saved) => publish(scope, saved), storage);
-        close = () => {
-          queue.clear();
-          storage.close();
-        };
+    void openUploads(scope, (saved) => publish(scope, saved))
+      .then((queue) => {
+        if (!active) return queue.close();
+        close = queue.close;
         setLoaded(queue);
         setFailed(undefined);
       })

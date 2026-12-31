@@ -24,7 +24,7 @@ function installBackend() {
         window.unsafe.push(command);
       switch (command) {
         case 'mobile_immich_profile':
-          return { serverUrl: 'https://immich.example.org' };
+          return window.signedOut ? null : { serverUrl: 'https://immich.example.org' };
         case 'mobile_immich_connect':
           return {
             scope: 'photos',
@@ -91,11 +91,11 @@ function installBackend() {
         case 'mobile_gallery_checksums':
           return { '/photos/edit.jpg': checksum };
         case 'mobile_device_albums':
-          if (window.access === 'denied') throw Error('revoked');
+          if (window.access === 'denied') return { access: 'denied', albums: {}, photos: [] };
           return {
             access: window.access,
-            albums: { a: 'Camera', b: 'Screenshots' },
-            photos: args.albums.includes('a') ? window.photos : [],
+            albums: { a: { title: 'Camera', count: window.photos.length, cover: window.photos[0] } },
+            photos: args.albums.includes('a') ? window.photos.map((photo) => ({ ...photo, album: 'a' })) : [],
           };
         case 'mobile_device_checksums':
           if (window.holdScan) await new Promise((resolve) => (window.finishScan = resolve));
@@ -135,9 +135,12 @@ test('device albums persist, reconcile on resume and open locally with limited p
   });
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   const button = (name) => page.getByRole('button', { name, exact: true });
-  await button('Device albums').click();
-  await page.getByRole('checkbox', { name: 'Camera' }).check();
-  await button('Device albums').click();
+  assert.equal(await button('Device albums').count(), 0);
+  await button('Library').click();
+  await button('Camera').locator('img').waitFor();
+  await button('All · On this device').click();
+  await page.getByRole('switch', { name: 'Camera', checked: false }).click();
+  await button('Photos').click();
   await button('camera.jpg').waitFor();
   await page.reload();
   await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).waitFor();
@@ -297,9 +300,11 @@ test('camera redaction, original permission and persisted hashes keep a single l
   await local.waitFor();
   await page.waitForFunction(() => localStorage.getItem('scans') === '1');
   assert.equal(await page.getByRole('button', { name: 'cloud.jpg' }).count(), 1);
-  await page.getByRole('button', { name: 'Device albums' }).click();
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'All · On this device' }).click();
   await page.getByRole('button', { name: /Allow originals/ }).click();
   await page.waitForFunction(() => localStorage.getItem('scans') === '2');
+  await page.getByRole('button', { name: 'Photos', exact: true }).click();
   await local.waitFor();
   await page.evaluate(async () => {
     const db = await new Promise(
@@ -310,8 +315,10 @@ test('camera redaction, original permission and persisted hashes keep a single l
   });
   await page.reload();
   await local.waitFor();
-  await page.getByRole('button', { name: 'Device albums' }).click();
-  await page.getByRole('checkbox', { name: 'Camera' }).waitFor();
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'All · On this device' }).click();
+  await page.getByRole('switch', { name: 'Camera', checked: true }).waitFor();
+  await page.getByRole('button', { name: 'Photos', exact: true }).click();
   assert.equal(await page.evaluate(() => localStorage.getItem('scans')), '2');
   assert.equal(await page.getByRole('button', { name: 'cloud.jpg' }).count(), 1);
 });
@@ -545,4 +552,106 @@ test('a provisional device selection stays on the phone photo after its checksum
   await page.getByRole('button', { name: 'Favorite', exact: true }).click();
   await page.getByRole('dialog', { name: 'Only on device' }).waitFor();
   assert.equal(await page.evaluate(() => window.favorite), undefined);
+});
+
+test('hidden albums open in the shared grid without changing the saved Photos selection or removing Immich copies', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    window.access = 'full';
+    window.online = true;
+    window.morePhotos = [
+      { id: 'other', originalFileName: 'other.jpg', version: '1', fileCreatedAt: '2026-01-02T10:00:00Z' },
+    ];
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  const camera = page.getByRole('switch', { name: 'Camera' });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('cloud.jpg').waitFor();
+  await button('Library').click();
+  await button('Camera').click();
+  await page.getByRole('heading', { name: 'Camera' }).waitFor();
+  await button('camera.jpg').click();
+  await button('Favorite').waitFor();
+  assert.equal(await button('edit.jpg').count(), 0);
+  assert.equal(await button('other.jpg').count(), 0);
+  await back();
+  await button('camera.jpg').press('Shift+Space');
+  await page.getByText('1 selected').waitFor();
+  await back();
+  await back();
+  await button('All · On this device').click();
+  assert.equal(await camera.isChecked(), false);
+  await camera.click();
+  await button('Photos').click();
+  await button('camera.jpg').waitFor();
+  assert.equal(await button('cloud.jpg').count(), 0);
+
+  await button('Menu').click();
+  await button('Settings').click();
+  await button('Manage visible albums').click();
+  assert.equal(await camera.isChecked(), true);
+  await camera.click();
+  await button('Camera').click();
+  await button('camera.jpg').waitFor();
+  await back();
+  await camera.waitFor();
+  await back();
+  await button('Manage visible albums').waitFor();
+  await back();
+  await button('cloud.jpg').waitFor();
+  assert.equal(await button('camera.jpg').count(), 0);
+  await page.reload();
+  await button('cloud.jpg').waitFor();
+  await button('Library').click();
+  await button('All · On this device').click();
+  assert.equal(await camera.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
+test('without an account, limited access controls album covers, counts, viewer and selection across resume', async (t) => {
+  const page = await cameraPage(t, 320);
+  await page.addInitScript(() => {
+    window.signedOut = true;
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('Library').click();
+  await button('Connect to Immich').click();
+  await button('Manage visible albums').click();
+  await page.getByText('Selected photos only').filter({ visible: true }).waitFor();
+  await button('Camera').getByText('1 photo').waitFor();
+  await button('Camera').click();
+  await button('camera.jpg').click();
+  await page.getByAltText('camera.jpg').waitFor();
+  await page.evaluate(() => {
+    window.photos = [
+      { id: '2', name: 'next.jpg', version: '1', modified: 1760000001 },
+      { id: '3', name: 'new.jpg', version: '1', modified: 1760000002 },
+    ];
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await button('next.jpg').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await button('camera.jpg').count(), 0);
+  await back();
+  await button('Camera').getByText('2 photos').waitFor();
+  await button('Camera').click();
+  await button('new.jpg').press('Shift+Space');
+  await page.getByText('1 selected').waitFor();
+  await page.evaluate(() => {
+    window.access = 'denied';
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await button('Allow photo access').waitFor();
+  assert.equal(await button('new.jpg').count(), 0);
+  assert.equal(await page.getByText('1 selected').count(), 0);
+  await back();
+  assert.equal(await button('Camera').count(), 0);
+  assert.equal(await page.getByRole('switch', { name: 'Camera' }).count(), 0);
+  await back();
+  await button('Manage visible albums').waitFor();
+  await back();
+  await button('Connect to Immich').waitFor();
 });

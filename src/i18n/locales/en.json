@@ -45,6 +45,15 @@
       "unauthorized": "Check your API key.",
       "version": "Requires Immich 2.5.0 or later."
     },
+    "deviceAlbums": {
+      "title": "On this device",
+      "manage": "Manage visible albums",
+      "hint": "Open an album or choose which device albums appear in Photos.",
+      "show": "Show in Photos",
+      "hidden": "Hidden albums are still available here. Files on your phone stay unchanged.",
+      "connect": "Connect to Immich",
+      "connectHint": "Use albums and Photo Upload."
+    },
     "device": {
       "original": "Allow originals with location metadata for matching",
       "title": "Device albums",

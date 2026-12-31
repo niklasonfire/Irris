@@ -45,6 +45,15 @@
       "unauthorized": "Prüfe deinen API-Schlüssel.",
       "version": "Immich 2.5.0 oder neuer erforderlich."
     },
+    "deviceAlbums": {
+      "title": "Auf diesem Gerät",
+      "manage": "Sichtbare Alben verwalten",
+      "hint": "Öffne ein Album oder lege fest, welche Gerätealben unter „Fotos“ erscheinen.",
+      "show": "In „Fotos“ anzeigen",
+      "hidden": "Ausgeblendete Alben bleiben hier verfügbar. Dateien auf dem Handy bleiben unverändert.",
+      "connect": "Immich verbinden",
+      "connectHint": "Alben und Foto Upload nutzen."
+    },
     "device": {
       "original": "Originale mit Standortdaten zum Abgleich freigeben",
       "title": "Gerätealben",

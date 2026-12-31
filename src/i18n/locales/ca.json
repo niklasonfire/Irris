@@ -118,6 +118,14 @@
       "available": "{{number}} disponibles al dispositiu",
       "unclear": "{{number}} sense identificar"
     },
+    "openPhoto": {
+      "choose": "Tria un fitxer",
+      "hint": "Obre un fitxer per editar-lo. No es pujarà a Immich.",
+      "folder": "Obre una foto d’una carpeta",
+      "folderHint": "Aplica les edicions del fitxer .rrdata i desa els canvis a la mateixa carpeta.",
+      "local": "Les edicions només es desen a Irris en aquest dispositiu.",
+      "conflict": "La carpeta no està disponible o el fitxer .rrdata ha canviat. Les edicions només es desen a Irris."
+    },
     "storage": {
       "exportPair": "Exporta la foto i el fitxer .rrdata",
       "importPair": "Importa amb {{name}}.rrdata",

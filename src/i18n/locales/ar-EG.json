@@ -118,6 +118,14 @@
       "available": "{{number}} على الجهاز",
       "unclear": "{{number}} غير محددة"
     },
+    "openPhoto": {
+      "choose": "اختيار ملف",
+      "hint": "افتح ملفًا لتعديله. لن يتم رفعه إلى Immich.",
+      "folder": "فتح صورة من مجلد",
+      "folderHint": "استخدم تعديلات ‎.rrdata الحالية واحفظ التغييرات في المجلد نفسه.",
+      "local": "تُحفظ التعديلات في Irris على هذا الجهاز فقط.",
+      "conflict": "المجلد غير متاح أو تغيّر ملف ‎.rrdata. تُحفظ التعديلات في Irris فقط."
+    },
     "storage": {
       "exportPair": "تصدير الصورة وملف ‎.rrdata",
       "importPair": "استيراد مع {{name}}.rrdata",

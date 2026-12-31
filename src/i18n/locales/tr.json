@@ -118,6 +118,14 @@
       "available": "{{number}} cihazda kullanılabilir",
       "unclear": "{{number}} tanımlanamadı"
     },
+    "openPhoto": {
+      "choose": "Dosya seç",
+      "hint": "Düzenlemek için bir dosya açın. Dosya Immich’e yüklenmez.",
+      "folder": "Klasörden fotoğraf aç",
+      "folderHint": "Mevcut .rrdata düzenlemelerini kullan ve değişiklikleri aynı klasöre kaydet.",
+      "local": "Düzenlemeler yalnızca bu cihazdaki Irris’e kaydedilir.",
+      "conflict": "Klasöre erişilemiyor veya .rrdata dosyası değişti. Düzenlemeler yalnızca Irris’e kaydedilir."
+    },
     "storage": {
       "exportPair": "Fotoğrafı ve .rrdata dosyasını dışa aktar",
       "importPair": "Birlikte içe aktar {{name}}.rrdata",

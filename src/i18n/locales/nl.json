@@ -118,6 +118,14 @@
       "available": "{{number}} beschikbaar op apparaat",
       "unclear": "{{number}} niet herkend"
     },
+    "openPhoto": {
+      "choose": "Bestand kiezen",
+      "hint": "Open een bestand om het te bewerken. Het wordt niet naar Immich geüpload.",
+      "folder": "Foto uit map openen",
+      "folderHint": "Gebruik bestaande bewerkingen uit het .rrdata-bestand en sla wijzigingen op in dezelfde map.",
+      "local": "Bewerkingen worden alleen in Irris op dit apparaat opgeslagen.",
+      "conflict": "De map is niet beschikbaar of het .rrdata-bestand is gewijzigd. Bewerkingen worden alleen in Irris opgeslagen."
+    },
     "storage": {
       "exportPair": "Foto en .rrdata exporteren",
       "importPair": "Importeren met {{name}}.rrdata",

@@ -118,6 +118,14 @@
       "available": "{{number}} pasiekiama įrenginyje",
       "unclear": "{{number}} neatpažinta"
     },
+    "openPhoto": {
+      "choose": "Pasirinkti failą",
+      "hint": "Atverkite failą redaguoti. Jis nebus įkeltas į „Immich“.",
+      "folder": "Atverti nuotrauką iš aplanko",
+      "folderHint": "Naudoti esamus .rrdata pakeitimus ir įrašyti pakeitimus tame pačiame aplanke.",
+      "local": "Pakeitimai įrašomi tik „Irris“ šiame įrenginyje.",
+      "conflict": "Aplankas nepasiekiamas arba .rrdata failas pasikeitė. Pakeitimai įrašomi tik „Irris“."
+    },
     "storage": {
       "exportPair": "Eksportuoti nuotrauką ir .rrdata",
       "importPair": "Importuoti su {{name}}.rrdata",

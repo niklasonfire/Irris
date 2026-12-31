@@ -118,6 +118,14 @@
       "available": "{{number}} disponibili sul dispositivo",
       "unclear": "{{number}} non identificate"
     },
+    "openPhoto": {
+      "choose": "Scegli file",
+      "hint": "Apri un file per modificarlo. Non verrà caricato su Immich.",
+      "folder": "Apri una foto da una cartella",
+      "folderHint": "Usa le modifiche del file .rrdata e salva i cambiamenti nella stessa cartella.",
+      "local": "Le modifiche vengono salvate solo in Irris su questo dispositivo.",
+      "conflict": "La cartella non è accessibile o il file .rrdata è cambiato. Le modifiche vengono salvate solo in Irris."
+    },
     "storage": {
       "exportPair": "Esporta foto e .rrdata",
       "importPair": "Importa con {{name}}.rrdata",

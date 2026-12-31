@@ -118,6 +118,14 @@
       "available": "{{number}} tillgängliga på enheten",
       "unclear": "{{number}} oidentifierade"
     },
+    "openPhoto": {
+      "choose": "Välj fil",
+      "hint": "Öppna en fil för redigering. Den laddas inte upp till Immich.",
+      "folder": "Öppna foto från mapp",
+      "folderHint": "Använd befintliga redigeringar från .rrdata och spara ändringar i samma mapp.",
+      "local": "Redigeringar sparas bara i Irris på den här enheten.",
+      "conflict": "Mappen är inte tillgänglig eller så har .rrdata-filen ändrats. Redigeringar sparas bara i Irris."
+    },
     "storage": {
       "exportPair": "Exportera foto och .rrdata",
       "importPair": "Importera med {{name}}.rrdata",

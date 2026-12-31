@@ -118,6 +118,14 @@
       "available": "{{number}} disponibles en el dispositivo",
       "unclear": "{{number}} sin identificar"
     },
+    "openPhoto": {
+      "choose": "Elegir archivo",
+      "hint": "Abre un archivo para editarlo. No se subirá a Immich.",
+      "folder": "Abrir foto de una carpeta",
+      "folderHint": "Usar las ediciones del archivo .rrdata y guardar los cambios en la misma carpeta.",
+      "local": "Las ediciones solo se guardan en Irris en este dispositivo.",
+      "conflict": "La carpeta no está disponible o el archivo .rrdata ha cambiado. Las ediciones solo se guardan en Irris."
+    },
     "storage": {
       "exportPair": "Exportar foto y .rrdata",
       "importPair": "Importar con {{name}}.rrdata",

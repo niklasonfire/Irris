@@ -118,6 +118,14 @@
       "available": "{{number}} k dispozici v zařízení",
       "unclear": "{{number}} neurčeno"
     },
+    "openPhoto": {
+      "choose": "Vybrat soubor",
+      "hint": "Otevřete soubor k úpravám. Do Immich se nenahraje.",
+      "folder": "Otevřít fotku ze složky",
+      "folderHint": "Použít stávající úpravy ze souboru .rrdata a ukládat změny do stejné složky.",
+      "local": "Úpravy se ukládají jen v Irris na tomto zařízení.",
+      "conflict": "Složka není dostupná nebo se soubor .rrdata změnil. Úpravy se ukládají jen v Irris."
+    },
     "storage": {
       "exportPair": "Exportovat fotku a .rrdata",
       "importPair": "Importovat s {{name}}.rrdata",

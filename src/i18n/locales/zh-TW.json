@@ -118,6 +118,14 @@
       "available": "裝置上有 {{number}} 張可用",
       "unclear": "{{number}} 張未識別"
     },
+    "openPhoto": {
+      "choose": "選擇檔案",
+      "hint": "開啟檔案進行編輯。檔案不會上傳至 Immich。",
+      "folder": "從資料夾開啟相片",
+      "folderHint": "讀取現有的 .rrdata 編輯記錄，並將變更儲存到同一資料夾。",
+      "local": "編輯內容只會儲存在這部裝置上的 Irris 中。",
+      "conflict": "無法存取資料夾或 .rrdata 檔案已變更。編輯內容只會儲存在 Irris 中。"
+    },
     "storage": {
       "exportPair": "匯出照片與 .rrdata",
       "importPair": "同時匯入 {{name}}.rrdata",

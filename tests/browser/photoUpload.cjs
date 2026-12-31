@@ -735,8 +735,11 @@ test('switching library views preserves a staged selection, its destination and 
   await page.getByText('Album „Reise“').filter({ visible: true }).waitFor();
   await page.evaluate(() => window.finishRead());
   await button('In Fotos ansehen').waitFor();
-  assert.deepEqual(
-    await page.evaluate(() => window.calls.filter((call) => typeof call === 'string')),
-    ['source:0', 'source:1', 'source:2', 'trip 0', 'trip 2'],
-  );
+  assert.deepEqual(await page.evaluate(() => window.calls.filter((call) => typeof call === 'string')), [
+    'source:0',
+    'source:1',
+    'source:2',
+    'trip 0',
+    'trip 2',
+  ]);
 });

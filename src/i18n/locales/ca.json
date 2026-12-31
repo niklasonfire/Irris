@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Vista de la biblioteca",
+      "photographic": "Fotogràfica",
+      "compact": "Compacta",
+      "hybrid": "Híbrida",
+      "hint": {
+        "photographic": "Portades grans amb el títol i el nombre de fotos.",
+        "compact": "Miniatures petites i llistes curtes.",
+        "hybrid": "Desplaça els àlbums horitzontalment i consulta les col·leccions en una llista."
+      }
+    },
     "loadingAnimation": {
       "title": "Animació de càrrega",
       "progress": "Només progrés",

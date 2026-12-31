@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "圖庫檢視",
+      "photographic": "攝影",
+      "compact": "精簡",
+      "hybrid": "混合",
+      "hint": {
+        "photographic": "以大封面顯示相簿名稱與相片數量。",
+        "compact": "以小縮圖和簡短清單顯示。",
+        "hybrid": "左右滑動瀏覽相簿，收藏集以清單顯示。"
+      }
+    },
     "loadingAnimation": {
       "title": "載入動畫",
       "progress": "僅顯示進度",

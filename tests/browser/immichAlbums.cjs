@@ -561,3 +561,50 @@ test('mixed album confirmation names the three uploads, then assigns all ten onc
   await button('Bibliothek').tap();
   await button('Küste').getByText('10 Fotos', { exact: true }).waitFor();
 });
+
+test('library view starts in Hybrid and survives restart independently of Fokus', async (t) => {
+  const { page, button } = await start(t, 48, true);
+  async function settings() {
+    await button('Menü').tap();
+    await button('Einstellungen').tap();
+    await page.getByRole('group', { name: 'Bibliotheksansicht' }).waitFor();
+  }
+  await button('Bibliothek').tap();
+  await button('Travel').waitFor();
+  await settings();
+  assert.equal(await button('Hybrid').getAttribute('aria-pressed'), 'true');
+  await button('Fokus').tap();
+  for (const view of ['Kompakt', 'Fotografisch', 'Hybrid']) {
+    await button(view).tap();
+    assert.equal(await button('Fokus').getAttribute('aria-pressed'), 'true');
+    await button('Zurück').tap();
+    await button('Travel').waitFor();
+    const first = await button('Travel').boundingBox();
+    const second = await button('Prints').boundingBox();
+    if (view === 'Kompakt') {
+      assert.equal(first.width, second.width);
+      assert.ok(first.y + first.height <= second.y);
+      assert.equal(await button('Archive').count(), 0);
+      await button('Alle · Alben').tap();
+      await button('Archive').waitFor();
+      await button('Zurück').tap();
+    } else if (view === 'Fotografisch') {
+      assert.ok(first.width > second.width);
+      assert.equal(second.y, (await button('Archive').boundingBox()).y);
+    } else {
+      assert.equal(first.y, second.y);
+      assert.ok((await button('Archive').boundingBox()).x + first.width > 320);
+    }
+    await button('Travel').tap();
+    await button('lake.jpg').waitFor();
+    await page.reload();
+    await button('Bibliothek').tap();
+    await settings();
+    assert.equal(await button(view).getAttribute('aria-pressed'), 'true');
+    assert.equal(await button('Fokus').getAttribute('aria-pressed'), 'true');
+    await page.evaluate(() => window.__handleAndroidBack());
+    await button('Travel').waitFor();
+    assert.equal(await button('Travel').getAttribute('aria-description'), '2 Fotos');
+    await settings();
+  }
+});

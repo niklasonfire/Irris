@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "图库视图",
+      "photographic": "摄影",
+      "compact": "紧凑",
+      "hybrid": "混合",
+      "hint": {
+        "photographic": "以大封面显示相册标题和照片数量。",
+        "compact": "以小缩略图和简短列表显示。",
+        "hybrid": "横向滑动浏览相册，合集以列表形式显示。"
+      }
+    },
     "loadingAnimation": {
       "title": "加载动画",
       "progress": "仅显示进度",

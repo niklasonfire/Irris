@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "ライブラリの表示",
+      "photographic": "写真中心",
+      "compact": "コンパクト",
+      "hybrid": "ハイブリッド",
+      "hint": {
+        "photographic": "アルバムの大きな表紙にタイトルと写真の枚数を表示します。",
+        "compact": "小さなサムネイルと短いリストで表示します。",
+        "hybrid": "アルバムは横にスクロールでき、コレクションはリストで表示されます。"
+      }
+    },
     "loadingAnimation": {
       "title": "読み込みアニメーション",
       "progress": "進捗のみ",

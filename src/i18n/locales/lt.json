@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Bibliotekos rodinys",
+      "photographic": "Fotografinis",
+      "compact": "Kompaktiškas",
+      "hybrid": "Mišrus",
+      "hint": {
+        "photographic": "Dideli albumų viršeliai su pavadinimu ir nuotraukų skaičiumi.",
+        "compact": "Mažos miniatiūros ir trumpi sąrašai.",
+        "hybrid": "Albumus galima slinkti į šonus, o kolekcijos rodomos sąraše."
+      }
+    },
     "loadingAnimation": {
       "title": "Įkėlimo animacija",
       "progress": "Tik eiga",

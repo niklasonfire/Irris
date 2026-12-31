@@ -18,6 +18,7 @@ import { CardNotices } from './CardNotices';
 import { useImmichAlbums } from './ImmichAlbums';
 import { useCollectionCount, type Collection } from './ImmichArchive';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
+import type { LibraryView } from './DisplaySettings';
 import type { PhotoCollection } from './collectionPages';
 import { usePhotoCollection } from './usePhotoCollection';
 
@@ -33,47 +34,31 @@ export interface AlbumEntry {
   open: () => void;
 }
 
-function AlbumCards({ entries, all, device }: { entries: AlbumEntry[]; all?: boolean; device?: boolean }) {
+function AlbumCards({
+  entries,
+  view,
+  device,
+}: {
+  entries: AlbumEntry[];
+  view: LibraryView | 'all';
+  device?: boolean;
+}) {
   const { t } = useTranslation();
+  const limit = view === 'compact' ? 2 : view === 'photographic' ? (device ? 2 : 3) : undefined;
   return (
-    <div
-      className={
-        all
-          ? 'grid grid-cols-2 gap-3 px-gutter landscape:grid-cols-4'
-          : 'flex gap-3 overflow-x-auto px-gutter scrollbar-none'
-      }
-    >
-      {entries.map(({ id, title, count, cover, status, open }) => {
+    <div className="album-cards" data-view={view} data-device={device}>
+      {entries.slice(0, limit).map(({ id, title, count, cover, status, open }) => {
         const description = t('video.timelapse.photoCount', { count });
         return (
-          <button
-            key={id}
-            className={
-              all
-                ? 'relative aspect-[1.3] min-w-0 overflow-hidden rounded-[8px] text-start'
-                : `flex shrink-0 flex-col gap-2 text-start ${device ? 'w-1/3' : 'w-2/5'}`
-            }
-            onClick={open}
-            aria-label={title}
-            aria-description={description}
-          >
-            <div
-              className={`grid w-full place-items-center overflow-hidden bg-control text-muted [&>div]:size-full ${all ? 'absolute inset-0' : 'aspect-[1.25] rounded-[7px]'}`}
-            >
+          <button key={id} onClick={open} aria-label={title} aria-description={description}>
+            <div className="album-cover grid place-items-center overflow-hidden bg-control text-muted [&>div]:size-full">
               {cover || <Images />}
             </div>
-            <span
-              className={
-                all
-                  ? 'absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 to-transparent px-3 pt-8 pb-3 text-white'
-                  : 'w-full'
-              }
-            >
-              <span className="block truncate text-[0.94rem] leading-[1.3] font-semibold">{title}</span>
-              <span className={`mt-[3px] block text-sm leading-[1.4] ${all ? '' : 'text-muted'}`}>
-                {status ?? description}
-              </span>
+            <span className="album-label">
+              <span className="truncate leading-[1.3]">{title}</span>
+              <span className="text-sm leading-[1.4]">{status ?? (view === 'compact' ? count : description)}</span>
             </span>
+            {view === 'compact' && <ChevronRight className="-ms-[5px] shrink-0 text-muted rtl:rotate-180" size={18} />}
           </button>
         );
       })}
@@ -89,11 +74,11 @@ interface AlbumSectionProps {
   device?: boolean;
 }
 
-function AlbumSection({ title, entries, all, notice, device }: AlbumSectionProps) {
+function AlbumSection({ title, entries, all, notice, device, view }: AlbumSectionProps & { view: LibraryView }) {
   const { t } = useTranslation();
   return (
-    <section className="[section+&]:mt-3">
-      <div className="mb-1 flex min-h-touch items-center justify-between gap-2 px-gutter">
+    <section className="library-section">
+      <div>
         <h2 className="text-[1.06rem] leading-[1.3] font-semibold">{title}</h2>
         {(device || !!entries.length) && (
           <button
@@ -107,7 +92,7 @@ function AlbumSection({ title, entries, all, notice, device }: AlbumSectionProps
         )}
       </div>
       {notice}
-      <AlbumCards entries={entries} device={device} />
+      <AlbumCards entries={entries} device={device} view={view} />
     </section>
   );
 }
@@ -123,7 +108,7 @@ interface CollectionRowProps {
 export function CollectionRow({ title, hint, count, Icon, open }: CollectionRowProps) {
   return (
     <button
-      className="flex min-h-[51px] w-full items-center gap-[14px] rounded-none px-gutter py-2 text-start text-[0.94rem] leading-[1.4]"
+      className="collection-row flex w-full items-center gap-[14px] rounded-none px-gutter py-2 text-start text-[0.94rem] leading-[1.4]"
       onClick={open}
       aria-label={title}
       aria-description={count?.toString()}
@@ -140,6 +125,7 @@ export function CollectionRow({ title, hint, count, Icon, open }: CollectionRowP
 }
 
 interface Props {
+  view: LibraryView;
   timeline?: Timeline;
   active: boolean;
   recent: { count: number; open: () => void };
@@ -149,7 +135,7 @@ interface Props {
   back: () => void;
 }
 
-export default function PhotoLibrary({ timeline, active, pages, device, recent, open, back }: Props) {
+export default function PhotoLibrary({ view, timeline, active, pages, device, recent, open, back }: Props) {
   const { openPage } = useContext(MobileNavigation)!;
   const { t } = useTranslation();
   const current = pages.at(-1);
@@ -191,20 +177,25 @@ export default function PhotoLibrary({ timeline, active, pages, device, recent, 
   const trashCount = useCollectionCount(timeline, active, 'trash');
   return (
     <>
-      <div hidden={!!current} className="h-full overflow-y-auto pb-gutter">
+      <div
+        key={view}
+        hidden={!!current}
+        className={`h-full overflow-y-auto ${view === 'compact' ? 'compact-library' : 'pb-gutter'}`}
+      >
         <LibraryHeader title={t('library.header.title')} />
         {timeline && (
           <AlbumSection
+            view={view}
             title={title}
             entries={albums.entries}
             notice={albums.notice}
             all={() => open({ kind: 'albums' })}
           />
         )}
-        <AlbumSection {...device} device />
-        <CardNotices active={active && !current} />
-        <section className="mt-3">
-          <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
+        <AlbumSection {...device} device view={view} />
+        <CardNotices active={active && !current} compact={view === 'compact'} />
+        <section className="library-section">
+          <h2 className="text-[1.06rem] leading-[1.3] font-semibold">
             {t('mobile.collections')}
           </h2>
           {timeline && (
@@ -247,7 +238,7 @@ export default function PhotoLibrary({ timeline, active, pages, device, recent, 
         <div hidden={current?.kind !== 'albums'} className="h-full overflow-y-auto pb-gutter">
           <LibraryHeader title={title} onBack={back} />
           {albums.notice}
-          <AlbumCards entries={albums.entries} all />
+          <AlbumCards entries={albums.entries} view="all" />
         </div>
       )}
       {albums.detail}

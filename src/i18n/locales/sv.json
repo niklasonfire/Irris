@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Biblioteksvy",
+      "photographic": "Fotografisk",
+      "compact": "Kompakt",
+      "hybrid": "Hybrid",
+      "hint": {
+        "photographic": "Stora albumomslag med titel och antal foton.",
+        "compact": "Små miniatyrer och korta listor.",
+        "hybrid": "Bläddra i album i sidled och se samlingar i en lista."
+      }
+    },
     "loadingAnimation": {
       "title": "Inläsningsanimering",
       "progress": "Endast förlopp",

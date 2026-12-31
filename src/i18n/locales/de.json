@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Bibliotheksansicht",
+      "photographic": "Fotografisch",
+      "compact": "Kompakt",
+      "hybrid": "Hybrid",
+      "hint": {
+        "photographic": "Große Albumcover mit Titel und Fotoanzahl.",
+        "compact": "Kleine Vorschaubilder und kurze Listen.",
+        "hybrid": "Alben zum seitlichen Blättern, Sammlungen als Liste."
+      }
+    },
     "loadingAnimation": {
       "title": "Ladeanimation",
       "progress": "Nur Fortschritt",

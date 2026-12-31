@@ -1,5 +1,16 @@
 {
   "mobile": {
+    "libraryView": {
+      "title": "Vista de la biblioteca",
+      "photographic": "Fotográfica",
+      "compact": "Compacta",
+      "hybrid": "Híbrida",
+      "hint": {
+        "photographic": "Portadas grandes con el título y el número de fotos.",
+        "compact": "Miniaturas pequeñas y listas cortas.",
+        "hybrid": "Desliza los álbumes en horizontal y consulta las colecciones en una lista."
+      }
+    },
     "loadingAnimation": {
       "title": "Animación de carga",
       "progress": "Solo progreso",

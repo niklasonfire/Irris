@@ -1,48 +1,6 @@
 import PixelIslands from './PixelIslands';
-import { ScanEye } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
-import { useTranslation } from 'react-i18next';
-
-const preference = 'irris.loadingAnimation';
-const animations = ['progress', 'focus', 'islands'] as const;
-
-export function loadingAnimation() {
-  const saved = localStorage.getItem(preference);
-  return animations.find((value) => value === saved) ?? 'islands';
-}
-
-export function LoadingAnimationSettings() {
-  const { t } = useTranslation();
-  const [selected, setSelected] = useState(loadingAnimation);
-  return (
-    <section className="settings-group">
-      <h2>
-        <ScanEye />
-        {t('mobile.loadingAnimation.title')}
-      </h2>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('mobile.loadingAnimation.title')}>
-        {animations.map((animation) => (
-          <button
-            key={animation}
-            className="mode-button"
-            aria-pressed={selected === animation}
-            onClick={() => {
-              localStorage.setItem(preference, animation);
-              setSelected(animation);
-            }}
-          >
-            {t(`mobile.loadingAnimation.${animation}`)}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-muted" aria-live="polite">
-        {t(`mobile.loadingAnimation.hint.${selected}`)}
-      </p>
-    </section>
-  );
-}
-
-export type LoadingAnimation = (typeof animations)[number];
+import type { LoadingAnimation } from './DisplaySettings';
 
 interface LoadingImageProps {
   mode: LoadingAnimation;

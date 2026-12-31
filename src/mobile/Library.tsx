@@ -195,9 +195,7 @@ export default function PhotoLibrary({ view, timeline, active, pages, device, re
         <AlbumSection {...device} device view={view} />
         <CardNotices active={active && !current} compact={view === 'compact'} />
         <section className="library-section">
-          <h2 className="text-[1.06rem] leading-[1.3] font-semibold">
-            {t('mobile.collections')}
-          </h2>
+          <h2 className="text-[1.06rem] leading-[1.3] font-semibold">{t('mobile.collections')}</h2>
           {timeline && (
             <CollectionRow
               title={favoriteTitle}

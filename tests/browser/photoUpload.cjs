@@ -696,3 +696,47 @@ for (const automatic of [true, false]) {
     await button('DSC_8161.JPG').waitFor();
   });
 }
+
+test('switching library views preserves a staged selection, its destination and the running transfer', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const switchView = async (view) => {
+    await button('Menü').tap();
+    await button('Einstellungen').tap();
+    await button(view).tap();
+    await page.evaluate(() => window.__handleAndroidBack());
+  };
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
+  await button('letzte.DNG').tap();
+  await button('Weiter').tap();
+  const copy = page.getByRole('button', { name: /^Erst aufs Handy kopieren/ });
+  await copy.tap();
+  const target = page.getByRole('button', { name: /^Immich-Album/ });
+  await target.tap();
+  await button('Reise').tap();
+  await switchView('Kompakt');
+  await target.getByText('Reise').waitFor();
+  await page.getByRole('heading', { name: '3 Dateien · 6 MB' }).waitFor();
+  await page.getByText('SD-Karte · DCIM', { exact: true }).filter({ visible: true }).waitFor();
+  assert.equal(await copy.getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => {
+    window.block = 'source:0';
+  });
+  await button('Kopieren und hochladen').tap();
+  await page.waitForFunction(() => !!window.finishRead);
+  await switchView('Fotografisch');
+  await page.getByText('Album „Reise“').filter({ visible: true }).waitFor();
+  await page.evaluate(() => window.finishRead());
+  await button('In Fotos ansehen').waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter((call) => typeof call === 'string')),
+    ['source:0', 'source:1', 'source:2', 'trip 0', 'trip 2'],
+  );
+});

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import MobileEditor from './MobileEditor';
+import { sourceThumbnail } from './uploadSource';
+import { useLocalThumbnail } from './useLocalThumbnail';
 
 export interface OpenDocument {
   path: string;
@@ -13,8 +15,25 @@ export interface OpenDocument {
 }
 
 interface FolderPhoto {
+  path: string;
   name: string;
   sidecar: boolean;
+}
+
+function FolderThumbnail({ path }: { path: string }) {
+  const tile = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(tile.current!);
+    return () => observer.disconnect();
+  }, []);
+  const src = useLocalThumbnail(visible ? path : undefined, sourceThumbnail);
+  return (
+    <span ref={tile} className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-control bg-control">
+      {src ? <img src={src} className="size-full object-cover" alt="" /> : <FileImage size={22} />}
+    </span>
+  );
 }
 
 function release({ token }: OpenDocument) {
@@ -134,9 +153,9 @@ export function OpenPhoto({ active }: { active: boolean }) {
           close={() => setFiles(undefined)}
         >
           {files.length ? (
-            files.map(({ name, sidecar }) => (
+            files.map(({ name, path, sidecar }) => (
               <button key={name} className="menu-item px-0" onClick={() => void pick(false, name)}>
-                <FileImage size={22} className="shrink-0" />
+                <FolderThumbnail path={path} />
                 <span className="min-w-0 flex-1 break-all" dir="auto">
                   {name}
                   {sidecar && <small className="block text-sm text-muted">{name + '.rrdata'}</small>}

@@ -1004,7 +1004,8 @@ test('Open photo from folder offers RAW edits, handles a changed sidecar and kee
     window.exports = [];
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'mobile_pick_edit_folder') return [
-        { name: 'night.NEF', sidecar: true }, { name: 'day.ARW', sidecar: false },
+        { name: 'night.NEF', path: 'source:night', sidecar: true },
+        { name: 'day.ARW', path: 'source:day', sidecar: false },
       ];
       if (command === 'mobile_open_document') {
         return { path: '/external-edits/key/' + args.name, token: args.name, linked: args.name === 'night.NEF' };

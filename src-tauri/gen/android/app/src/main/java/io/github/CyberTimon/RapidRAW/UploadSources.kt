@@ -57,6 +57,19 @@ internal class UploadSources(private val resolver: ContentResolver) {
     return "source:" + Base64.encodeToString(metadata.toString().toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)
   }
 
+  // Editing only lists immediate siblings, so a sidecar can be matched by name.
+  fun folder(tree: Uri): Map<String, String> {
+    val files = mutableMapOf<String, String>()
+    query(Documents.buildChildDocumentsUriUsingTree(tree, Documents.getTreeDocumentId(tree))).use { row ->
+      while (row.moveToNext()) {
+        if (row.getString(2) == Document.MIME_TYPE_DIR) continue
+        val name = row.getString(1) ?: continue
+        check(files.put(name, path(tree, row)) == null)
+      }
+    }
+    return files
+  }
+
   private inner class Scan(val tree: Uri, val token: String) {
     val folders = ArrayDeque<String>().apply { add(Documents.getTreeDocumentId(tree)) }
     val seen = mutableSetOf(folders.first())

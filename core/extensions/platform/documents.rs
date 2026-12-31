@@ -41,10 +41,7 @@ impl Documents {
             .run_mobile_plugin_async(command, json!({"path": path, "directory": directory}))
             .await
             .map_err(|e| e.to_string())?;
-        if Path::new(&name).file_name().and_then(|n| n.to_str()) != Some(name.as_str())
-            || !is_supported_image_file(&name)
-            || name.contains("?vc=")
-        {
+        if !valid_photo_name(&name) {
             return Err("Invalid device photo".into());
         }
         Ok(directory.join(name))
@@ -214,17 +211,16 @@ pub async fn mobile_source_thumbnail(
 pub async fn mobile_pick_edit_folder(
     documents: State<'_, Documents>,
 ) -> Result<Option<Vec<serde_json::Value>>, String> {
-    let names: Option<Vec<String>> = documents
+    let names: Option<std::collections::BTreeMap<String, String>> = documents
         .handle
         .run_mobile_plugin_async("pickFolder", json!({}))
         .await
         .map_err(|e| e.to_string())?;
-    Ok(names.map(|names| {
-        let files = names.into_iter().collect::<std::collections::BTreeSet<_>>();
+    Ok(names.map(|files| {
         files
             .iter()
-            .filter(|name| valid_photo_name(name))
-            .map(|name| json!({"name": name, "sidecar": files.contains(&format!("{name}.rrdata"))}))
+            .filter(|(name, _)| valid_photo_name(name))
+            .map(|(name, path)| json!({"name": name, "path":path, "sidecar": files.contains_key(&format!("{name}.rrdata"))}))
             .collect()
     }))
 }
@@ -263,12 +259,12 @@ pub async fn mobile_open_document(
         }
         (None, Some(name)) => (name, None),
         (None, None) => {
-            let files: Option<Vec<String>> = documents
+            let picked: Option<String> = documents
                 .handle
-                .run_mobile_plugin_async("pickPhotos", json!({"single":true}))
+                .run_mobile_plugin_async("pickPhotos", json!({}))
                 .await
                 .map_err(|e| e.to_string())?;
-            let Some(uri) = files.and_then(|mut items| items.pop()) else {
+            let Some(uri) = picked else {
                 return Ok(None);
             };
             (resolve_android_content_uri_name(&uri)?, Some(uri))
@@ -290,7 +286,7 @@ pub async fn mobile_open_document(
         .handle
         .run_mobile_plugin_async(
             "copyPhoto",
-            json!({"external": true, "file": file, "uri": uri, "reopen": path}),
+            json!({"file": file, "uri": uri, "reopen": path}),
         )
         .await
         .map_err(|e| e.to_string())?;

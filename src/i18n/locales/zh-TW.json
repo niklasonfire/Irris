@@ -69,6 +69,26 @@
     },
     "importFailed": "無法匯入相片",
     "libraryFailed": "無法載入圖庫",
+    "uploadSource": {
+      "selected": "已選取 {{quantity}}",
+      "card": "SD 卡",
+      "phone": "手機",
+      "access": "無法存取資料夾。請重新插入記憶卡或重新選擇資料夾。",
+      "new": "所有新檔案",
+      "next": "下一步",
+      "method": "傳輸方式",
+      "direct": "直接從 SD 卡上傳",
+      "directHint": "不在手機上保留副本。上傳完成前請勿拔出記憶卡。",
+      "target": "目的地",
+      "album": "Immich 相簿",
+      "none": "不加入相簿 · 僅在「相片」中顯示",
+      "both": "Wi-Fi 或行動數據",
+      "wifi": "僅透過 Wi-Fi 上傳",
+      "wait": "正在等候 Wi-Fi。請勿拔出 SD 卡。",
+      "originals": "原始檔案會保留在 SD 卡上。",
+      "start": "上傳 {{quantity}}",
+      "later": "加入上傳佇列"
+    },
     "localUpload": {
       "originals": "將原圖上傳至 Immich",
       "save": "儲存至 Immich"

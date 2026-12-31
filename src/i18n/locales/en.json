@@ -71,6 +71,7 @@
     "importFailed": "Could not import photo",
     "libraryFailed": "Could not load library",
     "uploadSource": {
+      "selected": "{{quantity}} selected",
       "card": "SD card",
       "phone": "Phone",
       "access": "Cannot access this folder. Reinsert the card or choose the folder again.",

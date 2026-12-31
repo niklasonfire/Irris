@@ -69,6 +69,26 @@
     },
     "importFailed": "Không thể nhập ảnh",
     "libraryFailed": "Không thể tải thư viện",
+    "uploadSource": {
+      "selected": "Đã chọn {{quantity}}",
+      "card": "Thẻ SD",
+      "phone": "Điện thoại",
+      "access": "Không thể truy cập thư mục. Hãy lắp lại thẻ hoặc chọn lại thư mục.",
+      "new": "Tất cả tệp mới",
+      "next": "Tiếp tục",
+      "method": "Cách chuyển",
+      "direct": "Trực tiếp từ thẻ SD",
+      "directHint": "Không sao chép vào điện thoại. Giữ thẻ trong máy cho đến khi tải lên xong.",
+      "target": "Đích đến",
+      "album": "Album Immich",
+      "none": "Không có album · Chỉ hiện trong Ảnh",
+      "both": "Wi-Fi hoặc dữ liệu di động",
+      "wifi": "Chỉ tải lên qua Wi-Fi",
+      "wait": "Đang đợi Wi-Fi. Không tháo thẻ SD.",
+      "originals": "Bản gốc vẫn nằm trên thẻ SD.",
+      "start": "Tải lên {{quantity}}",
+      "later": "Thêm vào hàng đợi"
+    },
     "localUpload": {
       "originals": "Tải ảnh gốc lên Immich",
       "save": "Lưu vào Immich"

@@ -69,6 +69,26 @@
     },
     "importFailed": "Kan foto niet importeren",
     "libraryFailed": "Kan bibliotheek niet laden",
+    "uploadSource": {
+      "selected": "{{quantity}} geselecteerd",
+      "card": "SD-kaart",
+      "phone": "Telefoon",
+      "access": "Geen toegang tot deze map. Plaats de kaart terug of kies de map opnieuw.",
+      "new": "Alle nieuwe",
+      "next": "Volgende",
+      "method": "Overdrachtsmethode",
+      "direct": "Rechtstreeks vanaf de SD-kaart",
+      "directHint": "Zonder kopie op je telefoon. Laat de kaart zitten tot de upload is voltooid.",
+      "target": "Bestemming",
+      "album": "Immich-album",
+      "none": "Geen album · Alleen in Foto’s",
+      "both": "Wifi of mobiele data",
+      "wifi": "Alleen uploaden via wifi",
+      "wait": "Wachten op wifi. Laat de SD-kaart zitten.",
+      "originals": "De originelen blijven op de SD-kaart staan.",
+      "start": "{{quantity}} uploaden",
+      "later": "In wachtrij zetten"
+    },
     "localUpload": {
       "originals": "Originelen uploaden naar Immich",
       "save": "Opslaan in Immich"

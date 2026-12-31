@@ -25,7 +25,7 @@ const destinations = {
   about: { title: 'mobile.menu.about', Icon: Info },
 } as const;
 
-export type MenuPage = keyof typeof destinations;
+export type MenuPage = keyof typeof destinations | 'transfer';
 
 export const MobileNavigation = createContext<{
   openMenu: () => void;
@@ -90,13 +90,26 @@ export function MenuScreen({
   const { t } = useTranslation();
   return (
     <section hidden={hidden} className="min-h-0 flex-1 overflow-y-auto">
-      <LibraryHeader title={t(destinations[page].title)} onBack={back} />
+      <LibraryHeader
+        title={t(page === 'transfer' ? 'mobile.transfers.title' : destinations[page].title)}
+        onBack={back}
+      />
       {children}
     </section>
   );
 }
 
-export function AppMenu({ timeline, update, close }: { timeline?: Timeline; update?: ReactNode; close: () => void }) {
+export function AppMenu({
+  timeline,
+  update,
+  pending,
+  close,
+}: {
+  pending: number;
+  timeline?: Timeline;
+  update?: ReactNode;
+  close: () => void;
+}) {
   const { t } = useTranslation();
   const { openPage } = useContext(MobileNavigation)!;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -143,7 +156,7 @@ export function AppMenu({ timeline, update, close }: { timeline?: Timeline; upda
             </div>
           </div>
         </div>
-        {(Object.keys(destinations) as MenuPage[]).map((page) => {
+        {(Object.keys(destinations) as (keyof typeof destinations)[]).map((page) => {
           const entry = destinations[page];
           const title = t(entry.title);
           return (
@@ -154,9 +167,14 @@ export function AppMenu({ timeline, update, close }: { timeline?: Timeline; upda
                 <span className="min-w-0 flex-1">
                   {title}
                   {'description' in entry && (
-                    <small className="mt-0.5 block text-sm text-muted">{t(entry.description)}</small>
+                    <small className="mt-0.5 block text-sm text-muted">
+                      {page === 'transfers' && pending
+                        ? t('mobile.transfers.pending', { number: pending })
+                        : t(entry.description)}
+                    </small>
                   )}
                 </span>
+                {page === 'transfers' && pending > 0 && <span className="text-marker">{pending}</span>}
                 {page === 'about' && update && (
                   <span aria-label={t('library.splash.newVersionAvailable')} className="text-marker">
                     {update}

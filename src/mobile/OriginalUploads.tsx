@@ -1,9 +1,23 @@
-import { CheckCircle } from 'lucide-react';
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { formatBytes } from '@rapidraw/utils/formatBytes';
+import {
+  ArrowUpDown,
+  Check,
+  ChevronRight,
+  CloudCheck,
+  FileImage,
+  MemoryStick,
+  Pause,
+  Play,
+  TriangleAlert,
+  WifiOff,
+  type LucideIcon,
+} from 'lucide-react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { syncError } from './ImmichConflict';
+import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
-import type { TransferOptions } from './uploadQueue';
+import { confirmed, type TransferOptions, type UploadItem, type UploadJob } from './uploadQueue';
 
 export const Transfers = createContext<{
   uploads?: Queue;
@@ -12,58 +26,349 @@ export const Transfers = createContext<{
 
 export const useTransfers = () => useContext(Transfers)!;
 
-export function UploadList({ queue, close }: { queue: Queue; close: () => void }) {
+export function MobileDataSwitch({
+  checked,
+  onChange,
+  title,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title?: string;
+  hint?: string;
+}) {
   const { t } = useTranslation();
-  const items = useSyncExternalStore(queue.subscribe, queue.jobs).flatMap((job) => job.items);
-  const completed = items.filter(({ status }) => status !== 'queued' && status !== 'uploading').length;
-  const failed = items.filter(({ status }) => status === 'failed').length;
   return (
-    <section className="px-gutter text-sm">
-      <div className="sticky top-0 z-10 bg-canvas py-2">
-        <div className="flex min-h-touch items-center justify-between gap-2">
-          <span role="status">
-            {t('video.jobs.kinds.upload')} · {completed} / {items.length}
-            {failed > 0 && (
-              <span className="block text-error">{t('library.aiJobs.failed', { failedCount: failed })}</span>
-            )}
-          </span>
-          <button onClick={close} className="min-h-touch rounded-control bg-control px-gutter text-accent">
-            {t('modals.collage.close')}
-          </button>
-        </div>
-        <progress
-          className="w-full accent-accent"
-          value={completed}
-          max={items.length}
-          aria-label={t('video.jobs.kinds.upload')}
-        />
+    <button
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="group flex min-h-14 w-full items-center gap-3 px-3 py-3.5 text-start text-[0.94rem] [overflow-wrap:anywhere]"
+    >
+      <span className="min-w-0 flex-1">
+        {title ?? t('mobile.transfers.mobile')}
+        {hint && <small className="mt-1 block text-sm text-muted">{hint}</small>}
+      </span>
+      <span className="flex h-[23px] w-[38px] shrink-0 rounded-full bg-[#5b5b5b] p-[3px] group-aria-checked:justify-end group-aria-checked:bg-marker">
+        <span className="size-[17px] rounded-full bg-ink group-aria-checked:bg-canvas" />
+      </span>
+    </button>
+  );
+}
+
+function Cover({ src, large }: { src?: string; large?: boolean }) {
+  return (
+    <span
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-control text-muted ${large ? 'size-[62px]' : 'size-12'}`}
+    >
+      {src ? <img alt="" src={src} className="size-full object-cover" /> : <FileImage />}
+    </span>
+  );
+}
+
+export function TransferSummary({
+  paths,
+  options,
+  target,
+}: {
+  paths: string[];
+  options: TransferOptions;
+  target?: string;
+}) {
+  const { t } = useTranslation();
+  const bytes = paths.reduce((sum, path) => sum + (options.files?.[path]?.size ?? NaN), 0);
+  return (
+    <div className="flex items-center gap-3.5 [overflow-wrap:anywhere]">
+      <Cover src={options.cover} large />
+      <div className="min-w-0">
+        <h3 className="font-bold">
+          {t(paths.length === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number: paths.length })}
+          {Number.isFinite(bytes) && ' · ' + formatBytes(bytes, t, 0)}
+        </h3>
+        <small className="block text-sm text-muted">{options.source ?? t('mobile.compare.device')}</small>
+        {target && <small className="block text-sm text-muted">{target}</small>}
       </div>
-      <ol className="divide-y divide-control">
-        {items.map((item, index) => (
-          <li key={item.path} className="flex min-h-touch items-center gap-3 py-2">
-            <span className="text-muted tabular-nums">{index + 1}</span>
-            <bdi className="min-w-0 flex-1 break-all">{item.path.slice(item.path.lastIndexOf('/') + 1)}</bdi>
-            <div className="max-w-[50%] text-end">
-              {item.status === 'queued' && <span className="text-muted">{t('library.aiJobs.queuedItem')}</span>}
-              {item.status === 'uploading' && (
-                <span className="text-accent">{t('video.export.uploading', { percent: item.percent })}</span>
-              )}
-              {item.status === 'failed' && (
-                <>
-                  <div className="text-error">{t(syncError(item.error) ?? 'mobile.diagnostics.failed')}</div>
-                  <button className="min-h-touch px-gutter text-accent" onClick={() => void queue.retry(item.path)}>
+    </div>
+  );
+}
+
+export function TransferNote({
+  Icon,
+  title,
+  detail,
+  tone,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  detail?: ReactNode;
+  tone?: 'success' | 'warn' | 'error';
+}) {
+  const style =
+    tone === 'success'
+      ? 'bg-[#192820] text-[#c5f8d2]'
+      : tone === 'warn'
+        ? 'bg-[#2f2818] text-[#ffe993]'
+        : tone === 'error'
+          ? 'bg-[#332020] text-error'
+          : 'bg-control';
+  return (
+    <div className={`flex items-start gap-2.5 rounded-lg p-[13px] text-[0.854rem] leading-[1.45] ${style}`}>
+      <Icon className="size-5 shrink-0" />
+      <div className="min-w-0">
+        {title}
+        {detail && (
+          <div className={`mt-1 text-sm ${tone === 'success' ? 'text-[#b6d6c1]' : 'text-muted'}`}>{detail}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function status(job: UploadJob, queue: Queue) {
+  if (queue.storageError) return 'mobile.album.storage';
+  if (job.items.every(confirmed)) return 'mobile.transfers.done';
+  if (job.paused) return 'library.aiJobs.pausedItem';
+  if (!job.items.some((item) => item.status === 'queued' || item.status === 'uploading')) {
+    if (job.card && job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
+    return job.items.filter((item) => item.status === 'failed').length === 1
+      ? 'mobile.transfers.failed'
+      : 'mobile.transfers.error';
+  }
+  if (queue.network === 'offline') return 'mobile.disconnected';
+  if (!job.mobile && queue.network !== 'wifi') return 'mobile.transfers.wait';
+  return 'mobile.transfers.uploading';
+}
+
+const action = 'primary-button w-full rounded-md text-[0.9375rem] font-semibold';
+
+export function UploadList({ queue, open }: { queue?: Queue; open: (id: string) => void }) {
+  const { t } = useTranslation();
+  const { openPage } = useContext(MobileNavigation)!;
+  const jobs = queue?.jobs() ?? [];
+  if (!queue || !jobs.length)
+    return (
+      <div className="px-gutter [overflow-wrap:anywhere]">
+        <div className="grid justify-items-center gap-3 px-gutter py-16 text-center">
+          <ArrowUpDown size={40} className="text-muted" />
+          <h2 className="text-lg font-semibold">{t('mobile.transfers.empty')}</h2>
+          <p className="text-sm text-muted">{t('mobile.transfers.emptyHint')}</p>
+        </div>
+        <button className={`${action} bg-marker text-canvas`} onClick={() => openPage('upload')}>
+          {t('mobile.menu.upload')}
+        </button>
+      </div>
+    );
+  return (
+    <div className="px-gutter [overflow-wrap:anywhere]">
+      {jobs.toReversed().map((job) => (
+        <button
+          key={job.id}
+          className="flex min-h-14 w-full items-center gap-3.5 py-3 text-start text-[0.94rem]"
+          onClick={() => open(job.id)}
+        >
+          <Cover src={job.cover} />
+          <span className="min-w-0 flex-1">
+            {t(status(job, queue))}
+            <small className="mt-0.5 block text-sm text-muted">
+              {job.source ?? t('mobile.compare.device')} ·{' '}
+              {t('mobile.transfers.progress', { sent: job.items.filter(confirmed).length, total: job.items.length })}
+            </small>
+          </span>
+          <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
+        </button>
+      ))}
+      <button className={`${action} mt-4`} onClick={() => openPage('upload')}>
+        {t('mobile.transfers.new')}
+      </button>
+    </div>
+  );
+}
+
+export function TransferStage({
+  number,
+  title,
+  count,
+  total,
+  detail,
+  active = true,
+}: {
+  number: number;
+  title: string;
+  count: number;
+  total: number;
+  detail: string;
+  active?: boolean;
+}) {
+  const done = count === total;
+  return (
+    <div className="flex items-start gap-3.5 py-2.5">
+      <span
+        className={`mt-px grid size-[26px] shrink-0 place-items-center rounded-full text-sm font-semibold ${done ? 'bg-[#234633] text-green-200' : active ? 'bg-marker text-canvas' : 'bg-line'}`}
+      >
+        {done ? <Check size={19} /> : number}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-2.5">
+          <b>{title}</b>
+          <span className="text-sm text-muted">
+            {count} / {total}
+          </span>
+        </div>
+        <div className="mt-2.5 mb-1.5 h-[5px] overflow-hidden rounded-full bg-line">
+          <div
+            className={`h-full motion-safe:transition-[width] ${done ? 'bg-[#9fd9b5]' : 'bg-marker'}`}
+            style={{ width: `${(100 * count) / total}%` }}
+          />
+        </div>
+        <small className="block text-sm text-muted">{detail}</small>
+      </div>
+    </div>
+  );
+}
+
+export function UploadDetails({
+  job,
+  queue,
+  close,
+  photos,
+}: {
+  job: UploadJob;
+  queue: Queue;
+  close: () => void;
+  photos: () => void;
+}) {
+  const { t } = useTranslation();
+  const total = job.items.length;
+  const count = job.items.filter(confirmed).length;
+  const done = total === count;
+  const failed = job.items.filter((row) => row.status === 'failed');
+  const current = job.items.find((row) => row.status === 'uploading');
+  const stopped = count + failed.length === total && !done;
+  const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
+  const state = t(status(job, queue));
+  const detail = done
+    ? t('mobile.transfers.complete')
+    : job.paused
+      ? t('mobile.transfers.paused')
+      : stopped
+        ? t('mobile.transfers.retry')
+        : current
+          ? name(current) + (current.percent ? ' · ' + current.percent + '%' : '')
+          : state;
+  return (
+    <div className="flex min-h-[calc(100%-56px)] flex-col [overflow-wrap:anywhere]">
+      <div className="flex-1 px-gutter py-2">
+        <TransferSummary
+          paths={job.items.map((item) => item.path)}
+          options={job}
+          target={'Immich · ' + t('video.timelapse.photos')}
+        />
+        <section className="mt-[18px] mb-3 rounded-lg bg-panel px-3.5 pt-3.5 pb-2">
+          <h2 role="status" className="text-[1.22rem] font-semibold leading-tight">
+            {state}
+          </h2>
+          <details>
+            <summary className="list-none">
+              <TransferStage
+                number={1}
+                title={t('mobile.transfers.confirmed')}
+                count={count}
+                total={total}
+                detail={detail}
+              />
+            </summary>
+            {job.items.map((row) => (
+              <div
+                key={row.path}
+                className="flex min-h-touch items-center justify-between gap-2 border-t border-line text-sm"
+              >
+                <bdi>{name(row)}</bdi>
+                {row.status === 'failed' ? (
+                  <button className="shrink-0 text-error" onClick={() => void queue.retry(row.path)}>
                     {t('ui.errors.retry')}
                   </button>
+                ) : row.status === 'existing' ? (
+                  t('library.navigator.alreadyInAlbum', { name: 'Immich' })
+                ) : confirmed(row) ? (
+                  <Check className="shrink-0 text-green-200" aria-label={t('mobile.transfers.done')} />
+                ) : row.status === 'uploading' ? (
+                  t('video.export.uploading', { percent: row.percent })
+                ) : (
+                  t('library.aiJobs.queuedItem')
+                )}
+              </div>
+            ))}
+          </details>
+        </section>
+        <div className="space-y-2.5">
+          {failed.map((row) => (
+            <TransferNote
+              key={row.path}
+              Icon={TriangleAlert}
+              tone="error"
+              title={t('mobile.transfers.error')}
+              detail={
+                <>
+                  {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
+                  {row.error === 'permission'
+                    ? t('mobile.device.original')
+                    : syncError(row.error) && t(syncError(row.error)!)}
+                  {failed.length > 1 && (
+                    <button className="block text-error" onClick={() => void queue.retry(row.path)}>
+                      {t('ui.errors.retry')}
+                    </button>
+                  )}
                 </>
-              )}
-              {item.status === 'existing' && t('library.navigator.alreadyInAlbum', { name: 'Immich' })}
-              {item.status === 'uploaded' && (
-                <CheckCircle className="text-accent" aria-label={t('library.importCatalog.done')} />
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
+              }
+            />
+          ))}
+          {done ? (
+            <TransferNote
+              Icon={CloudCheck}
+              title={t('mobile.transfers.success')}
+              tone="success"
+              detail={t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
+            />
+          ) : (
+            job.card && (
+              <TransferNote Icon={MemoryStick} title={t('mobile.transfers.keep')} detail={t('mobile.transfers.read')} />
+            )
+          )}
+          {!done && !job.mobile && queue.network === 'mobile' && (
+            <TransferNote
+              Icon={WifiOff}
+              tone="warn"
+              title={t('mobile.transfers.noWifi')}
+              detail={t('mobile.transfers.automatic')}
+            />
+          )}
+        </div>
+        {!done && (queue.network !== 'wifi' || job.mobile) && (
+          <MobileDataSwitch checked={job.mobile} onChange={(value) => void queue.allowMobile(job.id, value)} />
+        )}
+        {!done && !stopped && (
+          <button className={`${action} mt-3`} onClick={() => void queue.pause(job.id, !job.paused)}>
+            {job.paused ? <Play size={20} /> : <Pause size={20} />}
+            {t(job.paused ? 'mobile.album.resume' : 'mobile.transfers.pause')}
+          </button>
+        )}
+      </div>
+      <div className="sticky bottom-0 border-t border-line bg-panel px-gutter py-2.5">
+        <button
+          className={`${action} ${done || stopped || queue.storageError ? 'bg-marker text-canvas' : ''}`}
+          onClick={
+            queue.storageError ? queue.retrySave : stopped ? () => void queue.retryJob(job.id) : done ? photos : close
+          }
+        >
+          {t(
+            queue.storageError || stopped
+              ? 'ui.errors.retry'
+              : done
+                ? 'mobile.transfers.photos'
+                : 'mobile.transfers.all',
+          )}
+        </button>
+      </div>
+    </div>
   );
 }

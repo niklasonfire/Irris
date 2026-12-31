@@ -2,6 +2,7 @@ type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
 export type TransferOptions = {
   source?: string;
+  cover?: string;
   card?: boolean;
   mobile?: boolean;
   files?: Record<string, { name: string; size?: number }>;

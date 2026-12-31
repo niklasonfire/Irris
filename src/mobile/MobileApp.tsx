@@ -10,7 +10,7 @@ import PhotoLibrary, { type LibraryPage } from './Library';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
 import { PhotoImports } from './PhotoImports';
-import { Transfers, UploadList } from './OriginalUploads';
+import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
 import { confirmed, type TransferOptions } from './uploadQueue';
 import {
@@ -59,6 +59,8 @@ export default function MobileApp() {
   const [timeline, setTimeline] = useState<Timeline>();
   const [importRevision, setImportRevision] = useState(0);
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
+  const [jobId, setJobId] = useState<string>();
+  const transfer = jobs.find((job) => job.id === jobId);
   const pending = jobs.filter((job) => !job.items.every(confirmed)).length;
 
   const navigation = useRef(0);
@@ -75,8 +77,14 @@ export default function MobileApp() {
 
   function enqueue(paths: string[], options?: TransferOptions) {
     if (!uploads || !paths.length) return;
+    const index = uploads.jobs().length;
     void uploads.add(paths, options);
-    openPage('transfers');
+    const job = uploads.jobs()[index] ?? jobs.find((job) => job.items.some((item) => item.path === paths[0]));
+    if (!job) return;
+    navigation.current++;
+    if (page === 'upload') setTab('albums');
+    setJobId(job.id);
+    setPages(['transfers', 'transfer']);
   }
 
   function navigate(next: Tab) {
@@ -92,6 +100,7 @@ export default function MobileApp() {
   function openPage(next: MenuPage) {
     navigation.current++;
     setMenu(false);
+    if (next === 'transfers' && page === 'transfer') return back();
     setPages((current) => [...current.filter((entry) => entry !== next), next]);
   }
 
@@ -336,7 +345,7 @@ export default function MobileApp() {
   return (
     <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
       <MobileNavigation.Provider value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}>
-        <Transfers.Provider value={{uploads, enqueue}}>
+        <Transfers.Provider value={{ uploads, enqueue }}>
         <SelectionMode.Provider value={setSelecting}>
           <ImmichArchive timeline={timeline}>
             <ImmichStacks timeline={timeline}>
@@ -401,12 +410,16 @@ export default function MobileApp() {
                   onUpload={uploads && enqueue}
                 />
               ))}
-            {entry === 'transfers' &&
-              (loadFailed ? <button className="primary-button" onClick={reload}>{t('ui.errors.retry')}</button> : uploads ? (
-                <UploadList queue={uploads} close={back} />
-              ) : (
-                <p className="p-gutter text-muted">{t('library.jobs.empty')}</p>
-              ))}
+            {entry === 'transfers' && (loadFailed ?
+              <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button> :
+              <UploadList queue={uploads} open={(id) => {
+                setJobId(id);
+                openPage('transfer');
+              }} />
+            )}
+            {entry === 'transfer' && transfer && uploads && (
+              <UploadDetails job={transfer} queue={uploads} close={back} photos={() => navigate('photos')} />
+            )}
             {entry === 'settings' && (
               <>
                 <LoadingAnimationSettings />
@@ -422,6 +435,10 @@ export default function MobileApp() {
                       onConnect={connect}
                       onLogout={logout}
                     />
+                    {uploads && (
+                      <MobileDataSwitch checked={uploads.mobile} onChange={uploads.defaultMobile}
+                        title={t('mobile.transfers.defaultMobile')} hint={t('mobile.transfers.defaultHint')} />
+                    )}
                   </div>
                 </section>
                 <MobileAiSettings />
@@ -452,10 +469,10 @@ export default function MobileApp() {
             )}
           </MenuScreen>
         ))}
-        {menu && <AppMenu timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
+        {menu && <AppMenu pending={pending} timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
         </Transfers.Provider>
       </MobileNavigation.Provider>
-      <nav hidden={selecting} inert={!!selected} className="bottom-bar">
+      <nav hidden={selecting || page === 'transfer'} inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

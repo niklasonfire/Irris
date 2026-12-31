@@ -22,53 +22,59 @@ export default function ImmichSearch({ timeline, selection, onSelect }: Props) {
   const [category, setCategory] = useState<'person' | 'city'>();
   if (timeline.offline && !selection)
     return (
-      <p role="status" className="p-gutter text-accent">
-        {t('immich.sync.offline')}
-      </p>
+      <>
+        <LibraryHeader title={t('mobile.search')} />
+        <p role="status" className="p-gutter text-accent">
+          {t('immich.sync.offline')}
+        </p>
+      </>
     );
   return (
     <>
-      <div className="h-full overflow-y-auto p-4" hidden={!!selection}>
-        <form
-          className="flex items-center rounded-control bg-control ps-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value = String(new FormData(event.currentTarget).get('query')).trim();
-            if (value) onSelect({ kind: 'smart', value, label: value });
-          }}
-        >
-          <input
-            className="min-h-touch min-w-0 flex-1 bg-transparent"
-            type="search"
-            enterKeyHint="search"
-            required
-            name="query"
-            placeholder={t('mobile.discovery.prompt')}
-            aria-label={t('mobile.discovery.prompt')}
-          />
-          <button className="icon-button text-accent" aria-label={t('mobile.search')}>
-            <Search />
-          </button>
-        </form>
-        <div className="my-4 flex flex-wrap gap-2">
-          {(
-            [
-              ['person', Users, t('contextMenus.albumIcons.people')],
-              ['city', MapPin, t('library.navigator.facets.places')],
-            ] as const
-          ).map(([kind, Icon, label]) => (
-            <button
-              key={kind}
-              aria-pressed={kind === category}
-              className="mode-button flex items-center gap-2"
-              onClick={() => setCategory(kind)}
-            >
-              <Icon size={20} />
-              {label}
+      <div className="h-full overflow-y-auto" hidden={!!selection}>
+        <LibraryHeader title={t('mobile.search')} />
+        <div className="p-4">
+          <form
+            className="flex items-center rounded-control bg-control ps-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = String(new FormData(event.currentTarget).get('query')).trim();
+              if (value) onSelect({ kind: 'smart', value, label: value });
+            }}
+          >
+            <input
+              className="min-h-touch min-w-0 flex-1 bg-transparent"
+              type="search"
+              enterKeyHint="search"
+              required
+              name="query"
+              placeholder={t('mobile.discovery.prompt')}
+              aria-label={t('mobile.discovery.prompt')}
+            />
+            <button className="icon-button text-accent" aria-label={t('mobile.search')}>
+              <Search />
             </button>
-          ))}
+          </form>
+          <div className="my-4 flex flex-wrap gap-2">
+            {(
+              [
+                ['person', Users, t('contextMenus.albumIcons.people')],
+                ['city', MapPin, t('library.navigator.facets.places')],
+              ] as const
+            ).map(([kind, Icon, label]) => (
+              <button
+                key={kind}
+                aria-pressed={kind === category}
+                className="mode-button flex items-center gap-2"
+                onClick={() => setCategory(kind)}
+              >
+                <Icon size={20} />
+                {label}
+              </button>
+            ))}
+          </div>
+          {category && <Directory key={category} scope={timeline.scope} category={category} onSelect={onSelect} />}
         </div>
-        {category && <Directory key={category} scope={timeline.scope} category={category} onSelect={onSelect} />}
       </div>
       {selection && (
         <ImmichLibrary

@@ -149,6 +149,21 @@
       "restored": "Restored",
       "pending": "Sync pending edits first.",
       "unsupported": "The Immich trash is unavailable."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Connected to Immich",
+      "local": "Only on this device",
+      "open": "Open photo",
+      "openHint": "Edit a single file.",
+      "upload": "Photo Upload",
+      "uploadHint": "Transfer photos from a card or folder to Immich.",
+      "transfers": "Transfers",
+      "transfersHint": "View progress and history.",
+      "settingsHint": "Library view and loading animation",
+      "help": "Help & feedback",
+      "about": "About Irris",
+      "selectionHint": "Hold a photo and drag across other photos to select them."
     }
   }
 }

@@ -3,7 +3,7 @@ import { DeviceTile, isDevicePath, useDeviceAlbums, type DevicePhoto } from './D
 import { localOriginals } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
-import { ImmichLibrary, type Timeline } from './ImmichLibrary';
+import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
@@ -15,15 +15,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type Rea
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, ImagePlus, ArrowLeft, ImageOff, LoaderCircle, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ImageOff, LoaderCircle, SlidersHorizontal } from 'lucide-react';
 import { Invokes } from '@rapidraw/types/invokes';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
 import MobileEditor from './MobileEditor';
-import { ImportResults, type ImportBatch } from './ImportResults';
-import { originalUploads, UploadButton, UploadList } from './OriginalUploads';
-import { importPhotos } from './photoImport';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
 const CollageModal = lazy(() => import('@rapidraw/components/modals/CollageModal'));
@@ -43,6 +39,8 @@ interface Thumbnail {
 
 interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
+  importRevision: number;
+  onUpload?: (paths: string[]) => void;
   timeline?: Timeline;
   selected: string | null;
   onSelect: (path: string | null) => void;
@@ -54,6 +52,8 @@ function nameOf(path: string) {
 
 export default function LocalLibrary({
   active: visible,
+  importRevision,
+  onUpload,
   timeline,
   selected,
   onSelect,
@@ -66,8 +66,7 @@ export default function LocalLibrary({
   const [thumbnails, setThumbnails] = useState<Record<string, Thumbnail | null>>({});
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const [selection, setSelection] = useState<string[]>();
   const device = useDeviceAlbums(visible);
@@ -93,95 +92,8 @@ export default function LocalLibrary({
     return () => window.removeEventListener('mobile-back', back);
   }, [visible, selection, choosing, merge.isOpen, collage]);
 
-  const [batch, setBatch] = useState<ImportBatch>();
-  const showingBatch = !!batch;
-  const [files, setFiles] = useState<string[]>();
-  const [single, setSingle] = useState<{ name: string; uri: string }>();
   const [linked, setLinked] = useState<boolean>();
   const [exported, setExported] = useState<boolean>();
-
-  const [uploads, setUploads] = useState<ReturnType<typeof originalUploads>>();
-  const [showUploads, setShowUploads] = useState(false);
-  if (uploads && uploads.scope !== localTarget?.scope) {
-    setUploads(undefined);
-    setShowUploads(false);
-  }
-  useEffect(() => uploads?.clear, [uploads]);
-
-  function enqueue(paths: string[]) {
-    if (!localTarget) return;
-    const queue = uploads ?? originalUploads(localTarget);
-    setBatch(undefined);
-    setUploads(queue);
-    void queue.add(paths);
-    setSelection(undefined);
-    setShowUploads(true);
-  }
-
-  function closePicker() {
-    setShowUploads(false);
-    setBatch(undefined);
-    setFiles(undefined);
-    setSingle(undefined);
-    setImportError(false);
-  }
-
-  useEffect(() => {
-    if (!visible || (!files && !single && !showingBatch && !showUploads)) return;
-    function back(event: Event) {
-      event.preventDefault();
-      if (!importing) closePicker();
-    }
-    window.addEventListener('mobile-back', back);
-    return () => window.removeEventListener('mobile-back', back);
-  }, [visible, files, single, showingBatch, showUploads, importing]);
-
-  async function pick(action: () => Promise<void>) {
-    setImporting(true);
-    setImportError(false);
-    try {
-      await action();
-    } catch {
-      setImportError(true);
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function pickPhotos() {
-    const uris = await invoke<string[] | null>('mobile_pick_photos');
-    if (!uris?.length) return;
-    const resolveName = (uriStr: string) => invoke<string>('resolve_android_content_uri_name', { uriStr });
-    if (uris.length === 1) {
-      const [uri] = uris;
-      setSingle({ name: await resolveName(uri), uri });
-      return;
-    }
-    const items: ImportBatch['items'] = [];
-    setBatch({ total: uris.length, items: [] });
-    for await (const progress of importPhotos(uris, {
-      resolveName,
-      copy: ({ name, uri }) => invoke<string>('mobile_import_document', { name, uri, sidecar: null }),
-    })) {
-      items[progress.index] = progress;
-      setBatch({ total: uris.length, items: [...items] });
-    }
-    setRevision((value) => value + 1);
-  }
-
-  async function pickFolder() {
-    const names = await invoke<string[] | null>('mobile_pick_folder');
-    if (names) setFiles(names);
-  }
-
-  async function importPhoto(name: string, withEdits = false) {
-    const sidecar = withEdits ? await open({ multiple: false }) : null;
-    if (withEdits && !sidecar) return;
-    const path = await invoke<string>('mobile_import_document', { name, uri: single?.uri, sidecar });
-    closePicker();
-    setBatch({ total: 1, items: [{ index: 0, name, status: 'saved', path }] });
-    setRevision((value) => value + 1);
-  }
 
   useEffect(() => {
     if (!selected || virtual || isDevicePath(selected)) return;
@@ -202,14 +114,14 @@ export default function LocalLibrary({
   }
 
   async function exportPair() {
-    setImporting(true);
+    setExporting(true);
     try {
       const result = await invoke<boolean | null>('mobile_export_pair', { path: selected });
       setExported(result ?? undefined);
     } catch {
       setExported(false);
     } finally {
-      setImporting(false);
+      setExporting(false);
     }
   }
 
@@ -262,7 +174,7 @@ export default function LocalLibrary({
       window.clearTimeout(refresh);
       listeners.forEach((listener) => void listener.then((stop) => stop()));
     };
-  }, [revision]);
+  }, [revision, importRevision]);
 
   const { checksums, cached, scanning, missing } = useGalleryChecksums(images, timeline, () => setFailed(true));
   const combinedChecksums = useMemo(() => ({ ...checksums, ...device.checksums }), [checksums, device.checksums]);
@@ -294,79 +206,13 @@ export default function LocalLibrary({
   const camera = selected ? device.photos.get(selected) : undefined;
   // Metadata can point at a different asset until the device checksum is known.
   const provisional = selected && camera && !device.checksums[selected] && (device.scanning || camera.original);
-  const action = (
-    <div className="flex gap-2 text-sm font-medium">
-      {device.toggle}
-      <button disabled={importing} onClick={() => void pick(pickFolder)} className="gallery-action">
-        <FolderOpen size={20} />
-        {t('library.splash.openFolder')}
-      </button>
-      <button
-        disabled={importing}
-        onClick={() => void pick(pickPhotos)}
-        className="gallery-action bg-marker text-canvas active:bg-amber-400"
-      >
-        <ImagePlus size={20} />
-        {t('library.jobs.kinds.import')}
-      </button>
-    </div>
-  );
-  const picker = !!(showUploads || batch || (importing && !selected) || files || single);
   return (
     <>
-      <div hidden={!picker} className="h-full overflow-y-auto">
-        {importError && picker && (
-          <p role="alert" className="px-gutter py-2 text-center text-sm text-error">
-            {t('mobile.importFailed')}
-          </p>
-        )}
-        {showUploads && uploads ? (
-          <UploadList queue={uploads} close={closePicker} />
-        ) : batch ? (
-          <ImportResults batch={batch} close={closePicker} upload={localTarget && enqueue} />
-        ) : importing ? (
-          <LoaderCircle className="mx-auto mt-12 animate-spin" />
-        ) : files || single ? (
-          <div className="flex flex-col gap-2 px-gutter text-sm">
-            <button onClick={closePicker} className="min-h-touch self-start text-accent">
-              {t('modals.collage.cancel')}
-            </button>
-            {single ? (
-              <>
-                <span className="break-all">{single.name}</span>
-                <button
-                  className="min-h-touch rounded-control bg-control"
-                  onClick={() => void pick(() => importPhoto(single.name))}
-                >
-                  {t('library.jobs.kinds.import')}
-                </button>
-                <button
-                  className="primary-button break-all"
-                  onClick={() => void pick(() => importPhoto(single.name, true))}
-                >
-                  {t('mobile.storage.importPair', { name: single.name })}
-                </button>
-              </>
-            ) : files?.length ? (
-              files.map((name) => (
-                <button
-                  key={name}
-                  className="min-h-touch border-b border-control text-start break-all"
-                  onClick={() => void pick(() => importPhoto(name))}
-                >
-                  {name}
-                </button>
-              ))
-            ) : (
-              t('library.grid.emptyViews.all')
-            )}
-          </div>
-        ) : null}
-      </div>
-      <div hidden={picker} className="h-full">
+      <div className="h-full">
         <ImmichLibrary
           key={timeline?.scope}
           timeline={timeline}
+          header={!selection && <LibraryHeader title={t('video.timelapse.photos')} />}
           local={{
             images: combined,
             devices: device.photos,
@@ -382,11 +228,6 @@ export default function LocalLibrary({
             failed: () => setFailed(true),
             toolbar: (
               <>
-                {importError && (
-                  <p role="alert" className="text-center text-error">
-                    {t('mobile.importFailed')}
-                  </p>
-                )}
                 {failed && (
                   <div role="alert" className="flex flex-col items-center gap-4 p-6 text-center">
                     {t('mobile.libraryFailed')}
@@ -407,11 +248,14 @@ export default function LocalLibrary({
                     <button className="min-h-touch" onClick={() => setSelection(undefined)}>
                       {t('library.header.cancel')}
                     </button>
-                    {localTarget && (
+                    {onUpload && (
                       <button
                         className="min-h-touch text-accent"
                         disabled={!selection.length || selection.some((path) => path.includes('?vc='))}
-                        onClick={() => enqueue(selection)}
+                        onClick={() => {
+                          setSelection(undefined);
+                          onUpload(selection);
+                        }}
                       >
                         {t('mobile.localUpload.originals')} · {selection.length}
                       </button>
@@ -426,8 +270,8 @@ export default function LocalLibrary({
                   </div>
                 ) : (
                   <div className="px-gutter pb-2">
-                    <div className="mb-2 flex min-h-touch items-center justify-between gap-2">
-                      <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      {device.toggle}
                       {!!images?.length && (
                         <button
                           aria-label={t('library.header.selectItems')}
@@ -438,12 +282,6 @@ export default function LocalLibrary({
                         </button>
                       )}
                     </div>
-                    {action}
-                    {uploads && (
-                      <div className="mt-2">
-                        <UploadButton queue={uploads} open={() => setShowUploads(true)} />
-                      </div>
-                    )}
                   </div>
                 )}
                 {!selection && device.picker}
@@ -512,7 +350,7 @@ export default function LocalLibrary({
                   failed={() => markBroken(selected)}
                   close={() => onSelect(null)}
                   navigate={(direction) => {
-                    if (!importing) navigate(direction);
+                    if (!exporting) navigate(direction);
                   }}
                 >
                   <div className="viewer-actions items-center">
@@ -532,7 +370,7 @@ export default function LocalLibrary({
                     <div className="bottom-bar flex w-full gap-2 px-2 text-balance leading-tight [overflow-wrap:anywhere]">
                       {!virtual && (
                         <button
-                          disabled={importing}
+                          disabled={exporting}
                           className="min-h-touch min-w-0 flex-1 rounded-control px-1"
                           onClick={exportPair}
                         >
@@ -540,7 +378,7 @@ export default function LocalLibrary({
                         </button>
                       )}
                       <button
-                        disabled={importing}
+                        disabled={exporting}
                         className="flex min-h-touch min-w-0 flex-1 items-center justify-center gap-2 px-1 font-medium"
                         onClick={() => setEditing(true)}
                       >

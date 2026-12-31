@@ -78,14 +78,16 @@ async function openEditor(page, button) {
 test('loading animation selection survives restart', async (t) => {
   const { page, button } = await openApp(t);
   for (const name of ['Fokus', 'Nur Fortschritt', 'Pixelinseln']) {
-    await button('Immich').tap();
+    await button('Menü').tap();
+    await button('Einstellungen').tap();
     await page.getByRole('heading', { name: 'Ladeanimation' }).waitFor();
     if (name === 'Fokus') assert.equal(await button('Pixelinseln').getAttribute('aria-pressed'), 'true');
     await button(name).tap();
     await page.reload();
-    await button('Immich').tap();
+    await button('Menü').tap();
+    await button('Einstellungen').tap();
     assert.equal(await button(name).getAttribute('aria-pressed'), 'true');
-    await button('Immich').tap();
+    await button('Zurück').tap();
     const { editor, image } = await openEditor(page, button);
     const bounds = await image.boundingBox();
     let previousBlur = Infinity;

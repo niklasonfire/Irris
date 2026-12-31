@@ -83,6 +83,11 @@ function buttons(page) {
   return (name) => page.getByRole('button', { name, exact: true });
 }
 
+async function openMenuPage(page, title) {
+  await buttons(page)('Menu').tap();
+  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: title, exact: true }).tap();
+}
+
 async function start(t, mode) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   t.after(() => browser.close());
@@ -105,10 +110,10 @@ test('cached photos scroll and open before the server replies', async (t) => {
   assert.equal(await photo.count(), 1);
 });
 
-test('the offline profile identifies the installed build and its pinned RapidRAW source', async (t) => {
+test('About Irris identifies the installed build and its pinned RapidRAW source', async (t) => {
   const page = await start(t, 'offline');
   await page.evaluate(() => window.finishConnect());
-  await buttons(page)('Immich').click();
+  await openMenuPage(page, 'About Irris');
   const version =
     process.env.IRRIS_UNSIGNED_RELEASE === 'true'
       ? process.env.IRRIS_VERSION_NAME
@@ -141,12 +146,12 @@ test('switching accounts and signing out remove the previous account from Photos
   const button = buttons(page);
   await page.evaluate(() => window.finishConnect());
   await button('cached-0.jpg').waitFor();
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   await page.getByLabel('API Key').fill('other-account');
   await button('Test Connection · Save').click();
   await button('second.jpg').waitFor();
   assert.equal(await button('cached-0.jpg').count(), 0);
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   await button('Log Out').click();
   await button('local.jpg').waitFor();
   assert.equal(await button('second.jpg').count(), 0);
@@ -210,18 +215,18 @@ test('early network events coalesce into one follow-up when the saved connection
 test('switching account or signing out supersedes a pending automatic connection', async (t) => {
   const page = await start(t, 'delayed');
   const button = buttons(page);
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   await page.getByLabel('API Key').fill('other-account');
   await button('Test Connection · Save').click();
   await button('second.jpg').waitFor();
   await page.evaluate(() => window.finishConnect());
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForFunction(() => window.connections === 3);
   await button('Log Out').click();
   await button('local.jpg').waitFor();
   await page.evaluate(() => window.finishConnect());
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   assert.equal(await button('Log Out').count(), 0);
   assert.equal(await button('new.jpg').count(), 0);
 });
@@ -335,7 +340,7 @@ test('Render log places Close in the same touch target as the photo viewer', asy
   const close = button('Close');
   const viewer = await close.boundingBox();
   await close.click();
-  await button('Immich').click();
+  await openMenuPage(page, 'Settings');
   await button('Render log').click();
   assert.deepEqual(await close.boundingBox(), viewer);
   await page.evaluate(() => window.__handleAndroidBack());
@@ -344,6 +349,7 @@ test('Render log places Close in the same touch target as the photo viewer', asy
 
 test('Import remains legible while pressed', async (t) => {
   const page = await start(t, 'offline');
+  await openMenuPage(page, 'Open photo');
   const action = buttons(page)('Import');
   await action.hover();
   await page.mouse.down();
@@ -370,6 +376,7 @@ test('Import remains legible while pressed', async (t) => {
 
 test('neutral gallery buttons give visible press feedback', async (t) => {
   const page = await start(t, 'offline');
+  await openMenuPage(page, 'Open photo');
   const folder = buttons(page)('Open Folder');
   const color = () => folder.evaluate((button) => getComputedStyle(button).backgroundColor);
   await folder.hover();
@@ -391,3 +398,80 @@ test('Library stays available after signing out without any Immich destinations'
   await button('Photos').tap();
   await button('local.jpg').waitFor();
 });
+
+test('the menu and nested settings return to the same search result, then the original query', async (t) => {
+  const page = await start(t, 'delayed');
+  const button = buttons(page);
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    backend.invoke = (command, args) =>
+      command === 'mobile_immich_page' && args.search
+        ? Promise.resolve({ items: [{ id: 'sun', originalFileName: 'sun.jpg' }], more: false })
+        : invoke(command, args);
+    window.finishConnect();
+  });
+  await page.getByRole('navigation').getByRole('button', { name: 'Search' }).tap();
+  const search = page.getByRole('searchbox');
+  await search.fill('sunlight');
+  await search.press('Enter');
+  await button('sun.jpg').waitFor();
+  const header = page.getByRole('heading', { level: 1 });
+  assert.equal(await header.innerText(), 'sunlight');
+  await button('Menu').tap();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await menu.getByText('First').waitFor();
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await back();
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await header.innerText(), 'sunlight');
+  await button('Menu').tap();
+  await button('Settings').tap();
+  await button('Menu').tap();
+  await menu.getByRole('button', { name: 'About Irris' }).tap();
+  await button('Back').tap();
+  assert.equal(await header.innerText(), 'Settings');
+  await back();
+  await button('sun.jpg').waitFor();
+  await button('Back').tap();
+  assert.equal(await search.inputValue(), 'sunlight');
+});
+
+for (const bottom of [24, 48]) {
+  test('the menu and scrolling header respect system bars with a ' + bottom + 'px inset', async (t) => {
+    const page = await start(t, 'delayed');
+    const button = buttons(page);
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom } });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+    await page.evaluate(() => window.finishConnect());
+    await button('new.jpg').waitFor();
+    const header = page.getByRole('heading', { name: 'Photos', level: 1 });
+    const tile = button('cached-9.jpg');
+    const startY = (await tile.boundingBox()).y;
+    const scroll = (distance) => page.mouse.wheel(0, distance);
+    await page.mouse.move(160, 440);
+    await scroll(310);
+    await page.waitForFunction(() => document.querySelector('h1')?.getBoundingClientRect().bottom < 24);
+    assert.ok(Math.abs((await tile.boundingBox()).y - startY + 310) < 1);
+    await scroll(-80);
+    await page.waitForFunction(() => document.querySelector('h1')?.getBoundingClientRect().top >= 24);
+    await header.evaluate((el) => Promise.all(el.parentElement.getAnimations().map((animation) => animation.finished)));
+    assert.ok(Math.abs((await tile.boundingBox()).y - startY + 230) < 1);
+    const before = await tile.boundingBox();
+    await button('Menu').tap();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await menu.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    assert.equal(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    assert.ok((await button('Close').boundingBox()).y >= 24);
+    await menu.getByRole('button', { name: 'About Irris' }).tap();
+    await button('Back').tap();
+    await header.waitFor();
+    assert.deepEqual(await tile.boundingBox(), before);
+    const nav = await page.getByRole('navigation').boundingBox();
+    assert.ok(nav.y + nav.height <= 640 - bottom);
+  });
+}

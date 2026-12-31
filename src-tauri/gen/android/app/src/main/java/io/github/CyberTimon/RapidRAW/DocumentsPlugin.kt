@@ -129,7 +129,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       addCategory(Intent.CATEGORY_OPENABLE)
       // Some providers expose camera RAW files as application/octet-stream.
       type = "*/*"
-      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !invoke.getArgs().optBoolean("single"))
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
     }
     startActivityForResult(invoke, intent, "photosPicked")
   }
@@ -138,17 +138,12 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   fun photosPicked(invoke: Invoke, result: ActivityResult) = run(invoke) {
     if (result.resultCode != Activity.RESULT_OK) return@run null
     val data = result.data ?: return@run null
-    if (invoke.getArgs().optBoolean("single")) {
-      val uri = data.data ?: return@run null
-      check(uri.scheme == "content")
-      if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
-        runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-      }
-      return@run listOf(uri.toString())
+    val uri = data.data ?: return@run null
+    check(uri.scheme == "content")
+    if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+      runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
-    val items = data.clipData
-    if (items == null) listOfNotNull(data.data?.toString())
-    else List(items.itemCount) { items.getItemAt(it).uri?.toString().orEmpty() }
+    uri.toString()
   }
 
   @Command
@@ -193,7 +188,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       runCatching { resolver.takePersistableUriPermission(tree, flags) }
     }
     selected = tree
-    children(tree).keys.toList()
+    sources.folder(tree)
   }
 
   private fun input(uri: Uri) = requireNotNull(resolver.openInputStream(uri))
@@ -227,7 +222,7 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       else -> Uri.parse(args.getString("uri"))
     }
     if (reopen != null) check(photo.toString() == links.getString("$reopen/photo", null))
-    val edits = files?.get(file.name + ".rrdata") ?: args.getString("sidecar", null)?.let { Uri.parse(it) }
+    val edits = files?.get(file.name + ".rrdata")
     val hash = MessageDigest.getInstance("SHA-1")
     requireNotNull(resolver.openAssetFileDescriptor(photo, "r")).use { descriptor ->
       val expected = descriptor.length
@@ -237,16 +232,8 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       check(copied > 0 && (expected < 0 || copied == expected))
     }
     val version = edits?.let { digest(input(it), File(file.path + ".rrdata")) }
-    if (args.optBoolean("external")) {
-      return@run mapOf("tree" to tree?.toString(), "photo" to photo.toString(), "version" to version,
-        "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
-    }
-    if (tree != null) {
-      val path = args.getString("path")
-      check(links.edit().putString(path, tree.toString()).putString("$path/photo", photo.toString())
-        .putString("$path/version", version).commit())
-    }
-    null
+    mapOf("tree" to tree?.toString(), "photo" to photo.toString(), "version" to version,
+      "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
   }
 
   private fun writable(tree: Uri) =

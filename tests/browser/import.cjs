@@ -94,11 +94,13 @@ test('without an account, tabs and menu entries keep a path back to Photos', asy
   await button('Menu').tap();
   await button('Photo Upload').tap();
   await button('Open Settings').tap();
+  assert.equal(await page.getByLabel('API Key').isVisible(), false);
+  await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
   await page.getByLabel('API Key').waitFor();
   await back();
-  assert.equal(await header.innerText(), 'Photo Upload');
+  await page.getByRole('heading', { name: 'Photo Upload', level: 1 }).waitFor();
   await back();
-  assert.equal(await header.innerText(), 'Search');
+  await page.getByRole('heading', { name: 'Search', level: 1 }).waitFor();
   await button('Menu').tap();
   await button('Transfers').tap();
   await page.getByText('No active jobs').waitFor();

@@ -4,7 +4,12 @@
       "title": "Animace načítání",
       "progress": "Pouze průběh",
       "focus": "Zaostření",
-      "islands": "Pixelové ostrovy"
+      "islands": "Pixelové ostrovy",
+      "hint": {
+        "progress": "Při otevření editoru zůstává náhled ostrý.",
+        "focus": "Během načítání originálu se náhled zaostřuje.",
+        "islands": "Při načítání originálu se postupně zaostřují jednotlivé části fotky."
+      }
     },
     "actions": {
       "favorite": "Oblíbené",
@@ -147,6 +152,22 @@
       "restored": "Obnoveno",
       "pending": "Nejprve synchronizujte čekající úpravy.",
       "unsupported": "Koš Immich není dostupný."
+    },
+    "menu": {
+      "title": "Nabídka",
+      "connected": "Připojeno k Immich",
+      "local": "Pouze v tomto zařízení",
+      "open": "Otevřít fotku",
+      "openHint": "Upravit jeden soubor.",
+      "upload": "Nahrát fotky",
+      "uploadHint": "Přenést fotky z karty nebo složky do Immich.",
+      "transfers": "Přenosy",
+      "transfersHint": "Zobrazit průběh a historii.",
+      "settingsHint": "Zobrazení knihovny a animace načítání",
+      "help": "Nápověda a zpětná vazba",
+      "about": "O aplikaci Irris",
+      "selectionHint": "Podržte prst na fotce a přetažením přes další fotky je vyberte.",
+      "connection": "Připojení"
     }
   }
 }

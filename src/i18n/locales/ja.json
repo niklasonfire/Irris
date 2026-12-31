@@ -4,7 +4,12 @@
       "title": "読み込みアニメーション",
       "progress": "進捗のみ",
       "focus": "フォーカス",
-      "islands": "ピクセルの島"
+      "islands": "ピクセルの島",
+      "hint": {
+        "progress": "エディターを開くときもプレビューは鮮明なままです。",
+        "focus": "オリジナルの読み込み中にプレビューが鮮明になります。",
+        "islands": "オリジナルの読み込み中に写真の各部分が少しずつ鮮明になります。"
+      }
     },
     "actions": {
       "favorite": "お気に入り",
@@ -147,6 +152,22 @@
       "restored": "復元しました",
       "pending": "まず保留中の編集を同期してください。",
       "unsupported": "Immich のゴミ箱は利用できません。"
+    },
+    "menu": {
+      "title": "メニュー",
+      "connected": "Immich に接続済み",
+      "local": "この端末のみ",
+      "open": "写真を開く",
+      "openHint": "ファイルを 1 つ編集します。",
+      "upload": "写真のアップロード",
+      "uploadHint": "カードやフォルダーから Immich に写真を転送します。",
+      "transfers": "転送",
+      "transfersHint": "進捗と履歴を確認します。",
+      "settingsHint": "ライブラリの表示と読み込みアニメーション",
+      "help": "ヘルプとフィードバック",
+      "about": "Irris について",
+      "selectionHint": "写真を長押しし、ほかの写真の上まで指を滑らせて選択します。",
+      "connection": "接続"
     }
   }
 }

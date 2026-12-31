@@ -4,7 +4,12 @@
       "title": "Animazione di caricamento",
       "progress": "Solo avanzamento",
       "focus": "Messa a fuoco",
-      "islands": "Isole di pixel"
+      "islands": "Isole di pixel",
+      "hint": {
+        "progress": "L’anteprima resta nitida all’apertura dell’editor.",
+        "focus": "L’anteprima diventa più nitida mentre si carica l’originale.",
+        "islands": "Le aree della foto diventano nitide una alla volta mentre si carica l’originale."
+      }
     },
     "actions": {
       "favorite": "Preferita",
@@ -147,6 +152,22 @@
       "restored": "Ripristino completato",
       "pending": "Sincronizza prima le modifiche in sospeso.",
       "unsupported": "Il cestino di Immich non è disponibile."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Connesso a Immich",
+      "local": "Solo su questo dispositivo",
+      "open": "Apri foto",
+      "openHint": "Modifica un singolo file.",
+      "upload": "Carica foto",
+      "uploadHint": "Trasferisci le foto da una scheda o cartella a Immich.",
+      "transfers": "Trasferimenti",
+      "transfersHint": "Visualizza l’avanzamento e la cronologia.",
+      "settingsHint": "Vista della libreria e animazione di caricamento",
+      "help": "Aiuto e feedback",
+      "about": "Informazioni su Irris",
+      "selectionHint": "Tieni premuta una foto e trascina il dito su altre foto per selezionarle.",
+      "connection": "Connessione"
     }
   }
 }

@@ -4,7 +4,12 @@
       "title": "加载动画",
       "progress": "仅显示进度",
       "focus": "对焦",
-      "islands": "像素岛"
+      "islands": "像素岛",
+      "hint": {
+        "progress": "打开编辑器时预览图保持清晰。",
+        "focus": "加载原图时预览图逐渐变清晰。",
+        "islands": "加载原图时照片的各个区域会逐渐变清晰。"
+      }
     },
     "actions": {
       "favorite": "收藏",
@@ -147,6 +152,22 @@
       "restored": "已恢复",
       "pending": "请先同步待处理的编辑。",
       "unsupported": "Immich 回收站不可用。"
+    },
+    "menu": {
+      "title": "菜单",
+      "connected": "已连接到 Immich",
+      "local": "仅在此设备上",
+      "open": "打开照片",
+      "openHint": "编辑单个文件。",
+      "upload": "上传照片",
+      "uploadHint": "将存储卡或文件夹中的照片传输到 Immich。",
+      "transfers": "传输",
+      "transfersHint": "查看进度和历史记录。",
+      "settingsHint": "图库视图和加载动画",
+      "help": "帮助与反馈",
+      "about": "关于 Irris",
+      "selectionHint": "长按一张照片，然后滑过其他照片即可选中它们。",
+      "connection": "连接"
     }
   }
 }

@@ -4,7 +4,12 @@
       "title": "Animació de càrrega",
       "progress": "Només progrés",
       "focus": "Enfocament",
-      "islands": "Illes de píxels"
+      "islands": "Illes de píxels",
+      "hint": {
+        "progress": "La previsualització es manté nítida en obrir l’editor.",
+        "focus": "La previsualització es torna més nítida mentre es carrega l’original.",
+        "islands": "Les zones de la foto es van enfocant mentre es carrega l’original."
+      }
     },
     "actions": {
       "favorite": "Preferida",
@@ -147,6 +152,22 @@
       "restored": "S’ha restaurat",
       "pending": "Sincronitza primer els canvis pendents.",
       "unsupported": "La paperera de l’Immich no està disponible."
+    },
+    "menu": {
+      "title": "Menú",
+      "connected": "Connectat a Immich",
+      "local": "Només en aquest dispositiu",
+      "open": "Obre una foto",
+      "openHint": "Edita un sol fitxer.",
+      "upload": "Puja fotos",
+      "uploadHint": "Transfereix fotos d’una targeta o carpeta a Immich.",
+      "transfers": "Transferències",
+      "transfersHint": "Consulta el progrés i l’historial.",
+      "settingsHint": "Vista de la biblioteca i animació de càrrega",
+      "help": "Ajuda i suggeriments",
+      "about": "Quant a l’Irris",
+      "selectionHint": "Mantén premuda una foto i arrossega el dit sobre altres fotos per seleccionar-les.",
+      "connection": "Connexió"
     }
   }
 }

@@ -20,7 +20,7 @@ export function LoadingAnimationSettings() {
         <ScanEye />
         {t('mobile.loadingAnimation.title')}
       </h2>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('mobile.loadingAnimation.title')}>
         {animations.map((animation) => (
           <button
             key={animation}
@@ -35,6 +35,9 @@ export function LoadingAnimationSettings() {
           </button>
         ))}
       </div>
+      <p className="text-sm text-muted" aria-live="polite">
+        {t(`mobile.loadingAnimation.hint.${selected}`)}
+      </p>
     </section>
   );
 }

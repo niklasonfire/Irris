@@ -4,7 +4,12 @@
       "title": "Įkėlimo animacija",
       "progress": "Tik eiga",
       "focus": "Fokusavimas",
-      "islands": "Pikselių salos"
+      "islands": "Pikselių salos",
+      "hint": {
+        "progress": "Atveriant rengyklę peržiūra išlieka ryški.",
+        "focus": "Įkeliant originalą peržiūra ryškėja.",
+        "islands": "Įkeliant originalą pamažu ryškėja atskiros nuotraukos sritys."
+      }
     },
     "actions": {
       "favorite": "Mėgstama",
@@ -147,6 +152,22 @@
       "restored": "Atkurta",
       "pending": "Pirmiausia sinchronizuokite laukiančius pakeitimus.",
       "unsupported": "„Immich“ šiukšlinė nepasiekiama."
+    },
+    "menu": {
+      "title": "Meniu",
+      "connected": "Prisijungta prie „Immich“",
+      "local": "Tik šiame įrenginyje",
+      "open": "Atverti nuotrauką",
+      "openHint": "Redaguoti vieną failą.",
+      "upload": "Nuotraukų įkėlimas",
+      "uploadHint": "Perkelti nuotraukas iš kortelės ar aplanko į „Immich“.",
+      "transfers": "Perdavimai",
+      "transfersHint": "Peržiūrėti eigą ir istoriją.",
+      "settingsHint": "Bibliotekos rodinys ir įkėlimo animacija",
+      "help": "Pagalba ir atsiliepimai",
+      "about": "Apie „Irris“",
+      "selectionHint": "Palaikykite nuspaudę nuotrauką ir braukite per kitas nuotraukas, kad jas pasirinktumėte.",
+      "connection": "Ryšys"
     }
   }
 }

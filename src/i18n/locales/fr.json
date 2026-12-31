@@ -4,7 +4,12 @@
       "title": "Animation de chargement",
       "progress": "Progression seule",
       "focus": "Mise au point",
-      "islands": "Îlots de pixels"
+      "islands": "Îlots de pixels",
+      "hint": {
+        "progress": "L’aperçu reste net à l’ouverture de l’éditeur.",
+        "focus": "L’aperçu devient plus net pendant le chargement de l’original.",
+        "islands": "Les zones de la photo deviennent nettes une à une pendant le chargement de l’original."
+      }
     },
     "actions": {
       "favorite": "Favori",
@@ -147,6 +152,22 @@
       "restored": "Restauration effectuée",
       "pending": "Synchronisez d’abord les modifications en attente.",
       "unsupported": "La corbeille d’Immich est indisponible."
+    },
+    "menu": {
+      "title": "Menu",
+      "connected": "Connecté à Immich",
+      "local": "Sur cet appareil uniquement",
+      "open": "Ouvrir une photo",
+      "openHint": "Modifier un seul fichier.",
+      "upload": "Envoi de photos",
+      "uploadHint": "Transférer des photos d’une carte ou d’un dossier vers Immich.",
+      "transfers": "Transferts",
+      "transfersHint": "Consulter la progression et l’historique.",
+      "settingsHint": "Affichage de la photothèque et animation de chargement",
+      "help": "Aide et commentaires",
+      "about": "À propos d’Irris",
+      "selectionHint": "Appuyez longuement sur une photo et faites glisser le doigt sur d’autres photos pour les sélectionner.",
+      "connection": "Connexion"
     }
   }
 }

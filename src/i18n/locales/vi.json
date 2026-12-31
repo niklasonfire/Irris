@@ -4,7 +4,12 @@
       "title": "Hiệu ứng tải",
       "progress": "Chỉ tiến độ",
       "focus": "Lấy nét",
-      "islands": "Đảo điểm ảnh"
+      "islands": "Đảo điểm ảnh",
+      "hint": {
+        "progress": "Bản xem trước vẫn rõ nét khi mở trình chỉnh sửa.",
+        "focus": "Bản xem trước rõ nét hơn khi tải ảnh gốc.",
+        "islands": "Từng vùng ảnh dần trở nên rõ nét khi tải ảnh gốc."
+      }
     },
     "actions": {
       "favorite": "Yêu thích",
@@ -147,6 +152,22 @@
       "restored": "Đã khôi phục",
       "pending": "Hãy đồng bộ các chỉnh sửa đang chờ trước.",
       "unsupported": "Thùng rác Immich không khả dụng."
+    },
+    "menu": {
+      "title": "Trình đơn",
+      "connected": "Đã kết nối với Immich",
+      "local": "Chỉ trên thiết bị này",
+      "open": "Mở ảnh",
+      "openHint": "Chỉnh sửa một tệp.",
+      "upload": "Tải ảnh lên",
+      "uploadHint": "Chuyển ảnh từ thẻ hoặc thư mục lên Immich.",
+      "transfers": "Lượt chuyển",
+      "transfersHint": "Xem tiến độ và lịch sử.",
+      "settingsHint": "Chế độ xem thư viện và hiệu ứng tải",
+      "help": "Trợ giúp và phản hồi",
+      "about": "Giới thiệu về Irris",
+      "selectionHint": "Nhấn giữ một ảnh rồi kéo qua các ảnh khác để chọn.",
+      "connection": "Kết nối"
     }
   }
 }

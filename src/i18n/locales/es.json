@@ -4,7 +4,12 @@
       "title": "Animación de carga",
       "progress": "Solo progreso",
       "focus": "Enfoque",
-      "islands": "Islas de píxeles"
+      "islands": "Islas de píxeles",
+      "hint": {
+        "progress": "La vista previa se mantiene nítida al abrir el editor.",
+        "focus": "La vista previa se vuelve más nítida mientras se carga el original.",
+        "islands": "Las zonas de la foto se enfocan gradualmente mientras se carga el original."
+      }
     },
     "actions": {
       "favorite": "Favorita",
@@ -147,6 +152,22 @@
       "restored": "Se ha restaurado",
       "pending": "Sincroniza primero las ediciones pendientes.",
       "unsupported": "La papelera de Immich no está disponible."
+    },
+    "menu": {
+      "title": "Menú",
+      "connected": "Conectado a Immich",
+      "local": "Solo en este dispositivo",
+      "open": "Abrir foto",
+      "openHint": "Editar un solo archivo.",
+      "upload": "Subir fotos",
+      "uploadHint": "Transferir fotos de una tarjeta o carpeta a Immich.",
+      "transfers": "Transferencias",
+      "transfersHint": "Ver el progreso y el historial.",
+      "settingsHint": "Vista de la biblioteca y animación de carga",
+      "help": "Ayuda y comentarios",
+      "about": "Acerca de Irris",
+      "selectionHint": "Mantén pulsada una foto y arrastra el dedo sobre otras fotos para seleccionarlas.",
+      "connection": "Conexión"
     }
   }
 }

@@ -426,19 +426,20 @@ export default function MobileApp() {
             {entry === 'settings' && (
               <>
                 <LoadingAnimationSettings />
-                <ImmichProfile
-                  key={server}
-                  serverUrl={server}
-                  timeline={timeline}
-                  busy={busy}
-                  error={error}
-                  onConnect={connect}
-                />
-                {server && (
-                  <button type="button" className="min-h-touch w-full text-accent" disabled={busy} onClick={logout}>
-                    {t('settings.processing.ai.cloud.signedIn.logout')}
-                  </button>
-                )}
+                <section className="settings-group">
+                  <h2>{t('mobile.menu.connection')}</h2>
+                  <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+                    <ImmichProfile
+                      key={server}
+                      serverUrl={server}
+                      timeline={timeline}
+                      busy={busy}
+                      error={error}
+                      onConnect={connect}
+                      onLogout={logout}
+                    />
+                  </div>
+                </section>
                 <MobileAiSettings />
                 <button
                   className="flex min-h-touch w-full items-center gap-3 px-gutter"

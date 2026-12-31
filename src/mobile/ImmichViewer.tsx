@@ -1,3 +1,4 @@
+import { rememberVersion } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
@@ -821,6 +822,7 @@ function PhotoView({
       {editorOpen && (
         <MobileEditor
           path={original?.path}
+          remote={original && { scope, sourceId: original.assetId, photo }}
           startup={original?.restored ? undefined : { filename: displayName, progress, choosing: !!choices }}
           preview={(previewState.ready && previewImage) || fallbackImage || undefined}
           onClose={() => (original ? setOriginal(undefined) : dismiss())}
@@ -834,10 +836,12 @@ function PhotoView({
                 assetId: original.assetId,
                 adjustments,
               });
+              await rememberVersion({ scope, sourceId: original.assetId, photo }, saved.cover);
               setOriginal(undefined);
               if (dialog.current) onSaved(saved, frame);
             } catch (reason) {
               if (reason === 'queued') {
+                await rememberVersion({ scope, sourceId: original.assetId, photo });
                 setOriginal(undefined);
                 setMessage(t('mobile.queue.saved'), 'status');
                 return;

@@ -1,3 +1,4 @@
+import { linkLocalEdit } from './recentEdits';
 import { ResourceAlert, type useResources } from './MobileResources';
 import { invoke } from '@tauri-apps/api/core';
 import { useState } from 'react';
@@ -49,6 +50,7 @@ export default function MobileExport({
           setConflict(result.conflict);
           return null;
         }
+        await linkLocalEdit(path, localTarget.scope, result.cover);
         localTarget.published(result);
         return true;
       } finally {

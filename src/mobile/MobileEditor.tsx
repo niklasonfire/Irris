@@ -1,3 +1,4 @@
+import { rememberEdit, type EditSource } from './recentEdits';
 import { ToolGrid, ToolOrder, ToolShortcuts, useToolOrder } from './MobileToolOrder';
 import {
   digits,
@@ -73,6 +74,7 @@ import {
 
 interface MobileEditorProps extends OutputActions {
   path?: string;
+  remote?: EditSource;
   startup?: { filename: string; progress?: OpenProgress; choosing: boolean };
   onCopyCreated?: (path: string) => void;
   preview?: string;
@@ -638,6 +640,7 @@ function Studio({
   preview,
   onClose,
   onPersist,
+  remote,
   onCopyCreated,
   onSave,
   ...actions
@@ -841,6 +844,7 @@ function Studio({
         historyKind: entry ? 'tool' : (tool?.historyKind ?? 'tool'),
         historyLabel: label,
       });
+      await rememberEdit(path, remote);
       const updated =
         target === undefined
           ? [...steps.slice(0, cursor + 1), { label, state: next }].slice(-MAX_HISTORY)

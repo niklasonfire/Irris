@@ -11,6 +11,7 @@ import PhotoLibrary, { CollectionRow, type LibraryPage } from './Library';
 import type { GalleryItem } from './gallery';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
+import { useRecentEdits, recentItems } from './recentEdits';
 import { PhotoUpload } from './PhotoUpload';
 import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
@@ -43,7 +44,7 @@ const tabs = [
 ] as const;
 
 type Tab = (typeof tabs)[number]['id'];
-type Page = MenuPage | 'devices' | DeviceAlbum;
+type Page = MenuPage | 'devices' | 'recent' | DeviceAlbum;
 
 function onlyLocal(items: GalleryItem[]) {
   return items.filter((item) => item.local);
@@ -65,11 +66,12 @@ export default function MobileApp() {
   const device = useDeviceAlbums(tab === 'albums' || pages.includes('devices'), album?.id, openPage);
   const manageAlbums = () => openPage('devices');
   const deviceTitle = t('mobile.deviceAlbums.title');
-  const showGrid = (!page && tab === 'photos') || typeof page === 'object';
+  const showGrid = (!page && tab === 'photos') || page === 'recent' || typeof page === 'object';
   const [server, setServer] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<ConnectionError>();
   const [timeline, setTimeline] = useState<Timeline>();
+  const recent = useRecentEdits(timeline?.scope);
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
   const transfer = jobs.find((job) => job.id === jobId);
@@ -366,7 +368,12 @@ export default function MobileApp() {
                   device={device}
                   timeline={timeline}
                   active={showGrid}
-                  subset={album && {
+                  subset={pages.includes('recent') ? {
+                    key: 'recent',
+                    header: <LibraryHeader title={t('library.navigator.views.recentlyEdited')} onBack={back} />,
+                    photos: [],
+                    select: (items) => recentItems(recent, items),
+                  } : album && {
                     key: album.id,
                     header: (
                       <>
@@ -389,6 +396,7 @@ export default function MobileApp() {
                 className="min-h-0 flex-1"
               >
                 <PhotoLibrary
+                  recent={{ count: recent.length, open: () => openPage('recent') }}
                   device={{ title: deviceTitle, entries: device.entries, notice: device.notice, all: manageAlbums }}
                   timeline={timeline}
                   active={!page && tab === 'albums'}
@@ -428,7 +436,7 @@ export default function MobileApp() {
             {device.manager}
           </section>
         )}
-        {pages.filter((entry) => typeof entry === 'string' && entry !== 'devices').map((entry) => entry === 'upload' && uploads ? (
+        {pages.filter((entry) => typeof entry === 'string' && entry !== 'devices' && entry !== 'recent').map((entry) => entry === 'upload' && uploads ? (
           <PhotoUpload key={uploads.scope} active={entry === page} back={back} />
         ) : (
           <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>

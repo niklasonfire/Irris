@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudDownload,
   Heart,
+  History,
   Images,
   LoaderCircle,
   Trash2,
@@ -140,13 +141,14 @@ export function CollectionRow({ title, hint, count, Icon, open }: CollectionRowP
 interface Props {
   timeline?: Timeline;
   active: boolean;
+  recent: { count: number; open: () => void };
   pages: LibraryPage[];
   device: AlbumSectionProps;
   open: (page: LibraryPage) => void;
   back: () => void;
 }
 
-export default function PhotoLibrary({ timeline, active, pages, device, open, back }: Props) {
+export default function PhotoLibrary({ timeline, active, pages, device, recent, open, back }: Props) {
   const { openPage } = useContext(MobileNavigation)!;
   const { t } = useTranslation();
   const current = pages.at(-1);
@@ -203,14 +205,17 @@ export default function PhotoLibrary({ timeline, active, pages, device, open, ba
           <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
             {t('mobile.collections')}
           </h2>
+          {timeline && (
+            <CollectionRow
+              title={favoriteTitle}
+              count={favorites.photos?.length}
+              Icon={Heart}
+              open={() => open({ kind: 'favorites' })}
+            />
+          )}
+          <CollectionRow title={t('library.navigator.views.recentlyEdited')} Icon={History} {...recent} />
           {timeline ? (
             <>
-              <CollectionRow
-                title={favoriteTitle}
-                count={favorites.photos?.length}
-                Icon={Heart}
-                open={() => open({ kind: 'favorites' })}
-              />
               <CollectionRow
                 title={offlineTitle}
                 count={offline.photos?.length}

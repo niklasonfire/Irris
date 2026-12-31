@@ -1,3 +1,4 @@
+import { reconcileVersions } from './recentEdits';
 import { ActionNotices, ActionFeedback } from './ImmichActionUI';
 import { useFavoriteRejections } from './immichFavorites';
 import { useAlbumRevision } from './albumMembership';
@@ -374,6 +375,7 @@ export function ImmichLibrary({
       running = true;
       try {
         const report = await invoke<Replay>('mobile_immich_resume', { scope, publish });
+        if (report.outputs.length) await reconcileVersions(scope, report.outputs);
         if (active) {
           report.outputs.forEach(applySaved);
           setReplay(report);

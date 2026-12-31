@@ -93,7 +93,19 @@
     "selection": {
       "count": "Selecció: {{number}}",
       "hint": "Toca les fotos per seleccionar-les.",
-      "mixed": "Només algunes són preferides"
+      "mixed": "Només algunes són preferides",
+      "localOnly": "Només al dispositiu",
+      "inImmich": "{{number}} a Immich",
+      "local": "{{number}} locals",
+      "unchanged": "{{number}} sense canvis",
+      "immichOnly": "Cal identificar la foto d’Immich. Consulta les eines disponibles a «Més».",
+      "changeOnly": "Canvia només les fotos d’Immich",
+      "keep": "Només canviaran les còpies d’Immich de la llista. Es conserven els originals del dispositiu i les altres versions.",
+      "upload": "Puja els originals",
+      "tools": "HDR, panoràmica i més",
+      "toImmich": "{{number}} del telèfon a Immich",
+      "available": "{{number}} disponibles al dispositiu",
+      "unclear": "{{number}} sense identificar"
     },
     "storage": {
       "exportPair": "Exporta la foto i el fitxer .rrdata",

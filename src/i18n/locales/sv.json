@@ -93,7 +93,19 @@
     "selection": {
       "count": "{{number}} valda",
       "hint": "Tryck på bilderna för att välja dem.",
-      "mixed": "Några bilder är favoriter"
+      "mixed": "Några bilder är favoriter",
+      "localOnly": "Endast på enheten",
+      "inImmich": "{{number}} i Immich",
+      "local": "{{number}} lokalt",
+      "unchanged": "{{number}} oförändrade",
+      "immichOnly": "Åtgärden kräver ett identifierat Immich-foto. Se tillgängliga verktyg under Mer.",
+      "changeOnly": "Ändra endast Immich-foton",
+      "keep": "Endast de angivna kopiorna i Immich ändras. Originalen på enheten och andra versioner behålls.",
+      "upload": "Ladda upp original",
+      "tools": "HDR, panorama med mera",
+      "toImmich": "{{number}} från telefonen till Immich",
+      "available": "{{number}} tillgängliga på enheten",
+      "unclear": "{{number}} oidentifierade"
     },
     "storage": {
       "exportPair": "Exportera foto och .rrdata",

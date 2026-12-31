@@ -93,7 +93,19 @@
     "selection": {
       "count": "{{number}} 枚選択中",
       "hint": "写真をタップして選択します。",
-      "mixed": "一部の写真がお気に入りです"
+      "mixed": "一部の写真がお気に入りです",
+      "localOnly": "端末のみ",
+      "inImmich": "Immich に {{number}} 枚",
+      "local": "端末に {{number}} 枚",
+      "unchanged": "{{number}} 枚は変更なし",
+      "immichOnly": "この操作には Immich の写真を特定する必要があります。「その他」で利用可能なツールを確認できます。",
+      "changeOnly": "Immich の写真のみ変更",
+      "keep": "一覧にある Immich のコピーのみ変更します。端末のオリジナルと他のバージョンは保持されます。",
+      "upload": "オリジナルをアップロード",
+      "tools": "HDR、パノラマなど",
+      "toImmich": "端末から Immich へ {{number}} 枚",
+      "available": "端末で {{number}} 枚利用可能",
+      "unclear": "{{number}} 枚は未特定"
     },
     "storage": {
       "exportPair": "写真と .rrdata を書き出す",

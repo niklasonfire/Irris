@@ -93,7 +93,19 @@
     "selection": {
       "count": "Đã chọn {{number}}",
       "hint": "Nhấn vào ảnh để chọn.",
-      "mixed": "Chỉ một số ảnh được yêu thích"
+      "mixed": "Chỉ một số ảnh được yêu thích",
+      "localOnly": "Chỉ trên thiết bị",
+      "inImmich": "{{number}} trên Immich",
+      "local": "{{number}} cục bộ",
+      "unchanged": "{{number}} không đổi",
+      "immichOnly": "Thao tác này cần ảnh đã xác định rõ trên Immich. Xem các công cụ có sẵn trong mục “Thêm”.",
+      "changeOnly": "Chỉ thay đổi ảnh trên Immich",
+      "keep": "Chỉ các bản sao Immich trong danh sách sẽ thay đổi. Ảnh gốc trên thiết bị và các phiên bản khác vẫn được giữ lại.",
+      "upload": "Tải ảnh gốc lên",
+      "tools": "HDR, toàn cảnh và các công cụ khác",
+      "toImmich": "{{number}} từ điện thoại lên Immich",
+      "available": "{{number}} có trên thiết bị",
+      "unclear": "{{number}} chưa xác định"
     },
     "storage": {
       "exportPair": "Xuất ảnh và .rrdata",

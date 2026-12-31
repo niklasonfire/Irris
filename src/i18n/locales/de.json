@@ -94,7 +94,19 @@
     "selection": {
       "count": "{{number}} ausgewählt",
       "hint": "Tippe auf die Fotos für deine Auswahl.",
-      "mixed": "Gemischter Favoritenstatus"
+      "mixed": "Gemischter Favoritenstatus",
+      "localOnly": "Nur auf dem Gerät",
+      "inImmich": "{{number}} in Immich",
+      "local": "{{number}} lokal",
+      "unchanged": "{{number}} unverändert",
+      "immichOnly": "Diese Aktion ist für eindeutig zugeordnete Immich-Fotos verfügbar. Unter „Mehr“ findest du die verfügbaren Werkzeuge.",
+      "changeOnly": "Nur Immich-Fotos ändern",
+      "keep": "Nur die aufgeführten Immich-Fassungen werden geändert. Geräteoriginale und andere Versionen bleiben erhalten.",
+      "upload": "Originale hochladen",
+      "tools": "HDR, Panorama und mehr",
+      "toImmich": "{{number}} vom Handy zu Immich",
+      "available": "{{number}} auf dem Gerät verfügbar",
+      "unclear": "{{number}} nicht zugeordnet"
     },
     "storage": {
       "exportPair": "Bild und .rrdata exportieren",

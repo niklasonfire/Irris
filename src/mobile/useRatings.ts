@@ -119,6 +119,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
     value,
     mixed,
     mixedRejection,
+    eligible: eligible.map(({ photo }) => photo),
     disabled,
     failed,
     pending:

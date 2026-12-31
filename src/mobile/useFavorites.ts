@@ -80,6 +80,7 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
   const last = changed.length ? values.get(changed[0].id) : undefined;
   return {
     busy,
+    eligible,
     pressed: unresolved ? undefined : pressed,
     disabled: unresolved || !eligible.length,
     failed,

@@ -93,7 +93,19 @@
     "selection": {
       "count": "Vybráno {{number}}",
       "hint": "Klepnutím vyberte fotky.",
-      "mixed": "Jen některé jsou oblíbené"
+      "mixed": "Jen některé jsou oblíbené",
+      "localOnly": "Pouze v zařízení",
+      "inImmich": "{{number}} v Immich",
+      "local": "{{number}} místně",
+      "unchanged": "{{number}} beze změny",
+      "immichOnly": "Tato akce vyžaduje jednoznačně určenou fotku v Immich. Dostupné nástroje najdete v nabídce Další.",
+      "changeOnly": "Změnit jen fotky v Immich",
+      "keep": "Změní se pouze uvedené kopie v Immich. Originály v zařízení a ostatní verze se zachovají.",
+      "upload": "Nahrát originály",
+      "tools": "HDR, panorama a další",
+      "toImmich": "{{number}} z telefonu do Immich",
+      "available": "{{number}} k dispozici v zařízení",
+      "unclear": "{{number}} neurčeno"
     },
     "storage": {
       "exportPair": "Exportovat fotku a .rrdata",

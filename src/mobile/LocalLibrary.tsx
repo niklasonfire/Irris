@@ -1,18 +1,19 @@
 import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
+import type { SelectionTools } from './SelectionTools';
+import { ActionMenu } from './ImmichActionUI';
 import { localOriginals } from './gallery';
 import { ArchiveShortcuts, type Collection } from './ImmichArchive';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
-import { MAX_BURST_FRAMES } from '@rapidraw/types/library';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
 import { setPreviewAspect } from './editorPreview';
 import { PhotoInfo, usePhotoGestures, useDevicePreview } from './ImmichViewer';
 import { captureMoment } from '@rapidraw/utils/exif';
-import { CheckCircle, ListChecks, Info, ZoomIn, ZoomOut } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { Info, ZoomIn, ZoomOut } from 'lucide-react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
@@ -28,13 +29,14 @@ import { importPhotos } from './photoImport';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
 const CollageModal = lazy(() => import('@rapidraw/components/modals/CollageModal'));
-const merges = [
-  ['hdr', 'contextMenus.editor.mergeHdr', 9],
-  ['panorama', 'contextMenus.editor.stitchPanorama', 30],
-  ['focusStack', 'contextMenus.merge.focusStack', Infinity],
-  ['burstDenoise', 'contextMenus.merge.burstDenoise', MAX_BURST_FRAMES],
-  ['longExposure', 'contextMenus.merge.longExposure', MAX_BURST_FRAMES],
-] as const;
+interface DeviceSources {
+  token: string;
+  paths: string[];
+}
+
+function releaseSources(token: string) {
+  void invoke('mobile_device_release', { token }).catch(() => {});
+}
 
 interface Thumbnail {
   path: string;
@@ -72,29 +74,65 @@ export default function LocalLibrary({
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState(false);
 
-  const [selection, setSelection] = useState<string[]>();
   const device = useDeviceAlbums(visible);
   const combined = useMemo(
-    () => (selection || !device.images.length ? images : [...(images ?? []), ...device.images]),
-    [images, device.images, selection],
+    () => (!device.images.length ? images : [...(images ?? []), ...device.images]),
+    [images, device.images],
   );
-  const [choosing, setChoosing] = useState(false);
+  const [finishSelection, setFinishSelection] = useState<() => void>();
   const [collage, setCollage] = useState<{ path: string }[]>();
   const merge = useUIStore((s) => s.mergeModalState);
   const actions = useProductivityActions(async () => setRevision((n) => n + 1));
+  const [copying, setCopying] = useState<'pending' | 'failed'>();
+  const pendingCopy = useRef<AbortController | null>(null);
+  const [sourceToken, setSourceToken] = useState<string>();
+  useEffect(() => () => pendingCopy.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (sourceToken) releaseSources(sourceToken);
+    },
+    [sourceToken],
+  );
+  if (sourceToken && !merge.isOpen && !collage) setSourceToken(undefined);
+
+  const compose: SelectionTools['actions']['compose'] = async (kind, paths, finish) => {
+    const devices = paths.filter(isDevicePath);
+    if (devices.length) {
+      const current = new AbortController();
+      pendingCopy.current = current;
+      setCopying('pending');
+      try {
+        const { token, paths: copies } = await invoke<DeviceSources>('mobile_device_sources', { paths: devices });
+        if (current.signal.aborted) return releaseSources(token);
+        setSourceToken(token);
+        const files = new Map(devices.map((key, index) => [key, copies[index]]));
+        paths = paths.map((path) => files.get(path) ?? path);
+        setCopying(undefined);
+      } catch {
+        if (!current.signal.aborted) setCopying('failed');
+        return;
+      } finally {
+        if (pendingCopy.current === current) pendingCopy.current = null;
+      }
+    }
+    if (kind === 'collage') setCollage(paths.map((path) => ({ path })));
+    else {
+      setFinishSelection(() => finish);
+      openMergeModal(kind, paths);
+    }
+  };
+
   useEffect(() => {
-    if (!visible || !selection) return;
+    if (!visible || (!merge.isOpen && !collage)) return;
     const back = (event: Event) => {
       event.preventDefault();
       if (closeTopModal()) return;
       if (merge.isOpen) closeMergeModal();
       else if (collage) setCollage(undefined);
-      else if (choosing) setChoosing(false);
-      else setSelection(undefined);
     };
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [visible, selection, choosing, merge.isOpen, collage]);
+  }, [visible, merge.isOpen, collage]);
 
   const [batch, setBatch] = useState<ImportBatch>();
   const showingBatch = !!batch;
@@ -117,7 +155,6 @@ export default function LocalLibrary({
     setBatch(undefined);
     setUploads(queue);
     void queue.add(paths);
-    setSelection(undefined);
     setShowUploads(true);
   }
 
@@ -379,8 +416,11 @@ export default function LocalLibrary({
             preview,
             cached,
             selected,
-            selecting: !!selection,
-            inert: !!selected || choosing,
+            inert: !!selected || merge.isOpen || !!collage || !!copying,
+            actions: {
+              upload: localTarget && enqueue,
+              compose,
+            },
             open: openLocal,
             failed: () => setFailed(true),
             toolbar: (
@@ -405,52 +445,17 @@ export default function LocalLibrary({
                   </div>
                 )}
                 {!images && !failed && <LoaderCircle className="mx-auto animate-spin" />}
-                {selection ? (
-                  <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-canvas px-gutter pb-2 text-sm">
-                    <button className="min-h-touch" onClick={() => setSelection(undefined)}>
-                      {t('library.header.cancel')}
-                    </button>
-                    {localTarget && (
-                      <button
-                        className="min-h-touch text-accent"
-                        disabled={!selection.length || selection.some((path) => path.includes('?vc='))}
-                        onClick={() => enqueue(selection)}
-                      >
-                        {t('mobile.localUpload.originals')} · {selection.length}
-                      </button>
-                    )}
-                    <button
-                      className="min-h-touch text-accent"
-                      disabled={!selection.length}
-                      onClick={() => setChoosing(true)}
-                    >
-                      {t('contextMenus.merge.title')} · {selection.length}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="px-gutter pb-2">
-                    <div className="mb-2 flex min-h-touch items-center justify-between gap-2">
-                      <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
-                      {!!images?.length && (
-                        <button
-                          aria-label={t('library.header.selectItems')}
-                          onClick={() => setSelection([])}
-                          className="icon-button"
-                        >
-                          <ListChecks />
-                        </button>
-                      )}
+                <div className="px-gutter pb-2">
+                  <h2 className="text-lg font-medium">{t('video.timelapse.photos')}</h2>
+                  {action}
+                  {timeline && <ArchiveShortcuts open={openCollection} />}
+                  {uploads && (
+                    <div className="mt-2">
+                      <UploadButton queue={uploads} open={() => setShowUploads(true)} />
                     </div>
-                    {action}
-                    {timeline && <ArchiveShortcuts open={openCollection} />}
-                    {uploads && (
-                      <div className="mt-2">
-                        <UploadButton queue={uploads} open={() => setShowUploads(true)} />
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!selection && device.picker}
+                  )}
+                </div>
+                {device.picker}
               </>
             ),
             tile: ({ path }) => {
@@ -465,21 +470,9 @@ export default function LocalLibrary({
                   key={path}
                   data-path={path}
                   aria-label={nameOf(path)}
-                  aria-pressed={selection?.includes(path)}
                   className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-control active:opacity-70"
-                  onClick={() => {
-                    if (selection) {
-                      setSelection(
-                        selection.includes(path) ? selection.filter((item) => item !== path) : [...selection, path],
-                      );
-                      return;
-                    }
-                    openLocal(path);
-                  }}
+                  onClick={() => openLocal(path)}
                 >
-                  {selection?.includes(path) && (
-                    <CheckCircle className="absolute end-2 top-2 rounded-full bg-canvas text-accent" />
-                  )}
                   {thumbnail ? (
                     <img
                       src={convertFileSrc(thumbnail.thumbnailPath)}
@@ -558,32 +551,22 @@ export default function LocalLibrary({
           }}
         />
       </div>
-      {choosing && selection && (
-        <div className="sheet-backdrop fixed z-20">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('contextMenus.merge.title')}
-            inert={merge.isOpen || !!collage}
-            className="sheet-panel overflow-y-auto text-sm"
-          >
-            {merges.map(([kind, label, max]) => (
-              <button
-                key={kind}
-                disabled={selection.length < 2 || selection.length > max}
-                onClick={() => openMergeModal(kind, selection)}
-              >
-                {t(label)}
-              </button>
-            ))}
-            <button disabled={selection.length > 9} onClick={() => setCollage(selection.map((path) => ({ path })))}>
-              {t('contextMenus.thumbnail.collage', { count: selection.length })}
-            </button>
-            <button className="text-accent" onClick={() => setChoosing(false)}>
-              {t('library.header.cancel')}
-            </button>
-          </section>
-        </div>
+      {copying && (
+        <ActionMenu
+          remote={false}
+          title={t('mobile.actions.more')}
+          name={t('mobile.device.title')}
+          close={() => {
+            pendingCopy.current?.abort();
+            setCopying(undefined);
+          }}
+        >
+          {copying === 'pending' ? (
+            <p role="status">{t('immich.settings.working')}</p>
+          ) : (
+            <p role="alert">{t('mobile.openFailed')}</p>
+          )}
+        </ActionMenu>
       )}
       <div className="composite-dialogs">
         <Suspense fallback={<LoaderCircle className="fixed inset-0 z-50 m-auto animate-spin" />}>
@@ -596,8 +579,7 @@ export default function LocalLibrary({
               onSave={actions.handleSaveMerge}
               onClose={closeMergeModal}
               onOpenFile={(path) => {
-                setChoosing(false);
-                setSelection(undefined);
+                finishSelection?.();
                 setEditing(true);
                 setLinked(undefined);
                 setExported(undefined);

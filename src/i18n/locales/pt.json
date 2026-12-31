@@ -93,7 +93,19 @@
     "selection": {
       "count": "Seleção: {{number}}",
       "hint": "Toque nas fotos para selecioná-las.",
-      "mixed": "Só algumas são favoritas"
+      "mixed": "Só algumas são favoritas",
+      "localOnly": "Apenas no dispositivo",
+      "inImmich": "{{number}} no Immich",
+      "local": "{{number}} locais",
+      "unchanged": "{{number}} sem alterações",
+      "immichOnly": "Esta ação requer uma foto identificada no Immich. Consulte as ferramentas disponíveis em “Mais”.",
+      "changeOnly": "Alterar apenas as fotos do Immich",
+      "keep": "Só serão alteradas as cópias do Immich indicadas. Os originais no dispositivo e as outras versões serão mantidos.",
+      "upload": "Enviar originais",
+      "tools": "HDR, panorama e mais",
+      "toImmich": "{{number}} do telefone para o Immich",
+      "available": "{{number}} disponíveis no dispositivo",
+      "unclear": "{{number}} não identificadas"
     },
     "storage": {
       "exportPair": "Exportar foto e .rrdata",

@@ -9,6 +9,7 @@ function installBackend({ local, paged, many, language = 'en' }) {
     originalFileName: id + '.jpg',
     fileCreatedAt: '2026-01-01T10:00:00Z',
     version: '1',
+    archived: false,
   }));
   if (many) {
     for (let i = 4; i <= 90; i++)
@@ -26,6 +27,9 @@ function installBackend({ local, paged, many, language = 'en' }) {
   const favorites = new Set(JSON.parse(localStorage.getItem('server') ?? '["a"]'));
   window.writes = [];
   window.ratingWrites = [];
+  window.uploads = [];
+  window.pinned = [];
+  window.archived = [];
   const ratings = JSON.parse(localStorage.getItem('ratings') ?? '{}');
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
@@ -86,6 +90,22 @@ function installBackend({ local, paged, many, language = 'en' }) {
           }
           return favorites.has(assetId);
         }
+        case 'mobile_immich_archive':
+          window.archived.push(args.assetId);
+          return args.archived;
+        case 'mobile_immich_pin_status':
+          return window.pinned.includes(args.photo.id) ? [] : null;
+        case 'mobile_immich_prepare_pin':
+          return { sourceId: args.assetId, size: 1024 };
+        case 'mobile_immich_open':
+          window.pinned.push(args.selection.pin.id);
+          return { assetId: args.selection.assetId };
+        case 'mobile_immich_unpin':
+          window.pinned = window.pinned.filter((id) => id !== args.assetId);
+          return;
+        case 'mobile_immich_upload_original':
+          window.uploads.push([args.scope, args.path]);
+          return { photo: { ...items[0], id: 'uploaded' }, existing: false };
         case 'mobile_immich_resume':
           return { outputs: [], pending: 0 };
         case 'get_or_create_internal_library_root':
@@ -333,6 +353,7 @@ test('foreign photos stay untouched while eligible photos can still be changed',
   assert.ok(await button('Favorite').isDisabled());
   await button('b.jpg').tap();
   await button('Favorite', false).tap();
+  await button('Change only Immich photos').tap();
   await button('Favorite', true).waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'b', true]]);
   await page.getByRole('alert').filter({ hasText: 'a.jpg' }).waitFor();
@@ -352,21 +373,118 @@ test('selection cannot overwrite unknown offline favorites', async (t) => {
   assert.deepEqual(await page.evaluate(() => window.writes), []);
 });
 
-test('selection skips local-only and ambiguous matches, targets the stack cover and leaves local upload available', async (t) => {
+test('a range starts locally, crosses a date and a stack, and restores the ambiguous tile on reversal', async (t) => {
   const { page, button } = await openLibrary(t, { local: true });
   await button('merged.jpg').waitFor();
   await button('cover.jpg').waitFor();
-  await longPress(page, button('a.jpg'));
+  await longPress(page, button('local.jpg'), async (move) => {
+    await button('local.jpg', true).waitFor();
+    await move(await center(button('merged.jpg')));
+    await page.getByText('3 selected').waitFor();
+    await move(await center(button('cover.jpg')));
+    await page.getByText('2 selected').waitFor();
+    await button('merged.jpg', false).waitFor();
+  });
+  assert.equal(await button('Select items').count(), 0);
+  await button('Select All').tap();
+  await page.getByText('4 selected').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByRole('navigation').waitFor();
+});
+
+test('favorite only writes confirmed Immich targets after a mixed selection is confirmed', async (t) => {
+  const { page, button } = await openLibrary(t, { local: true });
+  await button('merged.jpg').waitFor();
+  await button('cover.jpg').waitFor();
+  await longPress(page, button('local.jpg'));
   await button('Select All').tap();
   await button('Favorite').tap();
+  const confirm = page.getByRole('dialog');
+  await confirm.getByText('2 in Immich', { exact: true }).waitFor();
+  await confirm.getByText('cover.jpg').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByText('4 selected').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await button('Favorite').tap();
+  await button('Change only Immich photos').tap();
   await button('Favorite', true).waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'cover', true]]);
-  await button('Back').tap();
-  await button('Select items').tap();
-  await button('local.jpg').tap();
-  await button('merged.jpg').tap();
-  assert.ok(await button('Upload originals to Immich · 2').isEnabled());
-  assert.equal(await button('Favorite').count(), 0);
+  await button('Rate').tap();
+  await page.getByText('2 in Immich · 2 unchanged').waitFor();
+  await button('3 Stars').tap();
+  await button('Rate', true).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites.sort()), [
+    ['photos', 'a', 3],
+    ['photos', 'cover', 3],
+  ]);
+});
+
+test('More offers tools on local photos and uploads only confirmed, unmatched originals', async (t) => {
+  const { page, button } = await openLibrary(t, { local: true });
+  await button('merged.jpg').waitFor();
+  await longPress(page, button('local.jpg'));
+  await button('Favorite').tap();
+  await page.getByRole('dialog', { name: 'Only on device' }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Select All').tap();
+  await button('More').tap();
+  await button('Create Collage').waitFor();
+  await button('Merge').tap();
+  const confirm = page.getByRole('dialog');
+  await confirm.getByText('2 available on device').waitFor();
+  await button('Merge').tap();
+  await button('Merge to HDR').waitFor();
+  await button('Stitch Panorama').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByText('4 selected').waitFor();
+  await button('More').tap();
+  await button('Upload originals').tap();
+  await confirm.getByText('1 from device to Immich').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  assert.deepEqual(await page.evaluate(() => window.uploads), []);
+  await button('More').tap();
+  await button('Upload originals').tap();
+  await button('Upload originals').tap();
+  await page.waitForFunction(() => window.uploads.length);
+  assert.deepEqual(await page.evaluate(() => window.uploads), [['photos', '/photos/local.jpg']]);
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+});
+
+test('archive names only the eligible Immich copies and keeps device photos', async (t) => {
+  const { page, button } = await openLibrary(t, { local: true });
+  await button('merged.jpg').waitFor();
+  await longPress(page, button('local.jpg'));
+  await button('Select All').tap();
+  await button('More').tap();
+  await button('Archive').tap();
+  const confirm = page.getByRole('dialog');
+  await confirm.getByText('2 in Immich', { exact: true }).waitFor();
+  await confirm.getByText('cover.jpg').waitFor();
+  await confirm.getByText('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.archived), []);
+  await button('Archive').tap();
+  await page.waitForFunction(() => window.archived.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.archived.sort()), ['a', 'cover']);
+  await button('local.jpg').waitFor();
+  await button('merged.jpg').waitFor();
+});
+
+test('pinning a mixed selection confirms the Immich subset and can be reversed', async (t) => {
+  const { page, button } = await openLibrary(t, { local: true });
+  await button('merged.jpg').waitFor();
+  await longPress(page, button('local.jpg'));
+  await button('Select All').tap();
+  await button('More').tap();
+  await button('Make available offline').tap();
+  await page.getByText('2 in Immich · 2 unchanged').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pinned), []);
+  await button('Make available offline').tap();
+  await page.waitForFunction(() => window.pinned.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.pinned.sort()), ['a', 'cover']);
+  await button('More').tap();
+  await button('Unpin offline photo').tap();
+  await button('Unpin offline photo').tap();
+  await page.waitForFunction(() => !window.pinned.length);
 });
 
 test('a later page can rename a selected photo without changing its target', async (t) => {
@@ -478,6 +596,7 @@ test('gallery skips foreign ratings, retries only a failed write and undoes the 
   await button('Select All').tap();
   await page.getByRole('alert').filter({ hasText: 'a.jpg' }).waitFor();
   await button('Reject').tap();
+  await button('Change only Immich photos').tap();
   await page.getByRole('alert').filter({ hasText: 'c.jpg' }).waitFor();
   await page.evaluate(() => {
     window.ratingFailure = undefined;

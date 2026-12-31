@@ -93,7 +93,19 @@
     "selection": {
       "count": "已选 {{number}} 张",
       "hint": "轻触照片进行选择。",
-      "mixed": "已收藏部分照片"
+      "mixed": "已收藏部分照片",
+      "localOnly": "仅在设备上",
+      "inImmich": "Immich 中有 {{number}} 张",
+      "local": "本地 {{number}} 张",
+      "unchanged": "{{number}} 张保持不变",
+      "immichOnly": "此操作需要明确识别 Immich 照片。请在“更多”中查看可用的工具。",
+      "changeOnly": "仅更改 Immich 照片",
+      "keep": "只会更改列出的 Immich 副本。设备上的原件及其他版本会保留。",
+      "upload": "上传原件",
+      "tools": "HDR、全景等",
+      "toImmich": "从手机上传 {{number}} 张到 Immich",
+      "available": "设备上有 {{number}} 张可用",
+      "unclear": "{{number}} 张未识别"
     },
     "storage": {
       "exportPair": "导出照片和 .rrdata",

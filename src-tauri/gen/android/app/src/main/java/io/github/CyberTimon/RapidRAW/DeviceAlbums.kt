@@ -16,6 +16,7 @@ import android.util.Base64
 import android.util.Size
 import app.tauri.plugin.Invoke
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -71,6 +72,37 @@ internal class DeviceAlbums(private val host: Context) {
   }
 
   private fun uri(id: String) = ContentUris.withAppendedId(images, id.toLong())
+
+  // Recheck the MediaStore version on either side of the copy, including
+  // whether Android can supply the original stream or only a redacted one.
+  fun copy(path: String, directory: File): String {
+    val parts = path.split(':', limit = 3)
+    require(parts.size == 3 && parts[0] == "device")
+    val photo = uri(parts[1])
+    val columns = mutableListOf(Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.SIZE)
+    if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
+    fun metadata(): Pair<String, Long> {
+      check(access() != "denied")
+      return requireNotNull(resolver.query(photo, columns.toTypedArray(), null, null, null)).use { cursor ->
+        check(cursor.moveToFirst())
+        val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(3) else 0
+        val size = cursor.getLong(2)
+        check(parts[2] == "${originals()}:$generation:${cursor.getLong(1)}:$size")
+        val name = requireNotNull(cursor.getString(0))
+        check(name.isNotEmpty() && name == File(name).name && name != "." && name != "..")
+        name to size
+      }
+    }
+    val expected = metadata()
+    val destination = File(directory, expected.first)
+    check(destination.createNewFile())
+    val source = if (Build.VERSION.SDK_INT >= 29 && originals()) MediaStore.setRequireOriginal(photo) else photo
+    val copied = requireNotNull(resolver.openInputStream(source)).use { input ->
+      destination.outputStream().use { input.copyTo(it) }
+    }
+    check(copied > 0 && copied == expected.second && metadata() == expected)
+    return destination.name
+  }
 
   // Match Immich's original-file checksum without materializing a local copy.
   fun checksums(invoke: Invoke) {

@@ -1,0 +1,130 @@
+import { MAX_BURST_FRAMES, type MergeKind } from '@rapidraw/types/library';
+import { CloudUpload, Combine, Grid2X2 } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { DevicePhoto } from './DeviceAlbums';
+import { displayLocal, type GalleryItem } from './gallery';
+import { ActionMenu } from './ImmichActionUI';
+
+export interface SelectionTools {
+  devices?: ReadonlyMap<string, DevicePhoto>;
+  unavailable?: Set<string>;
+  actions: {
+    upload?: (paths: string[]) => void;
+    compose: (kind: MergeKind | 'collage', paths: string[], finish: () => void) => void;
+  };
+}
+
+const merges = [
+  ['hdr', 'contextMenus.editor.mergeHdr', 9],
+  ['panorama', 'contextMenus.editor.stitchPanorama', 30],
+  ['focusStack', 'contextMenus.merge.focusStack', Infinity],
+  ['burstDenoise', 'contextMenus.merge.burstDenoise', MAX_BURST_FRAMES],
+  ['longExposure', 'contextMenus.merge.longExposure', MAX_BURST_FRAMES],
+] as const;
+
+export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTools, finish?: () => void) {
+  const { t } = useTranslation();
+  const [dialog, setDialog] = useState<'collage' | 'merge' | 'choose' | 'upload'>();
+  if (!local || !finish) return { actions: [] };
+  const { compose, upload } = local.actions;
+  const sources = items.flatMap((item) => {
+    const file = displayLocal(item);
+    if (!file || file.is_offline || local.unavailable?.has(file.path)) return [];
+    const path = file.path;
+    const device = local.devices?.get(path);
+    const name = device?.name ?? path.slice(path.lastIndexOf('/') + 1);
+    const original = !item.cloud && !item.uncertainMatch && !file.is_virtual_copy && !path.includes('?vc=');
+    return [{ path, name, original }];
+  });
+  const originals = sources.filter(({ original }) => original);
+  const close = () => setDialog(undefined);
+  const targets = dialog === 'upload' ? originals : sources;
+  const paths = targets.map(({ path }) => path);
+  const start = (kind: MergeKind | 'collage') => {
+    close();
+    compose(kind, paths, finish);
+  };
+  const partial = sources.length < items.length;
+  const available = t('mobile.selection.available', { number: sources.length });
+  const uploadDetail = t('mobile.selection.toImmich', { number: originals.length });
+  const labels = {
+    collage: t('contextMenus.thumbnail.collage', { count: sources.length }),
+    merge: t('contextMenus.merge.title'),
+    upload: t('mobile.selection.upload'),
+  };
+  const actions = [];
+  if (upload && originals.length)
+    actions.push({ label: labels.upload, detail: uploadDetail, icon: CloudUpload, run: () => setDialog('upload') });
+  if (sources.length) {
+    actions.push({
+      label: labels.collage,
+      detail: partial || sources.length > 9 ? available : undefined,
+      icon: Grid2X2,
+      disabled: sources.length > 9,
+      run: () => (partial ? setDialog('collage') : start('collage')),
+    });
+    actions.push({
+      label: labels.merge,
+      detail: (partial ? available + ' · ' : '') + t('mobile.selection.tools'),
+      icon: Combine,
+      run: () => setDialog(partial ? 'merge' : 'choose'),
+    });
+  }
+  return {
+    actions,
+    dialog: dialog && (
+      <ActionMenu
+        remote={false}
+        title={dialog === 'choose' ? labels.merge : labels[dialog]}
+        name={dialog === 'upload' ? uploadDetail : available}
+        close={close}
+      >
+        {dialog === 'choose' ? (
+          merges.map(([kind, label, max]) => (
+            <button
+              key={kind}
+              className="min-h-touch text-start"
+              disabled={paths.length < 2 || paths.length > max}
+              onClick={() => start(kind)}
+            >
+              {t(label)}
+            </button>
+          ))
+        ) : (
+          <>
+            {targets.length < items.length && (
+              <p className="my-2 text-sm text-muted">
+                {t('mobile.selection.unchanged', { number: items.length - targets.length })}
+              </p>
+            )}
+            <ul className="mb-2 max-h-[28dvh] shrink-0 overflow-y-auto text-sm">
+              {targets.map(({ path, name }) => (
+                <li className="[overflow-wrap:anywhere]" key={path}>
+                  {name}
+                </li>
+              ))}
+            </ul>
+            <button
+              className="primary-button"
+              disabled={!paths.length || (dialog === 'collage' && paths.length > 9)}
+              onClick={() => {
+                if (dialog === 'upload') {
+                  if (!upload) return;
+                  finish();
+                  upload(paths);
+                } else if (dialog === 'merge') setDialog('choose');
+                else start('collage');
+              }}
+            >
+              {labels[dialog]}
+            </button>
+          </>
+        )}
+        <button className="min-h-touch text-start text-accent" onClick={close}>
+          {t('library.header.cancel')}
+        </button>
+      </ActionMenu>
+    ),
+  };
+}

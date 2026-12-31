@@ -93,7 +93,19 @@
     "selection": {
       "count": "{{number}} geselecteerd",
       "hint": "Tik op foto’s om ze te selecteren.",
-      "mixed": "Sommige foto’s zijn favoriet"
+      "mixed": "Sommige foto’s zijn favoriet",
+      "localOnly": "Alleen op het apparaat",
+      "inImmich": "{{number}} in Immich",
+      "local": "{{number}} lokaal",
+      "unchanged": "{{number}} ongewijzigd",
+      "immichOnly": "Voor deze actie is een geïdentificeerde Immich-foto nodig. Kijk bij ‘Meer’ voor beschikbare hulpmiddelen.",
+      "changeOnly": "Alleen Immich-foto’s wijzigen",
+      "keep": "Alleen de vermelde Immich-kopieën wijzigen. De originelen op het apparaat en andere versies blijven behouden.",
+      "upload": "Originelen uploaden",
+      "tools": "HDR, panorama en meer",
+      "toImmich": "{{number}} van telefoon naar Immich",
+      "available": "{{number}} beschikbaar op apparaat",
+      "unclear": "{{number}} niet herkend"
     },
     "storage": {
       "exportPair": "Foto en .rrdata exporteren",

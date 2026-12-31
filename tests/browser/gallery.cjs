@@ -278,15 +278,14 @@ test('20,000 photos keep a bounded grid across fast scrolls, month jumps, viewer
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert.equal((await anchor.boundingBox()).y, before.y);
   await bounded();
-  await grid.evaluate((el) => (el.scrollTop = 0));
-  await button('Select items').click();
-  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'auto');
-  await button('local-0.jpg').click();
   await grid.evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await button('local-299.jpg').click();
-  assert.equal(await button('local-0.jpg').count(), 0);
+  await button('local-299.jpg').press('Shift+Space');
+  assert.equal(await grid.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'auto');
   await grid.evaluate((el) => (el.scrollTop = 0));
-  assert.equal(await button('local-0.jpg').getAttribute('aria-pressed'), 'true');
+  await button('0.jpg').click();
+  assert.equal(await button('local-299.jpg').count(), 0);
+  await grid.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert.equal(await button('local-299.jpg').getAttribute('aria-pressed'), 'true');
 });
 
 test('older local imports do not block paging and a newer upload keeps the cached page anchored', async (t) => {

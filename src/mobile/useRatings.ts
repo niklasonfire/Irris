@@ -11,7 +11,7 @@ import type { Photo } from './ImmichThumbnail';
 
 // The queue reserves undefined for a read. Zero means explicitly unrated.
 export type Rating = -1 | 0 | 1 | 2 | 3 | 4 | 5;
-function isRating(n: unknown): n is Rating {
+export function isRating(n: unknown): n is Rating {
   return typeof n === 'number' && Number.isInteger(n) && n >= -1 && n <= 5;
 }
 const ratings = createImmichMutation<Rating>({
@@ -45,7 +45,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
   const [retryable, setRetryable] = useState<Change[]>([]);
   const [undoable, setUndoable] = useState<Saved[]>([]);
   const revision = ratings.useRevision(scope);
-  const { values, setValues, writing, setWriting, busy } = usePhotoValues<Status>(
+  const { values, setValues, writing, setWriting, reading, busy } = usePhotoValues<Status>(
     scope,
     photos,
     offline,
@@ -117,6 +117,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
 
   return {
     value,
+    reading,
     mixed,
     mixedRejection,
     eligible: eligible.map(({ photo }) => photo),

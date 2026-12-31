@@ -17,7 +17,7 @@ function favoriteError(reason: unknown) {
 
 export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
   const revision = useFavoriteRevision(scope);
-  const { values, setValues, setWriting, busy } = usePhotoValues<Status>(
+  const { values, setValues, setWriting, reading, busy } = usePhotoValues<Status>(
     scope,
     photos,
     offline,
@@ -81,6 +81,7 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
   const last = changed.length ? values.get(changed[0].id) : undefined;
   return {
     busy,
+    reading,
     eligible,
     pressed: unresolved ? undefined : pressed,
     disabled: unresolved || !eligible.length,

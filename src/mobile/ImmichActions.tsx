@@ -70,6 +70,7 @@ interface Action {
   accessibleName?: string;
   disabled?: boolean;
   busy?: boolean;
+  reading?: boolean;
   pressed?: boolean | 'mixed';
   expanded?: boolean;
   run: () => void;
@@ -146,6 +147,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     icon: selection ? ThumbsDown : Flag,
     label: t('library.duplicates.reject'),
     disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
+    reading: !!viewer && rating.reading,
     pressed: rating.mixedRejection ? 'mixed' : rating.value === -1,
     run: () => void rate(rating.value === -1 ? 0 : -1),
   };
@@ -186,7 +188,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
       slot: 1,
       label: t('mobile.actions.favorite'),
       icon: photos.length && favorite.disabled && !favorite.busy ? HeartOff : Heart,
-      pressed: favorite.pressed,
+      pressed: viewer && favorite.reading ? (photo?.favorite ?? undefined) : favorite.pressed,
+      reading: !!viewer && favorite.reading,
       busy: favorite.busy,
       disabled: viewer?.loadingStack || (!!photos.length && favorite.disabled),
       run: () => remote(favorite.eligible, 'favorite', favorite.toggle),
@@ -196,6 +199,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       icon: Star,
       label: t('mobile.rating.rate'),
       disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
+      reading: !!viewer && rating.reading,
       pressed: rating.mixed ? 'mixed' : (rating.value ?? 0) > 0,
       expanded: ratingMenu,
       run: () => (photos.length ? setRatingMenu(true) : setConfirm('local')),
@@ -554,12 +558,13 @@ function MixedAlbum({
 }
 
 function ActionButton({ action, close }: { action: Action; close?: () => void }) {
-  const Icon = action.busy ? LoaderCircle : action.icon;
+  const spinning = action.busy && !action.reading;
+  const Icon = spinning ? LoaderCircle : action.icon;
   return (
     <button
       style={action.slot && { gridColumn: action.slot }}
       aria-label={action.accessibleName ?? (action.detail ? action.label : undefined)}
-      aria-busy={action.busy}
+      aria-busy={action.reading || action.busy}
       aria-pressed={action.pressed}
       aria-expanded={action.expanded}
       aria-haspopup={action.expanded !== undefined ? 'dialog' : undefined}
@@ -580,7 +585,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       <Icon
         aria-hidden
         size={20}
-        className={action.busy ? 'shrink-0 animate-spin' : 'shrink-0'}
+        className={spinning ? 'shrink-0 animate-spin' : 'shrink-0'}
         fill={action.pressed === true && action.slot ? 'currentColor' : 'none'}
       />
       <span>

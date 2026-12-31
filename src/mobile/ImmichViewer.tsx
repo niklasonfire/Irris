@@ -9,7 +9,7 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import ImmichConflict, { syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
-import { useRatings } from './useRatings';
+import { isRating, useRatings } from './useRatings';
 import type { Review } from './ImmichRating';
 import { ImmichActions, type PinStatus } from './ImmichActions';
 import { Layers, ArrowLeft, LoaderCircle, Info, X, ZoomIn, ZoomOut } from 'lucide-react';
@@ -302,8 +302,8 @@ interface PhotoViewProps {
   close: () => void;
 }
 
-// Keep the review and the last rating in the session. Zoom, image requests
-// and sheets still belong to one photo and reset on every navigation.
+// Keep the visible photo mounted while its successor decodes. Only the
+// requested photo owns navigation, even if several swipes outrun the loader.
 function ViewerSession({
   series,
   choose,
@@ -319,28 +319,58 @@ function ViewerSession({
     const next = index >= 0 && series[index + step];
     if (next) choose(next);
   }
+  const key = JSON.stringify([photo.id, photo.version]);
+  const navigate = active ? move : props.navigate;
+  const review = {
+    active,
+    auto,
+    // The timeline can supply a visual hint, never permission to write.
+    rating: rating.reading && isRating(photo.rating) ? { ...rating, value: photo.rating } : rating,
+    choose,
+    scope,
+    offline,
+    toggle: () => setActive(!active),
+    toggleAuto: () => setAuto(!auto),
+    advance: () => move(1),
+    strip: index < 0 ? [photo] : series.slice(Math.max(0, index - 8), index + 9),
+  };
+  const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
+  const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
   return (
-    <PhotoView
-      key={JSON.stringify([photo.id, photo.version])}
-      {...props}
-      navigate={active ? move : props.navigate}
-      review={{
-        active,
-        auto,
-        rating,
-        choose,
-        scope,
-        offline,
-        toggle: () => setActive(!active),
-        toggleAuto: () => setAuto(!auto),
-        advance: () => move(1),
-        strip: index < 0 ? [photo] : series.slice(Math.max(0, index - 8), index + 9),
-      }}
-    />
+    <>
+      {previous && (
+        <PhotoView
+          key={previous.key}
+          {...previous.props}
+          review={{ ...previous.review, active, advance: undefined }}
+          navigate={navigate}
+          close={props.close}
+          leaving
+        />
+      )}
+      <PhotoView
+        key={key}
+        {...props}
+        navigate={navigate}
+        review={review}
+        waiting={!!previous}
+        reveal={() => setShown({ key, props, review })}
+      />
+    </>
   );
 }
 
 const button = 'icon-button';
+
+function PhotoLoadingIndicator() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 350);
+    return () => clearTimeout(timer);
+  }, []);
+  return visible && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />;
+}
+
 export function PhotoInfo({
   photo,
   close,
@@ -475,6 +505,9 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
+  waiting,
+  leaving,
+  reveal,
   review,
   albumId,
   offline,
@@ -491,7 +524,7 @@ function PhotoView({
   close,
   navigate,
   onSaved,
-}: PhotoViewProps & { review: Review }) {
+}: PhotoViewProps & { review: Review; waiting?: boolean; leaving?: boolean; reveal?: () => void }) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [openedWithSavedFrame] = useState(!!savedFrame);
@@ -532,6 +565,10 @@ function PhotoView({
   const previewImage = previewState.failed ? undefined : preview;
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
   const missing = previewState.failed && (openedWithSavedFrame || thumbnailState.failed);
+  const show = useEffectEvent(() => reveal?.());
+  useLayoutEffect(() => {
+    if (ready || missing) show();
+  }, [ready, missing, review.active, review.auto, review.rating.value, stack]);
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -688,8 +725,8 @@ function PhotoView({
     if (loadingStack || choices || plan || request.current || original) return;
     if (info) setInfo(false);
     else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
-    else if (y < 0) setInfo(true);
-    else close();
+    else if (y > 0) close();
+    else if (!leaving) setInfo(true);
   });
   function dismiss() {
     if (more) setMore(false);
@@ -706,12 +743,13 @@ function PhotoView({
     else close();
   }
   useLayoutEffect(() => {
+    if (waiting) return;
     const target = dialog.current!;
     target.showModal();
     return () => target.close();
-  }, []);
+  }, [waiting]);
   useEffect(() => {
-    if ((editorOpen && !choices) || conflict) return;
+    if (waiting || (editorOpen && !choices) || conflict) return;
     function back(event: Event) {
       if (dialog.current?.querySelector('dialog[open]')) return;
       event.preventDefault();
@@ -720,7 +758,7 @@ function PhotoView({
     }
     window.addEventListener('mobile-back', back, true);
     return () => window.removeEventListener('mobile-back', back, true);
-  }, [dismiss, editorOpen, conflict, choices]);
+  }, [dismiss, editorOpen, conflict, choices, waiting]);
   return (
     <dialog
       ref={dialog}
@@ -735,7 +773,7 @@ function PhotoView({
       <div inert={editorOpen} className="viewer-area" {...handlers}>
         {fallbackImage && (!missing || savedFrame) && (
           <img
-            className="viewer-image transition-opacity data-[ready=true]:opacity-0"
+            className="viewer-image data-[ready=true]:opacity-0"
             style={imageStyle}
             data-ready={previewState.ready}
             src={fallbackImage}
@@ -754,11 +792,7 @@ function PhotoView({
         )}
         {previewImage && (
           <img
-            className={
-              openedWithSavedFrame
-                ? 'viewer-image'
-                : 'viewer-image opacity-0 transition-opacity data-[ready=true]:opacity-100'
-            }
+            className={openedWithSavedFrame ? 'viewer-image' : 'viewer-image opacity-0 data-[ready=true]:opacity-100'}
             style={imageStyle}
             data-ready={previewState.ready}
             src={previewImage}
@@ -798,9 +832,10 @@ function PhotoView({
             </span>
           )}
         </div>
-        {!ready && !missing && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />}
+        {(leaving || (!waiting && !ready && !missing)) && <PhotoLoadingIndicator />}
         <button
           className={button + ' ms-auto'}
+          inert={leaving}
           onClick={toggleZoom}
           aria-label={t(zoomed ? 'ui.bottomBar.zoomLabelReset' : 'modals.transform.zoomInTooltip')}
         >
@@ -809,6 +844,7 @@ function PhotoView({
         {onStack && !stack && (
           <button
             className={button}
+            inert={leaving}
             disabled={loadingStack}
             aria-label={t('mobile.versions.stack')}
             onClick={() => void showStack()}
@@ -818,6 +854,7 @@ function PhotoView({
         )}
         <button
           className={button}
+          inert={leaving}
           aria-expanded={info}
           onClick={() => setInfo(!info)}
           aria-label={t('editor.metadata.title')}
@@ -929,7 +966,8 @@ function PhotoView({
       {!editorOpen && (
         <div
           className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
-          inert={downloading || info}
+          inert={downloading || info || leaving}
+          aria-disabled={leaving}
         >
           {stack && !review.active && (
             <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">

@@ -59,8 +59,8 @@ export function usePhotoValues<Status>(
     };
   }, [scope, photos, offline, values, writing]);
 
-  const busy = writing || photos.some(({ id }) => !values.has(id));
-  return { values, setValues, writing, setWriting, busy };
+  const reading = photos.some(({ id }) => !values.has(id));
+  return { values, setValues, writing, setWriting, reading, busy: writing || reading };
 }
 
 const store = 'changes';

@@ -11,7 +11,7 @@ export interface Review {
   rating: Ratings;
   toggle: () => void;
   toggleAuto: () => void;
-  advance: () => void;
+  advance?: () => void;
   choose: (photo: Photo) => void;
   scope: string;
   offline?: boolean;
@@ -62,7 +62,7 @@ export function RatingFeedback({
 
 function RatingMark({ value }: { value?: Rating }) {
   const label = useRatingLabel();
-  if (value === undefined) return null;
+  if (value === undefined) return <Star aria-hidden size={16} />;
   const Icon = value === -1 ? Flag : Star;
   return (
     <span role="img" aria-label={label(value)} className="flex items-center gap-1">
@@ -86,6 +86,7 @@ export function Stars({ rating, rate }: StarProps) {
           key={count}
           className="grid min-h-touch w-[52px] place-items-center"
           aria-pressed={rating.value === count}
+          aria-busy={rating.reading}
           aria-label={label(count)}
           disabled={rating.disabled}
           onClick={() => rate(rating.value === count ? 0 : count)}

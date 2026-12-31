@@ -19,7 +19,7 @@ function installBackend(offline = false) {
     thumbhash: id === 'c' ? 'G502RycI9wiIh4hwj3CI+AiIgIAICIgA' : null,
   }));
   window.pending = [];
-  window.ratings = JSON.parse(localStorage.getItem('ratings') ?? '{}');
+  window.ratings ??= JSON.parse(localStorage.getItem('ratings') ?? '{}');
   window.ratingWrites = [];
   window.favorites = new Set();
   window.favoriteCalls = [];
@@ -56,6 +56,9 @@ function installBackend(offline = false) {
           return { items: args.albumId === 'travel' || args.search?.value === 'lake' ? [items[1]] : [], more: false };
         case 'mobile_immich_rating': {
           const { scope, assetId, rating } = args;
+          if (window.holdDetails === assetId && rating === undefined) {
+            await new Promise((resolve) => (window.finishRatingRead = resolve));
+          }
           if (window.ratingReadError) throw window.ratingReadError;
           if (rating !== undefined) {
             window.ratingWrites.push([scope, assetId, rating]);
@@ -72,6 +75,9 @@ function installBackend(offline = false) {
         case 'mobile_immich_favorite': {
           const { scope, assetId, favorite } = args;
           window.favoriteCalls.push([scope, assetId, favorite ?? null]);
+          if (window.holdDetails === assetId && favorite === undefined) {
+            await new Promise((resolve) => (window.finishFavoriteRead = resolve));
+          }
           if (favorite === undefined && window.readError) throw window.readError;
           if (favorite !== undefined) {
             if (window.writeError) throw window.writeError;
@@ -115,6 +121,9 @@ function installBackend(offline = false) {
         // Fall through and generate a valid preview.
         case 'mobile_immich_thumbnail': {
           if (window.corrupt && (args.preview || args.assetId === 'c')) return new ArrayBuffer(4);
+          if (window.holdPhoto && window.holdPhoto === args.assetId) {
+            await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
+          }
           if (args.preview) {
             window.previews.push(args.assetId);
             if (window.missingPreview) throw 'offline';
@@ -480,6 +489,124 @@ async function openNarrowViewer(t, offline, setup) {
   await page.getByRole('button', { name: 'b.jpg', exact: true }).click();
   return { page, dialog: page.getByRole('dialog') };
 }
+
+async function swipePhoto(page, dx) {
+  await page.mouse.move(160, 250);
+  await page.mouse.down();
+  await page.mouse.move(160 + dx, 250);
+  await page.mouse.up();
+}
+
+function releasePhoto() {
+  window.holdPhoto = undefined;
+  for (const request of window.delayed.values()) request.resolve();
+}
+
+test('the header only shows a spinner when the photo takes a while to open', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdPhoto = 'b';
+  });
+  const spinner = dialog.locator('.viewer-header .animate-spin');
+  await dialog.waitFor();
+  assert.equal(await spinner.count(), 0);
+  await spinner.waitFor();
+  await page.evaluate(releasePhoto);
+  await dialog.getByAltText('b.jpg').waitFor();
+  assert.equal(await spinner.count(), 0);
+});
+
+test('swiping keeps the photo and its controls together until the next image loads', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdPhoto = 'c';
+    window.ratings = { b: 4, c: 2 };
+  });
+  const favorite = dialog.getByRole('button', { name: 'Favorite' });
+  await favorite.click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  await dialog.getByRole('img', { name: '4 Stars' }).waitFor();
+  await dialog.getByAltText('b.jpg').waitFor();
+  await swipePhoto(page, -100);
+  await page.waitForFunction(() => window.favoriteCalls.some(([, id]) => id === 'c'));
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+  assert.ok(await dialog.getByRole('img', { name: '4 Stars' }).isVisible());
+  assert.ok(await dialog.getByText('Travel', { exact: true }).isVisible());
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 128, 0]);
+  assert.equal(await dialog.locator('.animate-spin').count(), 0);
+  await page.evaluate(releasePhoto);
+  await dialog.getByAltText('c.jpg').waitFor();
+  await dialog.getByRole('img', { name: '2 Stars' }).waitFor();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false }).click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['b', 'c']);
+});
+
+test('swipes keep an opaque image, five shortcuts and the rating visible in every frame', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.delayNeighbors = true;
+  });
+  await dialog.getByAltText('b.jpg').waitFor();
+  await dialog.getByRole('img', { name: 'No Rating' }).waitFor();
+  await page.evaluate(() => {
+    window.badFrames = [];
+    function sample() {
+      const viewer = document.querySelector('dialog.photo-screen[open]');
+      const image =
+        viewer &&
+        [...viewer.querySelectorAll('.viewer-area img')].some(
+          (img) => img.naturalWidth && getComputedStyle(img).opacity === '1',
+        );
+      const icons = viewer?.querySelectorAll('.immich-shortcuts button svg').length;
+      const star = !!viewer?.querySelector('.review-context > span svg, .review-context > svg');
+      const album = viewer?.querySelector('.review-context')?.textContent.includes('Travel');
+      const spinner = !!viewer?.querySelector('.animate-spin');
+      if (!image || icons !== 5 || !star || !album || spinner)
+        window.badFrames.push({ image, icons, star, album, spinner });
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+  await swipePhoto(page, -100);
+  await page.getByRole('dialog', { name: 'c.jpg' }).waitFor();
+  await page.evaluate(() => {
+    window.delayNeighbors = false;
+    for (const request of window.delayed.values()) request.resolve();
+  });
+  await dialog.getByAltText('c.jpg').waitFor();
+  for (const name of ['b.jpg', 'a.jpg']) {
+    await swipePhoto(page, 100);
+    await dialog.getByAltText(name).waitFor();
+  }
+  assert.deepEqual(await page.evaluate(() => window.badFrames), []);
+});
+
+test('slow metadata keeps the heart and stars visible without authorizing a write', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdDetails = 'c';
+    window.cachedFavorite = true;
+    window.cachedRating = 3;
+  });
+  const favorite = dialog.getByRole('button', { name: 'Favorite' });
+  const rate = dialog.getByRole('button', { name: 'Rate', exact: true });
+  await dialog.getByRole('img', { name: 'No Rating' }).waitFor();
+  await dialog.getByAltText('b.jpg').waitFor();
+  await swipePhoto(page, -100);
+  await dialog.getByAltText('c.jpg').waitFor();
+  await page.waitForFunction(() => window.finishFavoriteRead && window.finishRatingRead);
+  assert.equal(await dialog.locator('.animate-spin').count(), 0);
+  assert.ok(await favorite.isDisabled());
+  assert.ok(await rate.isDisabled());
+  assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+  assert.ok(await dialog.getByRole('img', { name: '3 Stars' }).isVisible());
+  await page.evaluate(() => {
+    window.finishFavoriteRead();
+    window.finishRatingRead();
+  });
+  await dialog.getByRole('img', { name: 'No Rating' }).waitFor();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: false, disabled: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), []);
+});
 
 test('choosing a stack original preserves the open search and the fitted preview', async (t) => {
   const { page } = await openNarrowViewer(t, false);
@@ -1123,6 +1250,24 @@ test('review follows the filmstrip, advances once, undoes on the rated photo and
     ['photos', 'b', 5],
     ['photos', 'c', -1],
   ]);
+});
+
+test('a late rating cannot advance while a manually selected photo is still loading', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdPhoto = 'a';
+    window.holdDetails = 'a';
+    window.delayRating = true;
+  });
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await dialog.getByRole('button', { name: '4 Stars' }).click();
+  await page.waitForFunction(() => window.finishRating);
+  await swipePhoto(page, 100);
+  await page.waitForFunction(() => window.pending.some(({ id }) => id === 'a'));
+  await page.evaluate(() => window.finishRating());
+  await page.waitForFunction(() => window.finishRatingRead || window.pending.some(({ id }) => id === 'c'));
+  await page.evaluate(releasePhoto);
+  await dialog.getByRole('status').filter({ hasText: 'b.jpg' }).waitFor();
+  assert.equal(await dialog.getAttribute('aria-label'), 'a.jpg');
 });
 
 test('failed ratings stay put and a late response never advances past a manual swipe', async (t) => {

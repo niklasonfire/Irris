@@ -3,10 +3,16 @@ import { createContext, useContext, type RefObject, useLayoutEffect, useMemo, us
 import { useTranslation } from 'react-i18next';
 import { displayLocal, type GalleryItem } from './gallery';
 import { ImmichActions } from './ImmichActions';
-import type { SelectionTools } from './SelectionTools';
+import { selectionName, type SelectionTools } from './SelectionTools';
 import { useSelectionGesture } from './useSelectionGesture';
 
 export const SelectionMode = createContext<(selecting: boolean) => void>(() => {});
+
+// The visible source stays selected if a late checksum invalidates a
+// provisional camera match. Never transfer its selection to another photo.
+function selectionKey(item: GalleryItem) {
+  return displayLocal(item)?.path ?? item.key;
+}
 
 function remoteTarget(item: GalleryItem) {
   return item.uncertainMatch ? [] : (item.remote ?? []);
@@ -23,8 +29,9 @@ export function useImmichSelection(
   const selecting = !!picked;
   const items = useMemo(() => Array.from(days.values()).flat(), [days]);
   const available = useMemo(() => items.flatMap(remoteTarget), [items]);
-  const enteringSelection = useSelectionGesture(grid, items, picked, setPicked);
-  const selectedItems = useMemo(() => items.filter(({ key }) => picked?.has(key)), [items, picked]);
+  const keys = useMemo(() => items.map(selectionKey), [items]);
+  const enteringSelection = useSelectionGesture(grid, keys, picked, setPicked);
+  const selectedItems = useMemo(() => items.filter((item) => picked?.has(selectionKey(item))), [items, picked]);
   const photos = useMemo(() => selectedItems.flatMap(remoteTarget), [selectedItems]);
   if (picked && (!items.length || (picked.size && !selectedItems.length))) setPicked(undefined);
 
@@ -52,17 +59,20 @@ export function useImmichSelection(
   return {
     selecting,
     available,
+    selectionKey,
     hideControls: selecting && !enteringSelection,
     header: selecting && (
       <div className="screen-header">
         <button className="icon-button" aria-label={t('video.nesting.back')} onClick={() => setPicked(undefined)}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
-        <h2 className="flex-1 truncate">{t('mobile.selection.count', { number: selectedItems.length })}</h2>
+        <h2 className="flex-1 truncate font-semibold">
+          {t('mobile.selection.count', { number: selectedItems.length })}
+        </h2>
         <button
           className="mode-button"
           aria-label={t(all ? 'library.header.deselectAll' : 'library.header.selectAll')}
-          onClick={() => setPicked(new Set(all ? [] : items.map(({ key }) => key)))}
+          onClick={() => setPicked(new Set(all ? [] : keys))}
         >
           {t(all ? 'library.culling.none' : 'video.mediaPool.all')}
         </button>
@@ -70,17 +80,13 @@ export function useImmichSelection(
     ),
     tile(item: GalleryItem) {
       if (!picked) return null;
-      const { key } = item;
-      const path = displayLocal(item)?.path;
-      const name = path
-        ? (local?.devices?.get(path)?.name ?? path.slice(path.lastIndexOf('/') + 1))
-        : item.remote?.originalFileName;
+      const key = selectionKey(item);
       const selected = picked.has(key);
       const Mark = selected ? CircleCheck : Circle;
       return (
         <button
           aria-pressed={selected}
-          aria-label={name}
+          aria-label={selectionName(item, local)}
           className="absolute inset-0 rounded-none bg-transparent [-webkit-tap-highlight-color:transparent] aria-pressed:outline-3 aria-pressed:-outline-offset-3 aria-pressed:outline-marker"
           onClick={() => {
             const next = new Set(picked);

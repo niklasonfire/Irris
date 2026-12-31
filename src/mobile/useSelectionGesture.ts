@@ -1,5 +1,4 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
-import type { GalleryItem } from './gallery';
 
 interface Range {
   start: string;
@@ -13,12 +12,12 @@ function selectableTile(target: EventTarget | null) {
 
 export function useSelectionGesture(
   grid: RefObject<HTMLDivElement | null>,
-  photos: GalleryItem[],
+  keys: string[],
   picked: Set<string> | undefined,
   setPicked: (next?: Set<string>) => void,
 ) {
   const [entering, setEntering] = useState(false);
-  const positions = useMemo(() => new Map(photos.map(({ key }, index) => [key, index])), [photos]);
+  const positions = useMemo(() => new Map(keys.map((key, index) => [key, index])), [keys]);
   const currentPicks = useEffectEvent(() => picked);
   const begin = useEffectEvent((start: string) => {
     if (!positions.has(start)) return;
@@ -33,8 +32,8 @@ export function useSelectionGesture(
     // Always reconstruct from the original picks, including when reversing past the start.
     const next = new Set(before);
     for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-      if (before?.has(start)) next.delete(photos[i].key);
-      else next.add(photos[i].key);
+      if (before?.has(start)) next.delete(keys[i]);
+      else next.add(keys[i]);
     }
     setPicked(next);
   });

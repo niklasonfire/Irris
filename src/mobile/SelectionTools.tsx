@@ -1,6 +1,6 @@
-import { MAX_BURST_FRAMES, type MergeKind } from '@rapidraw/types/library';
+import { MAX_BURST_FRAMES, type ImageFile, type MergeKind } from '@rapidraw/types/library';
 import { CloudUpload, Combine, Grid2X2 } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
@@ -9,10 +9,18 @@ import { ActionMenu } from './ImmichActionUI';
 export interface SelectionTools {
   devices?: ReadonlyMap<string, DevicePhoto>;
   unavailable?: Set<string>;
+  tile?: (image: ImageFile) => ReactNode;
   actions: {
     upload?: (paths: string[]) => void;
     compose: (kind: MergeKind | 'collage', paths: string[], finish: () => void) => void;
   };
+}
+
+export function selectionName(item: GalleryItem, local?: SelectionTools) {
+  const path = displayLocal(item)?.path;
+  return path
+    ? (local?.devices?.get(path)?.name ?? path.slice(path.lastIndexOf('/') + 1))
+    : item.remote?.originalFileName;
 }
 
 const merges = [
@@ -33,11 +41,12 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
     if (!file || file.is_offline || local.unavailable?.has(file.path)) return [];
     const path = file.path;
     const device = local.devices?.get(path);
-    const name = device?.name ?? path.slice(path.lastIndexOf('/') + 1);
+    const name = selectionName(item, local);
     const original = !item.cloud && !item.uncertainMatch && !file.is_virtual_copy && !path.includes('?vc=');
-    return [{ path, name, original }];
+    return [{ path, name, original, redacted: device?.original === false }];
   });
   const originals = sources.filter(({ original }) => original);
+  const needsAccess = originals.some(({ redacted }) => redacted);
   const close = () => setDialog(undefined);
   const targets = dialog === 'upload' ? originals : sources;
   const paths = targets.map(({ path }) => path);
@@ -55,7 +64,13 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
   };
   const actions = [];
   if (upload && originals.length)
-    actions.push({ label: labels.upload, detail: uploadDetail, icon: CloudUpload, run: () => setDialog('upload') });
+    actions.push({
+      label: labels.upload,
+      detail: needsAccess ? t('mobile.device.original') : uploadDetail,
+      disabled: needsAccess,
+      icon: CloudUpload,
+      run: () => setDialog('upload'),
+    });
   if (sources.length) {
     actions.push({
       label: labels.collage,
@@ -106,11 +121,11 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
               ))}
             </ul>
             <button
-              className="primary-button"
+              className="primary-button bg-marker font-semibold text-canvas"
               disabled={!paths.length || (dialog === 'collage' && paths.length > 9)}
               onClick={() => {
                 if (dialog === 'upload') {
-                  if (!upload) return;
+                  if (!upload || needsAccess) return;
                   finish();
                   upload(paths);
                 } else if (dialog === 'merge') setDialog('choose');

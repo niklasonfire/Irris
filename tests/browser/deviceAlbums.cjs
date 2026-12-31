@@ -509,3 +509,37 @@ test('device composition uses a temporary copy only for the open tool and handle
   await page.getByRole('alert').waitFor();
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });
+
+test('a provisional device selection stays on the phone photo after its checksum disproves the match', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.holdScan = true;
+    window.cameraChecksum = 'c'.repeat(40);
+    document.addEventListener(
+      'readystatechange',
+      () => {
+        Object.assign(window.photos[0], {
+          name: 'cloud.jpg',
+          taken: Date.parse('2026-01-01T10:00:00Z'),
+          width: 4000,
+          height: 3000,
+          original: true,
+        });
+      },
+      { once: true },
+    );
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.waitForFunction(() => !!window.finishScan);
+  const remote = page.locator('[data-remote="one"]');
+  await remote.getByRole('button', { name: 'cloud.jpg' }).press('Shift+Space');
+  await page.getByText('1 selected').waitFor();
+  await page.evaluate(() => window.finishScan());
+  const local = page.locator('[data-key="device:1:1"]');
+  await local.getByRole('button', { pressed: true }).waitFor();
+  await remote.getByRole('button', { pressed: false }).waitFor();
+  await page.getByRole('button', { name: 'Favorite', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Only on device' }).waitFor();
+  assert.equal(await page.evaluate(() => window.favorite), undefined);
+});

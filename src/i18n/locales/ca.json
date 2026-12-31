@@ -45,6 +45,15 @@
       "unauthorized": "Comprova la clau API.",
       "version": "Cal Immich 2.5.0 o posterior."
     },
+    "deviceAlbums": {
+      "title": "En aquest dispositiu",
+      "manage": "Gestiona els àlbums visibles",
+      "hint": "Obre un àlbum o tria quins àlbums del dispositiu apareixen a «Fotos».",
+      "show": "Mostra a «Fotos»",
+      "hidden": "Els àlbums ocults continuen disponibles aquí. Els fitxers del telèfon no es modifiquen.",
+      "connect": "Connecta amb Immich",
+      "connectHint": "Fes servir els àlbums i puja fotos."
+    },
     "device": {
       "title": "Àlbums del dispositiu",
       "access": "Permet l’accés a les fotos",

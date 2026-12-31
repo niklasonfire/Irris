@@ -45,6 +45,15 @@
       "unauthorized": "Patikrinkite API raktą.",
       "version": "Reikia „Immich“ 2.5.0 ar naujesnės versijos."
     },
+    "deviceAlbums": {
+      "title": "Šiame įrenginyje",
+      "manage": "Tvarkyti matomus albumus",
+      "hint": "Atverkite albumą arba pasirinkite, kurie įrenginio albumai rodomi skiltyje „Nuotraukos“.",
+      "show": "Rodyti skiltyje „Nuotraukos“",
+      "hidden": "Paslėptus albumus čia vis tiek galėsite atverti. Failai telefone nepasikeis.",
+      "connect": "Prisijungti prie „Immich“",
+      "connectHint": "Naudokite albumus ir įkelkite nuotraukas."
+    },
     "device": {
       "title": "Įrenginio albumai",
       "access": "Leisti pasiekti nuotraukas",

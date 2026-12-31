@@ -45,6 +45,15 @@
       "unauthorized": "Zkontrolujte klíč API.",
       "version": "Vyžaduje Immich 2.5.0 nebo novější."
     },
+    "deviceAlbums": {
+      "title": "Na tomto zařízení",
+      "manage": "Spravovat viditelná alba",
+      "hint": "Otevřete album nebo vyberte, která alba ze zařízení se zobrazí v části „Fotografie“.",
+      "show": "Zobrazit v části „Fotografie“",
+      "hidden": "Skrytá alba budou nadále dostupná zde. Soubory v telefonu se nezmění.",
+      "connect": "Připojit k Immich",
+      "connectHint": "Používejte alba a nahrávejte fotky."
+    },
     "device": {
       "title": "Alba v zařízení",
       "access": "Povolit přístup k fotkám",

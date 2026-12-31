@@ -45,6 +45,15 @@
       "unauthorized": "Verifica la chiave API.",
       "version": "Richiede Immich 2.5.0 o successivo."
     },
+    "deviceAlbums": {
+      "title": "Su questo dispositivo",
+      "manage": "Gestisci album visibili",
+      "hint": "Apri un album o scegli quali album del dispositivo mostrare in «Foto».",
+      "show": "Mostra in «Foto»",
+      "hidden": "Gli album nascosti restano disponibili qui. I file sul telefono non vengono modificati.",
+      "connect": "Connetti a Immich",
+      "connectHint": "Usa gli album e carica le foto."
+    },
     "device": {
       "title": "Album del dispositivo",
       "access": "Consenti accesso alle foto",

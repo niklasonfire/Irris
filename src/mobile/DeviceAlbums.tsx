@@ -58,16 +58,24 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
     [albums, opened],
   );
   const [requesting, setRequesting] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [revision, setRevision] = useState(0);
 
   const enabled = browse || !!requested.length;
   useEffect(() => {
-    if (!enabled || requesting) return;
+    if (!enabled || requesting) {
+      // No resume listener while idle or inside the Android permission picker.
+      // Discard covers too, so access must be revalidated before the next display.
+      setSnapshot(undefined);
+      setListed(undefined);
+      return;
+    }
     let current = true;
     function resume() {
       if (document.hidden) {
         current = false;
         setSnapshot(undefined);
+        setListed(undefined);
       } else setRevision((value) => value + 1);
     }
     document.addEventListener('visibilitychange', resume);
@@ -141,7 +149,7 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
     setChecksums(Object.fromEntries(cache));
     async function scan() {
       if (!photos.size) return;
-      if (!cache.size) {
+      if (cache.size < photos.size) {
         const saved = await savedHashes().catch(() => undefined);
         if (!current) return;
         for (const [path, hash] of saved ?? []) if (photos.has(path)) cache.set(path, hash);
@@ -186,7 +194,7 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
     }));
   const loading = listed !== requested;
   const notice =
-    !snapshot && loading ? (
+    loading && (!snapshot || (opened && !albumImages.length)) ? (
       <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto my-6 animate-spin text-accent" />
     ) : (
       <div className="px-gutter text-sm text-muted">
@@ -206,8 +214,13 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
 
   function toggle(id: string) {
     const next = albums.includes(id) ? albums.filter((entry) => entry !== id) : [...albums, id];
-    localStorage.setItem(storage, JSON.stringify(next));
-    setAlbums(next);
+    try {
+      localStorage.setItem(storage, JSON.stringify(next));
+      setAlbums(next);
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
   }
   const manager = (
     <div className="pb-gutter leading-normal [overflow-wrap:anywhere]">
@@ -241,6 +254,11 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
               <SettingSwitch key={id} title={title} checked={albums.includes(id)} onChange={() => toggle(id)} />
             ))}
           </div>
+          {saveFailed && (
+            <p role="alert" className="px-gutter text-sm text-error">
+              {t('mobile.album.storage')}
+            </p>
+          )}
           <p className="p-gutter text-[0.875rem] text-muted">{t('mobile.deviceAlbums.hidden')}</p>
         </>
       )}

@@ -580,14 +580,14 @@ export function ImmichLibrary({
                   </button>
                 )}
                 {local && <div inert={selection.selecting}>{!selection.hideControls && local.toolbar}</div>}
-                {photos && !items.length && !local?.scanning && (
+                {(photos || (collection && !result.more && !failed)) && !items.length && !local?.scanning && (
                   <div className="grid justify-items-center gap-3 px-8 py-16 text-center">
                     <Images className="text-muted" size={40} />
                     <h2 className="text-[1.06rem] font-semibold">{t('mobile.emptyCollection.title')}</h2>
                     <p className="text-sm text-muted">{t('mobile.emptyCollection.hint')}</p>
                   </div>
                 )}
-                {!photos && !items.length && !result.more && (!local || local.images) && (
+                {!photos && !collection && !items.length && !result.more && (!local || local.images) && (
                   <p className="p-gutter text-muted">
                     {t(
                       search

@@ -41,7 +41,7 @@ function installBackend() {
             sessionStorage.setItem(path, 'received');
             // The server received the second original. Kill the client before confirmation.
             if (path === 'lost.jpg') return new Promise(() => {});
-            if (path === 'failed.dng') throw 'invalid';
+            if (path === 'failed.dng') throw 'changed';
           }
           return { existing, photo: { id: path, originalFileName: path, version: '1' } };
         }
@@ -101,6 +101,8 @@ test('Transfers resumes after restart, isolates accounts and retries only missin
   await open();
   await page.evaluate(() => window.changeWifi(true));
   await text('Eine Bestätigung fehlt');
+  await text('failed.dng wurde nicht bestätigt.');
+  assert.equal(await page.getByText(/Änderungen werden nur in der lokalen Kopie/).count(), 0);
   await tap('Erneut versuchen');
   await text('Upload bestätigt');
   assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem('checks'))), [

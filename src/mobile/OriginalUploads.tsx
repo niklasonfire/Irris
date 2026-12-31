@@ -19,7 +19,6 @@ import { pickUploadSource } from './uploadSource';
 import { AlbumTargetPicker } from './AlbumPicker';
 import { connectionMessage } from './immichMutations';
 import { SettingSwitch } from './SettingSwitch';
-import { syncError } from './ImmichConflict';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
 import {
@@ -389,7 +388,7 @@ export function UploadDetails({
                       {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
                       {row.error === 'permission'
                         ? t('mobile.device.original')
-                        : syncError(row.error) && t(syncError(row.error)!)}
+                        : connectionMessage(row.error) && t(connectionMessage(row.error)!)}
                       {failed.length > 1 && (
                         <button className="block text-error" onClick={() => void queue.retry(row.path)}>
                           {t('ui.errors.retry')}

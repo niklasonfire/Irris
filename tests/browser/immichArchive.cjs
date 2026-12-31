@@ -159,6 +159,7 @@ test('archive survives an offline restart, syncs and returns the last photo to t
   await tap('More');
   await tap('Unarchive');
   await button('a.jpg').waitFor({ state: 'hidden' });
+  await page.getByText('No photos to show.').filter({ visible: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [
     ['photos', 'a', true],
     ['photos', 'a', false],
@@ -188,6 +189,7 @@ test('trash names the Immich target, waits for confirmation and restores only th
   await tap('a.jpg');
   await tap('Restore');
   await button('a.jpg').waitFor({ state: 'hidden' });
+  await page.getByText('No photos to show.').filter({ visible: true }).waitFor();
   await page.evaluate(() => window.__handleAndroidBack());
   await button('Trash').getByText('0', { exact: true }).waitFor();
   await tap('Photos');

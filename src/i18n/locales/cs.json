@@ -62,6 +62,15 @@
       "unauthorized": "Zkontrolujte klíč API.",
       "version": "Vyžaduje Immich 2.5.0 nebo novější."
     },
+    "removable": {
+      "detected": "Zjištěna SD karta",
+      "shot": "{{number}} snímek",
+      "shots": "Snímky: {{number}}",
+      "choose": "Vložte kartu zpět nebo vyberte jinou složku.",
+      "again": "Vložte SD kartu zpět",
+      "resume": "Přenos se automaticky obnoví.",
+      "removed": "SD karta vyjmuta"
+    },
     "deviceAlbums": {
       "title": "Na tomto zařízení",
       "manage": "Spravovat viditelná alba",

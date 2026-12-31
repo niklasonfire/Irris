@@ -13,6 +13,7 @@ import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
 import { useRecentEdits, recentItems } from './recentEdits';
 import { PhotoUpload } from './PhotoUpload';
+import type { UploadCard } from './uploadSource';
 import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
@@ -74,6 +75,7 @@ export default function MobileApp() {
   const recent = useRecentEdits(timeline?.scope);
   const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
   const [jobId, setJobId] = useState<string>();
+  const [uploadCard, setUploadCard] = useState<UploadCard>();
   const transfer = jobs.find((job) => job.id === jobId);
   const pending = jobs.filter((job) => !jobDone(job)).length;
 
@@ -111,10 +113,11 @@ export default function MobileApp() {
     setLibrary((pages) => pages.slice(0, -1));
   }
 
-  function openPage(next: Page) {
+  function openPage(next: Page, card?: UploadCard) {
     navigation.current++;
     setMenu(false);
     if (next === 'transfers' && page === 'transfer') return back();
+    if (next === 'upload' && !pages.includes(next)) setUploadCard(card);
     setPages((current) => [...current.filter((entry) => entry !== next), next]);
   }
 
@@ -437,7 +440,7 @@ export default function MobileApp() {
           </section>
         )}
         {pages.filter((entry) => typeof entry === 'string' && entry !== 'devices' && entry !== 'recent').map((entry) => entry === 'upload' && uploads ? (
-          <PhotoUpload key={uploads.scope} active={entry === page} back={back} />
+          <PhotoUpload key={uploads.scope} active={entry === page} back={back} initialCard={uploadCard} />
         ) : (
           <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
             {entry === 'upload' && (!timeline ? connectPrompt : loadFailed ? (

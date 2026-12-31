@@ -62,6 +62,15 @@
       "unauthorized": "Comprova la clau API.",
       "version": "Cal Immich 2.5.0 o posterior."
     },
+    "removable": {
+      "detected": "S’ha detectat una targeta SD",
+      "shot": "{{number}} captura",
+      "shots": "{{number}} captures",
+      "choose": "Torna a inserir la targeta o tria una altra carpeta.",
+      "again": "Torna a inserir la targeta SD",
+      "resume": "La transferència es reprendrà automàticament.",
+      "removed": "S’ha extret la targeta SD"
+    },
     "deviceAlbums": {
       "title": "En aquest dispositiu",
       "manage": "Gestiona els àlbums visibles",

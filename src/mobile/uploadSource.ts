@@ -1,7 +1,8 @@
 import { v4 as uuid } from 'uuid';
 import { invoke } from '@tauri-apps/api/core';
 
-export type UploadSource = { tree: string; name: string; card: boolean };
+export type UploadSource = { tree: string; name: string; card: boolean; volume?: string };
+export type UploadCard = { volume: string; sources: UploadSource[] };
 export type SourceFile = {
   path: string;
   folder: string;
@@ -12,8 +13,8 @@ export type SourceFile = {
   unreadable?: boolean;
 };
 
-export function pickUploadSource() {
-  return invoke<UploadSource | null>('mobile_pick_upload_source');
+export function pickUploadSource(volume?: string) {
+  return invoke<UploadSource | null>('mobile_pick_upload_source', { volume });
 }
 
 export async function* sourceFiles({ tree }: UploadSource): AsyncGenerator<SourceFile[]> {

@@ -62,6 +62,15 @@
       "unauthorized": "Check your API key.",
       "version": "Requires Immich 2.5.0 or later."
     },
+    "removable": {
+      "detected": "SD card detected",
+      "shot": "{{number}} shot",
+      "shots": "{{number}} shots",
+      "choose": "Reinsert the card or choose another folder.",
+      "again": "Reinsert the SD card",
+      "resume": "The transfer will resume automatically.",
+      "removed": "SD card removed"
+    },
     "deviceAlbums": {
       "title": "On this device",
       "manage": "Manage visible albums",

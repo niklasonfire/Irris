@@ -62,6 +62,15 @@
       "unauthorized": "Prüfe deinen API-Schlüssel.",
       "version": "Immich 2.5.0 oder neuer erforderlich."
     },
+    "removable": {
+      "detected": "SD-Karte erkannt",
+      "shot": "{{number}} Aufnahme",
+      "shots": "{{number}} Aufnahmen",
+      "choose": "Lege die Karte wieder ein oder wähle einen anderen Ordner.",
+      "again": "SD-Karte wieder einlegen",
+      "resume": "Danach geht es automatisch weiter.",
+      "removed": "SD-Karte entfernt"
+    },
     "deviceAlbums": {
       "title": "Auf diesem Gerät",
       "manage": "Sichtbare Alben verwalten",

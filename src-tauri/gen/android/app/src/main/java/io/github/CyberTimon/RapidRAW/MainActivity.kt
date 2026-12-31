@@ -1,5 +1,9 @@
 package io.github.CyberTimon.RapidRAW
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -10,6 +14,7 @@ import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,6 +23,14 @@ class MainActivity : TauriActivity() {
   // Match --color-panel behind the system navigation.
   private val safeMarginBackgroundColor = Color.rgb(28, 28, 28)
   private var webView: WebView? = null
+
+  private val mediaChanges = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = refreshCards()
+  }
+
+  private fun refreshCards() {
+    webView?.evaluateJavascript("window.dispatchEvent(new Event('irris-storage'))", null)
+  }
 
   private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
   private val changes = object : ConnectivityManager.NetworkCallback() {
@@ -41,9 +54,20 @@ class MainActivity : TauriActivity() {
   override fun onStart() {
     super.onStart()
     connectivity.registerDefaultNetworkCallback(changes)
+    val media = IntentFilter().apply {
+      addDataScheme("file")
+      addAction(Intent.ACTION_MEDIA_MOUNTED)
+      addAction(Intent.ACTION_MEDIA_EJECT)
+      addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+      addAction(Intent.ACTION_MEDIA_REMOVED)
+      addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+    }
+    ContextCompat.registerReceiver(this, mediaChanges, media, ContextCompat.RECEIVER_NOT_EXPORTED)
+    refreshCards()
   }
 
   override fun onStop() {
+    unregisterReceiver(mediaChanges)
     connectivity.unregisterNetworkCallback(changes)
     super.onStop()
   }

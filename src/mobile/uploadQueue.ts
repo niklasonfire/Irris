@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import type { UploadCard } from './uploadSource';
 
 type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
@@ -7,6 +8,7 @@ export type TransferOptions = {
   album?: AlbumTarget;
   source?: string;
   tree?: string;
+  volume?: string;
   cover?: string;
   card?: boolean;
   stage?: boolean;
@@ -80,6 +82,10 @@ export function needsCopy(job: UploadJob) {
   return job.stage && !job.items.every((item) => confirmed(item) || copied(item));
 }
 
+export function needsCard(job: UploadJob) {
+  return job.card && job.items.some((item) => !confirmed(item) && !item.copy);
+}
+
 export function createUploadQueue(upload: Upload, options: Options = {}) {
   function requeue(row: UploadItem): UploadItem {
     const next = { ...row, status: 'queued' as const };
@@ -100,6 +106,8 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     };
   });
   let network = options.network ?? 'wifi';
+  let cards: UploadCard[] | undefined;
+  let mounts = 0;
   let mobile = options.mobile ?? false;
   let running = false;
   let closed = false;
@@ -128,6 +136,19 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     return !job.paused && (network === 'wifi' || (network === 'mobile' && job.mobile));
   }
 
+  function access({ volume, tree }: { volume?: string; tree?: string }) {
+    if (!volume || !cards) return;
+    const mounted = cards.find((card) => card.volume === volume);
+    if (!mounted) return 'missing';
+    if (!mounted.sources.some((source) => source.tree === tree)) return 'permission';
+  }
+
+  function failure(job: UploadJob, path: string, reason: unknown, mounted: number): UploadItem {
+    // The card can return before the old provider read reports its failure.
+    if (reason === 'source' && job.volume && mounted !== mounts && !access(job)) return { path, status: 'queued' };
+    return { path, status: 'failed', error: String(reason) };
+  }
+
   function update(job: UploadJob, patch: Partial<UploadJob>, save = true) {
     if (closed) return;
     const index = jobs.findIndex(({ id }) => id === job.id);
@@ -150,6 +171,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       update(current, { items: current.items.with(index, next) }, save);
     };
     const { path } = item;
+    const mounted = mounts;
     if (!item.verifying) replace({ path, status: 'copying' }, false);
     try {
       const expected = item.copy ?? job.files?.[path]?.checksum;
@@ -158,7 +180,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       const current = jobs.find((entry) => entry.id === job.id)?.items.find((row) => row.path === path);
       if (current) replace({ ...(item.verifying ? current : item), copy, verifying: undefined });
     } catch (reason) {
-      replace({ path, status: 'failed', error: String(reason) });
+      replace(failure(job, path, reason, mounted));
     }
   }
 
@@ -222,13 +244,14 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           continue;
         }
         // A staged job never starts sending until every local file has been verified.
-        const job = jobs.find((job) =>
-          needsCopy(job)
+        const job = jobs.find((job) => {
+          if (needsCard(job) && job.volume && (!cards || access(job))) return false;
+          return needsCopy(job)
             ? !job.paused && job.items.some(needsStaging)
             : allowed(job) &&
-              (job.items.some(({ status }) => status === 'queued') ||
-                (job.album && !job.album.error && job.items.every(confirmed) && !jobDone(job))),
-        );
+                (job.items.some(({ status }) => status === 'queued') ||
+                  (job.album && !job.album.error && job.items.every(confirmed) && !jobDone(job)));
+        });
         if (!job) break;
         if (needsCopy(job)) {
           await stage(job, job.items.find(needsStaging)!);
@@ -239,6 +262,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           continue;
         }
         const { path, copy } = job.items.find(({ status }) => status === 'queued')!;
+        const mounted = mounts;
         const controller = new AbortController();
         active = { id: job.id, controller };
         const replace = (item: UploadItem) => {
@@ -268,7 +292,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           if (controller.signal.aborted || reason === 'wifi' || reason === 'disconnected') {
             replace({ path, status: 'queued' });
           } else {
-            replace({ path, status: 'failed', error: String(reason) });
+            replace(failure(job, path, reason, mounted));
           }
         } finally {
           active = undefined;
@@ -288,6 +312,21 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
 
   return {
     jobs: () => jobs,
+    access,
+    get cards() {
+      return cards;
+    },
+    mount(next: UploadCard[]) {
+      const restored = jobs.filter((job) => needsCard(job) && job.volume && (!cards || access(job)));
+      cards = next;
+      mounts++;
+      for (const job of restored) {
+        if (access(job) || !job.items.some((item) => item.error === 'source')) continue;
+        update(job, { items: job.items.map((row) => (row.error === 'source' ? requeue(row) : row)) });
+      }
+      notify();
+      return drain();
+    },
     items: () => jobs.flatMap((job) => job.items),
     get network() {
       return network;

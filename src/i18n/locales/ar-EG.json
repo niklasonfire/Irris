@@ -62,6 +62,15 @@
       "unauthorized": "تحقق من مفتاح API.",
       "version": "يتطلب Immich 2.5.0 أو أحدث."
     },
+    "removable": {
+      "detected": "تم اكتشاف بطاقة SD",
+      "shot": "{{number}} لقطة",
+      "shots": "{{number}} لقطات",
+      "choose": "أعِد إدخال البطاقة أو اختر مجلدًا آخر.",
+      "again": "أعِد إدخال بطاقة SD",
+      "resume": "سيُستأنف النقل تلقائيًا.",
+      "removed": "تمت إزالة بطاقة SD"
+    },
     "deviceAlbums": {
       "title": "على هذا الجهاز",
       "manage": "إدارة الألبومات الظاهرة",

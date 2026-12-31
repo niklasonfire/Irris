@@ -62,6 +62,15 @@
       "unauthorized": "Verifica la chiave API.",
       "version": "Richiede Immich 2.5.0 o successivo."
     },
+    "removable": {
+      "detected": "Scheda SD rilevata",
+      "shot": "{{number}} scatto",
+      "shots": "{{number}} scatti",
+      "choose": "Reinserisci la scheda o scegli un’altra cartella.",
+      "again": "Reinserisci la scheda SD",
+      "resume": "Il trasferimento riprenderà automaticamente.",
+      "removed": "Scheda SD rimossa"
+    },
     "deviceAlbums": {
       "title": "Su questo dispositivo",
       "manage": "Gestisci album visibili",

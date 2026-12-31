@@ -25,6 +25,7 @@ import {
   confirmed,
   copied,
   jobDone,
+  needsCard,
   needsCopy,
   type TransferOptions,
   type UploadItem,
@@ -132,6 +133,7 @@ function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
   if (jobDone(job)) return 'mobile.transfers.done';
   if (job.album?.error) return 'mobile.album.failed';
+  if (needsCard(job) && queue.access(job)) return 'mobile.transfers.missing';
   if (job.paused) return 'library.aiJobs.pausedItem';
   if (needsCopy(job)) {
     if (job.items.some((item) => !copied(item) && (item.verifying || item.status !== 'failed'))) {
@@ -262,14 +264,22 @@ export function UploadDetails({
   const copying = needsCopy(job);
   const failed = job.items.filter((row) => row.status === 'failed');
   const current = job.items.find((row) => row.status === 'uploading');
-  const missing = job.tree && failed.some((row) => row.error === 'source');
+  const access = queue.access(job);
+  const blocked = needsCard(job) && access;
+  const missing = blocked || (job.tree && failed.some((row) => row.error === 'source'));
+  const cardBusy =
+    job.stage && !copying && queue.jobs().some((other) => other.volume === job.volume && needsCard(other));
   async function restore() {
-    const source = await pickUploadSource().catch(() => null);
-    if (source && source.tree === job.tree) void queue.retryJob(job.id, 'source');
+    const source = await pickUploadSource(job.volume).catch(() => null);
+    if (!source || source.tree !== job.tree) return;
+    if (source.volume) await queue.refreshCards();
+    if (!blocked) void queue.retryJob(job.id, 'source');
   }
-  const stopped = copying
-    ? job.items.every((item) => copied(item) || (!item.verifying && item.status === 'failed'))
-    : !!job.album?.error || (count + failed.length === total && !uploaded);
+  const stopped =
+    !blocked &&
+    (copying
+      ? job.items.every((item) => copied(item) || (!item.verifying && item.status === 'failed'))
+      : !!job.album?.error || (count + failed.length === total && !uploaded));
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
   const detail = uploaded
@@ -308,11 +318,13 @@ export function UploadDetails({
                   detail={t(
                     !copying
                       ? 'mobile.cardCopy.complete'
-                      : stopped
-                        ? 'mobile.transfers.retry'
-                        : job.paused
-                          ? 'mobile.transfers.paused'
-                          : 'mobile.cardCopy.working',
+                      : blocked
+                        ? 'mobile.transfers.missing'
+                        : stopped
+                          ? 'mobile.transfers.retry'
+                          : job.paused
+                            ? 'mobile.transfers.paused'
+                            : 'mobile.cardCopy.working',
                   )}
                 />
               )}
@@ -354,17 +366,26 @@ export function UploadDetails({
           </details>
         </section>
         <div className="space-y-2.5">
-          {missing && (
+          {blocked === 'missing' ? (
             <TransferNote
-              Icon={TriangleAlert}
+              Icon={SdCard}
               tone="warn"
-              title={t('mobile.uploadSource.access')}
-              detail={
-                <button className="primary-button w-full" onClick={restore}>
-                  {t('library.splash.openFolder')}
-                </button>
-              }
+              title={t('mobile.removable.again')}
+              detail={t('mobile.removable.resume')}
             />
+          ) : (
+            missing && (
+              <TransferNote
+                Icon={TriangleAlert}
+                tone="warn"
+                title={t('mobile.uploadSource.access')}
+                detail={
+                  <button className="primary-button w-full" onClick={restore}>
+                    {t('library.splash.openFolder')}
+                  </button>
+                }
+              />
+            )
           )}
           {failed
             .filter((row) => !missing || row.error !== 'source')
@@ -426,10 +447,10 @@ export function UploadDetails({
               tone="success"
               detail={t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
             />
-          ) : job.stage && !copying && !queue.storageError ? (
+          ) : job.stage && !copying && !queue.storageError && !cardBusy ? (
             <TransferNote
               Icon={CheckCheck}
-              title={t('mobile.cardCopy.safe')}
+              title={t(access === 'missing' ? 'mobile.removable.removed' : 'mobile.cardCopy.safe')}
               tone="success"
               detail={t('mobile.cardCopy.saved', {
                 quantity: t(total === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number: total }),
@@ -437,7 +458,8 @@ export function UploadDetails({
             />
           ) : (
             job.card &&
-            !missing && (
+            !missing &&
+            access !== 'missing' && (
               <TransferNote
                 Icon={SdCard}
                 title={t('mobile.transfers.keep')}

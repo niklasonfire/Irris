@@ -2,7 +2,9 @@ import { v4 as uuid } from 'uuid';
 
 type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
+export type AlbumTarget = { id?: string; name: string; assets?: string[] };
 export type TransferOptions = {
+  album?: AlbumTarget;
   source?: string;
   tree?: string;
   cover?: string;
@@ -22,6 +24,7 @@ export type UploadItem = {
   assetId?: string;
 };
 export type UploadJob = TransferOptions & {
+  album?: AlbumTarget & { remaining?: string[]; error?: string; creating?: boolean };
   id: string;
   created: number;
   mobile: boolean;
@@ -38,6 +41,11 @@ type Upload = (
 
 interface Options {
   jobs?: UploadJob[];
+  album?: {
+    create: (name: string) => Promise<string>;
+    add: (id: string, assetId: string, signal: AbortSignal) => Promise<void>;
+    refresh?: () => void;
+  };
   stage?: (path: string, job: UploadJob) => Promise<string>;
   save?: (job: UploadJob) => Promise<void>;
   network?: Network;
@@ -58,6 +66,10 @@ export function reservedUploads(jobs: UploadJob[]) {
     }
   }
   return reserved;
+}
+
+export function jobDone(job: UploadJob) {
+  return job.items.every(confirmed) && (!job.album || job.album.remaining?.length === 0);
 }
 
 export function copied(item: UploadItem) {
@@ -149,6 +161,54 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     }
   }
 
+  async function assignAlbum(job: UploadJob) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    active = { id: job.id, controller };
+    let album = job.album!;
+    const save = async (patch: Partial<typeof album>) => {
+      album = { ...album, ...patch };
+      update(job, { album });
+      await writing;
+    };
+    try {
+      if (!options.album || job.items.some((row) => !row.assetId)) throw 'changed';
+      const assets = album.remaining ?? [
+        ...new Set([...(album.assets ?? []), ...job.items.map((row) => row.assetId!)]),
+      ];
+      if (!album.id) {
+        // A missing response cannot prove that a create failed. Persist intent first
+        // and let the user pick the server album if its ID was never received.
+        if (album.creating) throw 'unconfirmed';
+        await save({ creating: true });
+        if (signal.aborted) return save({ creating: false });
+        const id = await options.album.create(album.name);
+        if (!id) throw 'unconfirmed';
+        await save({ id, creating: false });
+      }
+      const remaining = new Set(assets);
+      let error: string | undefined;
+      for (const assetId of assets) {
+        if (signal.aborted) break;
+        try {
+          await options.album.add(album.id!, assetId, signal);
+          remaining.delete(assetId);
+          await save({ remaining: [...remaining] });
+        } catch (reason) {
+          if (signal.aborted) break;
+          error = String(reason);
+          if (error === 'offline' || error === 'unauthorized') break;
+        }
+      }
+      if (error) await save({ error });
+    } catch (reason) {
+      await save({ error: String(reason) });
+    } finally {
+      active = undefined;
+      options.album?.refresh?.();
+    }
+  }
+
   async function drain() {
     if (running) return writing;
     running = true;
@@ -164,11 +224,17 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         const job = jobs.find((job) =>
           needsCopy(job)
             ? !job.paused && job.items.some(needsStaging)
-            : allowed(job) && job.items.some(({ status }) => status === 'queued'),
+            : allowed(job) &&
+              (job.items.some(({ status }) => status === 'queued') ||
+                (job.album && !job.album.error && job.items.every(confirmed) && !jobDone(job))),
         );
         if (!job) break;
         if (needsCopy(job)) {
           await stage(job, job.items.find(needsStaging)!);
+          continue;
+        }
+        if (job.album && job.items.every(confirmed)) {
+          await assignAlbum(job);
           continue;
         }
         const { path, copy } = job.items.find(({ status }) => status === 'queued')!;
@@ -259,10 +325,16 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     },
     pause: (id: string, paused: boolean) => configure(id, { paused }),
     allowMobile: (id: string, mobile: boolean) => configure(id, { mobile }),
+    retryAlbum(id: string, target: AlbumTarget) {
+      const job = jobs.find((job) => job.id === id);
+      if (!job?.album?.creating || !job.album.error) return;
+      return configure(id, { album: { ...target, assets: job.album.assets } });
+    },
     retryJob(id: string, reason?: string) {
       const job = jobs.find((job) => job.id === id);
       if (!job) return;
       return configure(id, {
+        album: job.album && !reason ? { ...job.album, error: undefined } : job.album,
         items: job.items.map((row) =>
           row.status === 'failed' && (!reason || row.error === reason) ? requeue(row) : row,
         ),

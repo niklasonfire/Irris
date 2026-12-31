@@ -317,3 +317,117 @@ test('one account queues a source checksum only once, even through different gra
   await createUploadQueue(upload).add(['source:card'], { files: photos });
   assert.equal(calls.at(-1), 'source:card');
 });
+
+test('mixed album jobs persist the new album and retry only missing assignments after restart', async () => {
+  const calls = [];
+  let saved;
+  let denied = true;
+  const options = {
+    save: async (job) => {
+      saved = structuredClone(job);
+    },
+    album: {
+      create: async (name) => {
+        calls.push('create ' + name);
+        return 'trip';
+      },
+      add: async (id, assetId) => {
+        calls.push(id + ' ' + assetId);
+        if (assetId === '2' && denied) throw 'forbidden';
+      },
+    },
+  };
+  const upload = async (path) => {
+    calls.push('upload ' + path);
+    return { status: path === '9' ? 'existing' : 'uploaded', assetId: path };
+  };
+  const queue = createUploadQueue(upload, options);
+  await queue.add(['8', '9', '10'], {
+    album: { name: 'Trip', assets: ['1', '2', '3', '4', '5', '6', '7'] },
+  });
+  assert.deepEqual(calls, [
+    'upload 8',
+    'upload 9',
+    'upload 10',
+    'create Trip',
+    'trip 1',
+    'trip 2',
+    'trip 3',
+    'trip 4',
+    'trip 5',
+    'trip 6',
+    'trip 7',
+    'trip 8',
+    'trip 9',
+    'trip 10',
+  ]);
+  assert.equal(saved.album.error, 'forbidden');
+  assert.equal(saved.album.id, 'trip');
+  assert.deepEqual(saved.album.remaining, ['2']);
+  queue.clear();
+  calls.length = 0;
+  denied = false;
+  const resumed = createUploadQueue(upload, { ...options, jobs: [saved], network: 'offline' });
+  await resumed.retryJob(saved.id);
+  assert.deepEqual(calls, []);
+  await resumed.connection('wifi');
+  assert.deepEqual(calls, ['trip 2']);
+  assert.deepEqual(saved.album.remaining, []);
+  assert.equal(saved.album.error, undefined);
+});
+
+test('existing targets survive pauses during staged uploads and one asset is added only once', async () => {
+  const events = [];
+  const started = Promise.withResolvers();
+  const next = Promise.withResolvers();
+  const queue = createUploadQueue(
+    async (path) => {
+      events.push('upload ' + path);
+      return { status: 'existing', assetId: path === 'b' ? '1' : '2' };
+    },
+    {
+      stage: async (path) => 'checksum-' + path,
+      album: {
+        add: async (id, assetId) => {
+          events.push([id, assetId]);
+          started.resolve();
+          await next.promise;
+        },
+      },
+    },
+  );
+  const run = queue.add(['a', 'b', 'c'], { stage: true, album: { id: 'existing', name: 'Prints' } });
+  await started.promise;
+  const { id } = queue.jobs()[0];
+  await queue.pause(id, true);
+  next.resolve();
+  await run;
+  assert.deepEqual(events, ['upload a', 'upload b', 'upload c', ['existing', '2']]);
+  await queue.pause(id, false);
+  assert.deepEqual(events.slice(3), [
+    ['existing', '2'],
+    ['existing', '1'],
+  ]);
+});
+
+test('a lost create response requires explicit target selection and never triggers a second automatic create', async () => {
+  const events = [];
+  const options = {
+    album: {
+      create: async () => {
+        events.push('create');
+        throw 'offline';
+      },
+      add: async (id, assetId) => events.push([id, assetId]),
+    },
+  };
+  const upload = async () => ({ status: 'uploaded', assetId: 'original' });
+  const queue = createUploadQueue(upload, options);
+  await queue.add(['original.jpg'], { album: { name: 'Lost', assets: ['remote'] } });
+  const job = queue.jobs()[0];
+  const resumed = createUploadQueue(upload, { ...options, jobs: [job] });
+  await resumed.retryJob(job.id);
+  assert.deepEqual(events, ['create']);
+  await resumed.retryAlbum(job.id, { id: 'found', name: 'Lost' });
+  assert.deepEqual(events, ['create', ['found', 'remote'], ['found', 'original']]);
+});

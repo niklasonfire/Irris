@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createUploadQueue, type UploadJob } from './uploadQueue';
+import { transferAlbums } from './albumMembership';
 import type { Timeline } from './ImmichLibrary';
 import type { Photo } from './ImmichThumbnail';
 import type { Saved } from './ImmichViewer';
@@ -71,6 +72,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
     },
     {
       ...storage,
+      album: transferAlbums(scope),
       network: 'offline',
       mobile: localStorage.getItem(preference) === 'true',
       stage: (path, job) => {

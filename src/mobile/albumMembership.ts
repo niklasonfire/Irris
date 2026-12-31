@@ -15,6 +15,29 @@ const changes = createImmichMutation({
     invoke<boolean>('mobile_immich_membership', { scope, assetId, albumId, member }),
 });
 
+function createAlbum(scope: string, name: string) {
+  return invoke<Album>('mobile_immich_create_album', { scope, name });
+}
+
+function albumsChanged(scope: string) {
+  window.dispatchEvent(new CustomEvent('immich-albums-changed', { detail: { scope } }));
+}
+
+export function transferAlbums(scope: string) {
+  return {
+    create: async (name: string) => (await createAlbum(scope, name)).id,
+    async add(id: string, assetId: string, signal: AbortSignal) {
+      // A server-side duplicate or a lost response may already be a member.
+      const current = await invoke<Album[]>('mobile_immich_albums', { scope, assetId, offline: false });
+      signal.throwIfAborted();
+      if (current.some((album) => album.id === id)) return;
+      const result = await changes.write(scope, assetId, true, false, { target: id, knownValue: false });
+      if (result.pending) throw 'offline';
+    },
+    refresh: () => albumsChanged(scope),
+  };
+}
+
 export function useAlbumRevision(scope?: string) {
   const synced = changes.useRevision(scope ?? '');
   const [revision, refresh] = useState(0);
@@ -128,10 +151,7 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
     setBusy(true);
     setNotice(undefined);
     try {
-      const album =
-        typeof target === 'string'
-          ? await invoke<Album>('mobile_immich_create_album', { scope, name: target })
-          : target;
+      const album = typeof target === 'string' ? await createAlbum(scope, target) : target;
       const changed = [...prior];
       const failed: Photo[] = [];
       let failure: unknown;
@@ -149,7 +169,7 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
           failed.push(photo);
         }
       });
-      window.dispatchEvent(new CustomEvent('immich-albums-changed', { detail: { scope } }));
+      albumsChanged(scope);
       const name = album.albumName;
       const message = failed.length
         ? name + ' · ' + t(albumError(failure))

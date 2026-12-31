@@ -108,7 +108,7 @@ async fn upload_original(
     scope: &str,
     source: &Path,
     wifi_only: Option<&AppHandle>,
-    staged_checksum: Option<&str>,
+    expected: Option<(&str, &'static str)>,
     progress: impl Fn(u64, u64) + Send + 'static,
 ) -> Result<(Asset, [u8; 20], bool)> {
     let _guard = UPLOAD.lock().await;
@@ -118,16 +118,12 @@ async fn upload_original(
     let digest = tauri::async_runtime::spawn_blocking(move || files::sha1_file(&path))
         .await
         .map_err(|_| STORAGE)?
-        .map_err(|_| {
-            if staged_checksum.is_some() {
-                "missing-copy"
-            } else {
-                STORAGE
-            }
-        })?;
+        .map_err(|_| expected.map_or(STORAGE, |(_, error)| error))?;
     let checksum = hex::encode(digest);
-    if staged_checksum.is_some_and(|expected| expected != checksum) {
-        return Err("missing-copy");
+    if let Some((digest, error)) = expected
+        && digest != checksum
+    {
+        return Err(error);
     }
     if let Some(app) = wifi_only
         && !idle::wifi(app).await
@@ -160,6 +156,40 @@ async fn upload_original(
     Ok((asset, digest, existing))
 }
 
+// An unreachable server permits offline preparation, but is never evidence
+// that the original is new. The upload path repeats this check under UPLOAD.
+#[tauri::command]
+pub async fn mobile_immich_check_source(
+    app: AppHandle,
+    scope: String,
+    path: String,
+    online: bool,
+) -> Result<Value> {
+    active_session(&scope)?;
+    let (checksum, size) = app
+        .state::<Documents>()
+        .source_checksum(&path)
+        .await
+        .map_err(|_| "source")?;
+    let mut existing = None;
+    if let Some(account) = connection(&scope)?.filter(|_| online) {
+        let client = &account.client;
+        existing = match client.check_upload(&checksum, &checksum).await {
+            Ok(None) => Some(false),
+            Ok(Some(id)) => save::verified_asset(client, &id, &checksum, &account.user_id)
+                .await
+                .ok()
+                .map(|_| true),
+            Err(_) => None,
+        };
+        if account.ensure_current(&scope).is_err() {
+            existing = None;
+        }
+    }
+    active_session(&scope)?;
+    Ok(json!({"checksum":checksum,"size":size,"existing":existing}))
+}
+
 #[derive(Serialize)]
 pub struct Uploaded {
     photo: Photo,
@@ -175,6 +205,7 @@ pub async fn mobile_immich_upload_original(
     request_id: String,
     mobile: bool,
     staged_job: Option<String>,
+    checksum: Option<String>,
 ) -> Result<Uploaded> {
     active_session(&scope)?.ok_or("offline")?;
     let (cancel, canceled) = oneshot::channel();
@@ -184,6 +215,12 @@ pub async fn mobile_immich_upload_original(
         let mut staged_checksum = None;
         let source = if let Some(job) = staged_job {
             let (file, digest) = super::staging::original(&app_handle, &scope, &job, &path)?;
+            if checksum
+                .as_ref()
+                .is_some_and(|expected| expected != &digest)
+            {
+                return Err("missing-copy");
+            }
             staged_checksum = Some(digest);
             file
         } else if path.starts_with("device:") {
@@ -214,7 +251,10 @@ pub async fn mobile_immich_upload_original(
             &scope,
             &source,
             (!mobile).then_some(&app_handle),
-            staged_checksum.as_deref(),
+            staged_checksum
+                .as_deref()
+                .map(|digest| (digest, "missing-copy"))
+                .or_else(|| checksum.as_deref().map(|digest| (digest, "source"))),
             move |sent, total| {
                 let _ = progress.send(sent.saturating_mul(100) / total.max(1));
             },

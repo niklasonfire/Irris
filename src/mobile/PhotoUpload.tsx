@@ -16,8 +16,17 @@ import { useTranslation } from 'react-i18next';
 import { SelectionTile } from './ImmichSelection';
 import { LibraryHeader } from './MobileNavigation';
 import { SdCard, MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
-import { confirmed, type TransferOptions } from './uploadQueue';
-import { pickUploadSource, sourceFiles, sourceThumbnail, type SourceFile, type UploadSource } from './uploadSource';
+import { confirmed, reservedUploads, type TransferOptions } from './uploadQueue';
+import {
+  checkSourceFile,
+  pickUploadSource,
+  sourceFiles,
+  sourcePairs,
+  sourceThumbnail,
+  type SourceFile,
+  type SourceFormat,
+  type UploadSource,
+} from './uploadSource';
 import { useGalleryViewport } from './useGalleryViewport';
 import { useLocalThumbnail } from './useLocalThumbnail';
 import { useSelectionGesture } from './useSelectionGesture';
@@ -151,7 +160,9 @@ function SourceGrid({
   const [setup, setSetup] = useState(false);
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
-  const [picked, setPicked] = useState<Set<string>>();
+  const [filter, setFilter] = useState<SourceFormat>('all');
+  const [omitted = new Set<string>(), setOmitted] = useState<Set<string>>();
+  const [checked, setChecked] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const pinch = useRef(null);
   const label = t(source.card ? 'mobile.uploadSource.card' : 'mobile.uploadSource.phone') + ' · ' + source.name;
@@ -160,9 +171,27 @@ function SourceGrid({
     let active = true;
     async function scan() {
       try {
+        const scanned: SourceFile[] = [];
         for await (const batch of sourceFiles(source)) {
           if (!active) return;
-          if (batch.length) setFiles((previous) => [...previous, ...batch]);
+          if (batch.length) {
+            scanned.push(...batch);
+            setFiles([...scanned]);
+          }
+        }
+        // Keep the grid responsive. Android streams one file at a time,
+        // overlapping it with at most four remote checks.
+        for (let i = 0; i < scanned.length; i += 4) {
+          if (!active) return;
+          const batch = await Promise.all(
+            scanned
+              .slice(i, i + 4)
+              .map((file) => checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline')),
+          );
+          if (!active) return;
+          scanned.splice(i, batch.length, ...batch);
+          setFiles([...scanned]);
+          setChecked(i + batch.length);
         }
         if (active) setState('ready');
       } catch {
@@ -174,7 +203,7 @@ function SourceGrid({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [source]);
+  }, [source, uploads]);
 
   useLayoutEffect(() => {
     if (!active || !setup) return;
@@ -188,25 +217,72 @@ function SourceGrid({
   }, [active, setup]);
 
   const jobs = uploads!.jobs();
-  const reserved = useMemo(
-    () => new Map(jobs.flatMap((job) => job.items.map((item) => [item.path, item] as const))),
-    [jobs],
-  );
-  const keys = useMemo(() => files.map((file) => file.path).filter((path) => !reserved.has(path)), [files, reserved]);
-  const selection = useMemo(() => picked ?? new Set(keys), [picked, keys]);
-  const selected = useMemo(
-    () => files.filter((file) => selection.has(file.path) && !reserved.has(file.path)),
-    [files, selection, reserved],
-  );
-  const rows = useMemo(() => new Map([['', files.map((file) => ({ ...file, key: file.path }))]]), [files]);
+  const pairs = useMemo(() => sourcePairs(files), [files]);
+  const { rows, keys, total, existing, unknown } = useMemo(() => {
+    const reserved = reservedUploads(jobs);
+    const keys: string[] = [];
+    let total = 0,
+      existing = 0,
+      unknown = false;
+    const tiles = pairs.flatMap(({ key, raw, jpeg }) => {
+      const shown = [...(raw && filter !== 'jpeg' ? [raw] : []), ...(jpeg && filter !== 'raw' ? [jpeg] : [])];
+      if (!shown.length) return [];
+      let queued = false;
+      const available = shown.filter((file) => {
+        total++;
+        const item = reserved.get(file.checksum ?? file.path) ?? reserved.get(file.path);
+        if (file.existing || (item && confirmed(item))) {
+          existing++;
+          return false;
+        }
+        if (item) {
+          queued = true;
+          return false;
+        }
+        if (file.existing === null) unknown = true;
+        return true;
+      });
+      if (available.length) keys.push(key);
+      const visible = available.length ? available : shown;
+      return [{ key, available, queued, visible, preview: jpeg?.path ?? raw!.path }];
+    });
+    return { rows: new Map([['', tiles]]), keys, total, existing, unknown };
+  }, [pairs, jobs, filter]);
+  const selected = useMemo(() => {
+    const unique = new Map<string, SourceFile>();
+    for (const tile of rows.get('')!) {
+      if (omitted.has(tile.key)) continue;
+      for (const file of tile.available) {
+        const key = file.checksum ?? file.path;
+        if (!unique.has(key)) unique.set(key, file);
+      }
+    }
+    return [...unique.values()];
+  }, [rows, omitted]);
   const viewport = useGalleryViewport(grid, rows, 3, pinch, false);
-  useSelectionGesture(grid, keys, selection, setPicked);
-  const all = keys.length === selected.length;
+  // Drag over exclusions so newly discovered files remain selected. Only
+  // visible shots change, even if a different filter hides earlier choices.
+  useSelectionGesture(grid, keys, omitted, setOmitted);
+  const all = keys.every((key) => !omitted.has(key));
+  function toggle(targets: string[], exclude: boolean) {
+    const next = new Set(omitted);
+    for (const key of targets) {
+      if (exclude) next.add(key);
+      else next.delete(key);
+    }
+    setOmitted(next);
+  }
+  const formatLabels = {
+    all: t('video.mediaPool.all'),
+    raw: t('library.smartAlbum.values.raw'),
+    jpeg: t('library.smartAlbum.values.jpeg'),
+  };
   const bytes = selected.reduce((sum, file) => sum + (file.size ?? NaN), 0);
   const count = (number: number) => t(number === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number });
-  const summary =
-    t('mobile.uploadSource.selected', { quantity: count(selected.length) }) +
-    (selected.length && Number.isFinite(bytes) ? ' · ' + formatBytes(bytes, t, 0) : '');
+  const summary = selected.length
+    ? t('mobile.uploadSource.selected', { quantity: count(selected.length) }) +
+      (Number.isFinite(bytes) ? ' · ' + formatBytes(bytes, t, 0) : '')
+    : t(keys.length ? 'mobile.uploadPairs.empty' : 'mobile.uploadPairs.none');
   return (
     <>
       <div hidden={setup} className="flex h-full flex-col">
@@ -224,7 +300,14 @@ function SourceGrid({
             {source.card ? <SdCard className="shrink-0" size={23} /> : <FolderOpen className="shrink-0" size={23} />}
             <span className="min-w-0 flex-1">
               <b>{label}</b>
-              <small className="block text-sm text-muted">{count(files.length)}</small>
+              <small className="block text-[0.8125rem] text-muted">
+                {count(total)} ·{' '}
+                {state === 'loading'
+                  ? `${checked}/${files.length}`
+                  : unknown
+                    ? t('mobile.uploadPairs.unknown')
+                    : t('mobile.uploadPairs.existing', { number: existing })}
+              </small>
             </span>
             {state === 'loading' || picking ? (
               <LoaderCircle className="animate-spin" />
@@ -240,9 +323,22 @@ function SourceGrid({
           {state === 'ready' && !files.length && (
             <p className="p-gutter text-muted">{t('library.grid.emptyViews.all')}</p>
           )}
-          <div className="flex min-h-14 flex-wrap items-center gap-1.5 px-gutter text-sm">
+          <div className="flex min-h-14 flex-wrap items-center gap-1.5 px-gutter text-[0.8125rem] max-[355px]:gap-1 max-[355px]:px-2.5">
+            {(['all', 'raw', 'jpeg'] as const).map((value) => (
+              <button
+                key={value}
+                aria-pressed={filter === value}
+                className="relative isolate min-h-11 min-w-11 px-3 font-medium before:absolute before:inset-x-0 before:inset-y-[5px] before:-z-10 before:rounded-full before:bg-control aria-pressed:text-marker aria-pressed:before:bg-[#403714] max-[355px]:px-2"
+                onClick={() => {
+                  setFilter(value);
+                  grid.current?.scrollTo(0, 0);
+                }}
+              >
+                {formatLabels[value]}
+              </button>
+            ))}
             {!!keys.length && (
-              <button className="ms-auto px-3 text-muted" onClick={() => setPicked(all ? new Set() : undefined)}>
+              <button className="ms-auto min-h-11 px-3 text-muted max-[355px]:px-2" onClick={() => toggle(keys, all)}>
                 {t(all ? 'library.culling.none' : 'mobile.uploadSource.new')}
               </button>
             )}
@@ -250,40 +346,33 @@ function SourceGrid({
           <div ref={viewport.body} className="relative" style={{ height: viewport.height }}>
             {viewport.rows.map(({ top, photos }) => (
               <div key={photos[0].key} className="absolute inset-x-0 grid grid-cols-3 gap-[2px]" style={{ top }}>
-                {photos.map((file) => {
-                  const item = reserved.get(file.path);
-                  const Mark = item && confirmed(item) ? CloudCheck : Clock;
+                {photos.map(({ key, preview, visible, available, queued }) => {
+                  const Mark = queued ? Clock : CloudCheck;
+                  const name = visible.map((file) => file.name).join(' + ');
                   return (
                     <div
-                      key={file.path}
-                      data-selectable={!item ? file.path : undefined}
+                      key={key}
+                      data-selectable={available.length ? key : undefined}
                       className="relative grid aspect-square place-items-center overflow-hidden bg-control select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
                     >
-                      <Preview path={file.path} />
+                      <Preview path={preview} />
                       <span className="absolute start-1.5 bottom-1.5 rounded bg-black/75 px-1 py-0.5 text-[0.6875rem] font-bold">
-                        {t(
-                          /\.jpe?g$/i.test(file.name)
-                            ? 'library.smartAlbum.values.jpeg'
-                            : 'library.smartAlbum.values.raw',
-                        )}
+                        {visible
+                          .map((file) => (/\.jpe?g$/i.test(file.name) ? formatLabels.jpeg : formatLabels.raw))
+                          .join(' + ')}
                       </span>
-                      {item ? (
+                      {!available.length ? (
                         <div className="absolute inset-0 bg-black/40">
                           <Mark
-                            aria-label={file.name}
+                            aria-label={name}
                             className="absolute end-1.5 top-1.5 rounded bg-green-950/85 p-0.5 text-green-100"
                           />
                         </div>
                       ) : (
                         <SelectionTile
-                          name={file.name}
-                          selected={selection.has(file.path)}
-                          toggle={() => {
-                            const next = new Set(selection);
-                            if (next.has(file.path)) next.delete(file.path);
-                            else next.add(file.path);
-                            setPicked(next);
-                          }}
+                          name={name}
+                          selected={!omitted.has(key)}
+                          toggle={() => toggle([key], !omitted.has(key))}
                         />
                       )}
                     </div>
@@ -291,6 +380,13 @@ function SourceGrid({
                 })}
               </div>
             ))}
+          </div>
+          <div className="space-y-3 p-gutter text-sm text-muted">
+            <p className="flex items-center gap-2">
+              <CloudCheck className="shrink-0 text-green-200" size={20} />
+              {t('mobile.uploadPairs.skip')}
+            </p>
+            <p>{t('mobile.uploadPairs.hint')}</p>
           </div>
         </div>
         <ActionBar
@@ -341,7 +437,7 @@ function TransferSetup({
     card,
     mobile,
     cover: cover ?? undefined,
-    files: Object.fromEntries(selected.map(({ path, name, size }) => [path, { name, size }])),
+    files: Object.fromEntries(selected.map(({ path, name, size, checksum }) => [path, { name, size, checksum }])),
   };
   const quantity = t(paths.length === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number: paths.length });
   return (

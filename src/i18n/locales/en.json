@@ -99,6 +99,14 @@
       "start": "Upload {{quantity}}",
       "later": "Queue upload"
     },
+    "uploadPairs": {
+      "existing": "{{number}} already in Immich",
+      "unknown": "Immich status unknown",
+      "empty": "No files selected",
+      "none": "No new files",
+      "skip": "Files already in Immich will be skipped.",
+      "hint": "RAW and JPEG files from the same shot share a tile. Use the format filter to select just one file type."
+    },
     "localUpload": {
       "originals": "Upload originals to Immich",
       "save": "Save to Immich"

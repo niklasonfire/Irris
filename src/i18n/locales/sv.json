@@ -98,6 +98,14 @@
       "start": "Ladda upp {{quantity}}",
       "later": "Köa uppladdning"
     },
+    "uploadPairs": {
+      "existing": "{{number}} finns redan i Immich",
+      "unknown": "Okänd status i Immich",
+      "empty": "Inga filer valda",
+      "none": "Inga nya filer",
+      "skip": "Filer som redan finns i Immich hoppas över.",
+      "hint": "RAW och JPEG från samma bild visas i en ruta. Använd formatfiltret för att välja bara en filtyp."
+    },
     "localUpload": {
       "originals": "Ladda upp original till Immich",
       "save": "Spara i Immich"

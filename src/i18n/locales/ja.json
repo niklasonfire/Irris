@@ -98,6 +98,14 @@
       "start": "{{quantity}}をアップロード",
       "later": "アップロードを予約"
     },
+    "uploadPairs": {
+      "existing": "Immich に保存済み {{number}} 件",
+      "unknown": "Immich の保存状況は不明です",
+      "empty": "ファイルが選択されていません",
+      "none": "新しいファイルはありません",
+      "skip": "Immich に保存済みのファイルはスキップされます。",
+      "hint": "同じ写真の RAW と JPEG は 1 つのサムネイルにまとめられます。形式フィルターで 1 種類だけを選択できます。"
+    },
     "localUpload": {
       "originals": "オリジナルをImmichにアップロード",
       "save": "Immich に保存"

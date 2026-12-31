@@ -98,6 +98,14 @@
       "start": "{{quantity}} yükle",
       "later": "Yüklemeyi sıraya al"
     },
+    "uploadPairs": {
+      "existing": "{{number}} tanesi zaten Immich’te",
+      "unknown": "Immich durumu bilinmiyor",
+      "empty": "Dosya seçilmedi",
+      "none": "Yeni dosya yok",
+      "skip": "Immich’te zaten bulunan dosyalar atlanır.",
+      "hint": "Aynı çekimin RAW ve JPEG dosyaları tek bir kutucukta görünür. Tek bir dosya türünü seçmek için biçim filtresini kullanın."
+    },
     "localUpload": {
       "originals": "Orijinalleri Immich’e yükle",
       "save": "Immich’e kaydet"

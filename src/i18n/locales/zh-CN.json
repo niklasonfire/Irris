@@ -98,6 +98,14 @@
       "start": "上传 {{quantity}}",
       "later": "加入上传队列"
     },
+    "uploadPairs": {
+      "existing": "{{number}} 个已在 Immich 中",
+      "unknown": "Immich 状态未知",
+      "empty": "未选择文件",
+      "none": "没有新文件",
+      "skip": "将跳过 Immich 中已有的文件。",
+      "hint": "同一张照片的 RAW 和 JPEG 文件共用一个缩略图。可使用格式筛选器仅选择一种文件类型。"
+    },
     "localUpload": {
       "originals": "将原图上传到 Immich",
       "save": "保存到 Immich"

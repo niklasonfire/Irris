@@ -98,6 +98,14 @@
       "start": "Puja {{quantity}}",
       "later": "Posa la pujada a la cua"
     },
+    "uploadPairs": {
+      "existing": "{{number}} ja a Immich",
+      "unknown": "Estat a Immich desconegut",
+      "empty": "Cap fitxer seleccionat",
+      "none": "Cap fitxer nou",
+      "skip": "S’ometran els fitxers que ja són a Immich.",
+      "hint": "Els fitxers RAW i JPEG d’una mateixa foto comparteixen mosaic. Utilitza el filtre de format per seleccionar un sol tipus de fitxer."
+    },
     "localUpload": {
       "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"

@@ -98,6 +98,14 @@
       "start": "Carica {{quantity}}",
       "later": "Metti in coda"
     },
+    "uploadPairs": {
+      "existing": "{{number}} già in Immich",
+      "unknown": "Stato in Immich sconosciuto",
+      "empty": "Nessun file selezionato",
+      "none": "Nessun nuovo file",
+      "skip": "I file già presenti in Immich verranno ignorati.",
+      "hint": "I file RAW e JPEG dello stesso scatto condividono una miniatura. Usa il filtro del formato per selezionare un solo tipo di file."
+    },
     "localUpload": {
       "originals": "Carica gli originali su Immich",
       "save": "Salva in Immich"

@@ -98,6 +98,14 @@
       "start": "{{quantity}} 업로드",
       "later": "업로드 대기열에 추가"
     },
+    "uploadPairs": {
+      "existing": "Immich에 이미 {{number}}개 있음",
+      "unknown": "Immich 상태를 알 수 없음",
+      "empty": "선택한 파일 없음",
+      "none": "새 파일 없음",
+      "skip": "Immich에 이미 있는 파일은 건너뜁니다.",
+      "hint": "같은 사진의 RAW와 JPEG는 하나의 타일에 표시됩니다. 형식 필터로 한 가지 파일 형식만 선택할 수 있습니다."
+    },
     "localUpload": {
       "originals": "Immich에 원본 업로드",
       "save": "Immich에 저장"

@@ -98,6 +98,14 @@
       "start": "Tải lên {{quantity}}",
       "later": "Thêm vào hàng đợi"
     },
+    "uploadPairs": {
+      "existing": "{{number}} đã có trong Immich",
+      "unknown": "Chưa rõ trạng thái trên Immich",
+      "empty": "Chưa chọn tệp nào",
+      "none": "Không có tệp mới",
+      "skip": "Các tệp đã có trong Immich sẽ được bỏ qua.",
+      "hint": "Tệp RAW và JPEG của cùng một ảnh nằm trong cùng một ô. Dùng bộ lọc định dạng để chỉ chọn một loại tệp."
+    },
     "localUpload": {
       "originals": "Tải ảnh gốc lên Immich",
       "save": "Lưu vào Immich"

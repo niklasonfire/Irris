@@ -98,6 +98,14 @@
       "start": "Nahrát · {{quantity}}",
       "later": "Zařadit do fronty"
     },
+    "uploadPairs": {
+      "existing": "{{number}} už je v Immich",
+      "unknown": "Stav v Immich není znám",
+      "empty": "Nejsou vybrány žádné soubory",
+      "none": "Žádné nové soubory",
+      "skip": "Soubory, které už jsou v Immich, se přeskočí.",
+      "hint": "Soubory RAW a JPEG stejného snímku sdílejí jednu dlaždici. Filtrem formátu můžete vybrat jen jeden typ souboru."
+    },
     "localUpload": {
       "originals": "Nahrát originály do Immich",
       "save": "Uložit do Immich"

@@ -80,6 +80,7 @@ fn remember(
             .map_err(|_| STORAGE)?;
         }
     }
+    scan::update_favorites(&tx, scope, photos)?;
     if collection.is_none() {
         scan::store(&tx, scope, photos)?;
     }

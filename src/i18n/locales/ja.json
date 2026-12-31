@@ -68,7 +68,12 @@
       "originals": "オリジナルをImmichにアップロード",
       "save": "Immich に保存"
     },
+    "emptyCollection": {
+      "title": "写真がありません",
+      "hint": "ここに表示できる画像はまだありません。"
+    },
     "offline": {
+      "title": "オフラインで利用可能",
       "pin": "オフラインで利用可能にする",
       "unpin": "オフラインの固定を解除"
     },

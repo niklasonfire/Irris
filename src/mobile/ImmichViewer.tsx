@@ -634,6 +634,7 @@ function PhotoView({
       if (action === 'unpin') {
         await invoke('mobile_immich_unpin', { scope, assetId: photo.id });
         setPinStatus(null);
+        window.dispatchEvent(new Event('immich-pins-changed'));
         await invoke('mobile_immich_cache', { scope });
         return;
       }
@@ -643,6 +644,7 @@ function PhotoView({
         requestId,
         progress,
       });
+      if (action === 'pin' && !('choices' in result)) window.dispatchEvent(new Event('immich-pins-changed'));
       if (request.current !== requestId) return;
       if ('choices' in result) next = { action, choices: result.choices };
       else if (action === 'pin') {

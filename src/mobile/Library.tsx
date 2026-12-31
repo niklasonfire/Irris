@@ -1,12 +1,24 @@
 import type { ImmichAlbum } from '@rapidraw/utils/immichApi';
-import { Archive, ChevronRight, Images, Trash2, type LucideIcon } from 'lucide-react';
+import {
+  Archive,
+  ChevronRight,
+  CloudDownload,
+  Heart,
+  Images,
+  LoaderCircle,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useImmichAlbums } from './ImmichAlbums';
 import { useCollectionCount, type Collection } from './ImmichArchive';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
+import type { PhotoCollection } from './collectionPages';
+import { usePhotoCollection } from './usePhotoCollection';
 
-export type LibraryPage = { kind: 'albums' } | { kind: 'album'; album: ImmichAlbum } | { kind: Collection };
+export type LibraryPage =
+  { kind: 'albums' } | { kind: 'album'; album: ImmichAlbum } | { kind: Collection | PhotoCollection };
 
 export interface AlbumEntry {
   id: string;
@@ -137,6 +149,30 @@ export default function PhotoLibrary({ timeline, active, pages, open, back }: Pr
     back,
   });
   const title = t('immich.section.albums');
+  const favorites = usePhotoCollection(timeline, active, 'favorites');
+  const offline = usePhotoCollection(timeline, active, 'offline');
+  const favoriteTitle = t('contextMenus.albumIcons.favorites');
+  const offlineTitle = t('mobile.offline.title');
+  const selected =
+    current?.kind === 'favorites'
+      ? { ...favorites, title: favoriteTitle }
+      : current?.kind === 'offline'
+        ? { ...offline, title: offlineTitle }
+        : undefined;
+  const collectionHeader = selected && (
+    <>
+      <LibraryHeader title={selected.title} onBack={back} />
+      {selected.error ? (
+        <button className="min-h-touch px-gutter text-accent" onClick={selected.refresh}>
+          {t(selected.error)} · {t('ui.errors.retry')}
+        </button>
+      ) : (
+        !selected.photos && (
+          <LoaderCircle aria-label={t('immich.settings.working')} className="mx-auto my-6 animate-spin text-accent" />
+        )
+      )}
+    </>
+  );
   const archive = t('mobile.organize.archive');
   const trash = t('mobile.organize.trash');
   const archiveCount = useCollectionCount(timeline, active, 'archive');
@@ -160,7 +196,19 @@ export default function PhotoLibrary({ timeline, active, pages, open, back }: Pr
             <h2 className="flex min-h-touch items-center px-gutter text-[1.06rem] leading-[1.3] font-semibold">
               {t('mobile.collections')}
             </h2>
-            <hr className="mx-gutter mb-1 border-line" />
+            <CollectionRow
+              title={favoriteTitle}
+              count={favorites.photos?.length}
+              Icon={Heart}
+              open={() => open({ kind: 'favorites' })}
+            />
+            <CollectionRow
+              title={offlineTitle}
+              count={offline.photos?.length}
+              Icon={CloudDownload}
+              open={() => open({ kind: 'offline' })}
+            />
+            <hr className="mx-gutter my-1 border-line" />
             <CollectionRow title={archive} count={archiveCount} Icon={Archive} open={() => open({ kind: 'archive' })} />
             <CollectionRow title={trash} count={trashCount} Icon={Trash2} open={() => open({ kind: 'trash' })} />
           </section>
@@ -174,6 +222,13 @@ export default function PhotoLibrary({ timeline, active, pages, open, back }: Pr
         </div>
       )}
       {albums.detail}
+      {timeline &&
+        selected &&
+        (selected.photos ? (
+          <ImmichLibrary key={current?.kind} timeline={timeline} photos={selected.photos} header={collectionHeader} />
+        ) : (
+          collectionHeader
+        ))}
       {timeline && (current?.kind === 'archive' || current?.kind === 'trash') && (
         <ImmichLibrary
           key={current.kind}

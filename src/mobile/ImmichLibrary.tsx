@@ -15,7 +15,7 @@ import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import clsx from 'clsx';
-import { ArrowLeft, Cloud, LoaderCircle, Layers, Server } from 'lucide-react';
+import { ArrowLeft, Cloud, Images, LoaderCircle, Layers, Server } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -128,6 +128,7 @@ export function ImmichLibrary({
   timeline,
   albumId,
   collection,
+  photos,
   search,
   local,
   header,
@@ -153,9 +154,10 @@ export function ImmichLibrary({
   };
   albumId?: string;
   collection?: Collection;
+  photos?: Photo[];
   search?: SearchSelection;
 }) {
-  const filtered = !!(albumId || search || collection);
+  const filtered = !!(albumId || search || collection || photos);
   const archive = useArchive();
   const rejected = useFavoriteRejections(filtered ? undefined : timeline?.scope);
   const view = collection ?? (filtered ? 'results' : 'timeline');
@@ -395,6 +397,13 @@ export function ImmichLibrary({
   const problem = replay?.error || timeline?.connectionError;
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' });
   const items = useMemo(() => {
+    if (photos)
+      return photos.map((remote): GalleryItem => ({
+        key: remote.id,
+        remote,
+        cloud: false,
+        fileCreatedAt: remote.fileCreatedAt,
+      }));
     const merged = mergeGallery(
       local?.images ?? [],
       local?.checksums ?? {},
@@ -413,6 +422,7 @@ export function ImmichLibrary({
     local?.unavailable,
     local?.selecting,
     result.items,
+    photos,
     view,
     archive,
     stacks,
@@ -448,9 +458,9 @@ export function ImmichLibrary({
     return () => requests.forEach((request) => request.release?.());
   }, [scope, range, direction, rows, local?.scanning, local?.selecting, offline]);
   useEffect(() => {
-    if (!local?.selecting && result.more && !failed && !busy && viewport.nearEnd)
+    if (!photos && !local?.selecting && result.more && !failed && !busy && viewport.nearEnd)
       void load(result.month, result.page + 1);
-  }, [result, failed, busy, load, local?.selecting, viewport.nearEnd]);
+  }, [result, failed, busy, load, local?.selecting, viewport.nearEnd, photos]);
 
   useLayoutEffect(() => {
     const month = pendingMonth.current;
@@ -569,6 +579,13 @@ export function ImmichLibrary({
                 {local && (
                   <div className={local.selecting ? 'contents' : undefined} inert={selection.selecting}>
                     {!selection.hideControls && local.toolbar}
+                  </div>
+                )}
+                {photos && !photos.length && (
+                  <div className="grid justify-items-center gap-3 px-8 py-16 text-center">
+                    <Images className="text-muted" size={40} />
+                    <h2 className="text-[1.06rem] font-semibold">{t('mobile.emptyCollection.title')}</h2>
+                    <p className="text-sm text-muted">{t('mobile.emptyCollection.hint')}</p>
                   </div>
                 )}
                 {!items.length && !result.more && (!local || local.images) && (

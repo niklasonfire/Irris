@@ -68,7 +68,12 @@
       "originals": "Immich에 원본 업로드",
       "save": "Immich에 저장"
     },
+    "emptyCollection": {
+      "title": "사진 없음",
+      "hint": "현재 여기에 표시할 이미지가 없습니다."
+    },
     "offline": {
+      "title": "오프라인에서 사용 가능",
       "pin": "오프라인에서 사용 가능하도록 설정",
       "unpin": "오프라인 고정 해제"
     },

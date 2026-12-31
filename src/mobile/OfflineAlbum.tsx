@@ -74,7 +74,10 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh }: Props) {
       task.current = null;
       setChoice(undefined);
       setProgress(undefined);
-      if (reload) refresh();
+      if (reload) {
+        refresh();
+        window.dispatchEvent(new Event('immich-pins-changed'));
+      }
     }
   }
 

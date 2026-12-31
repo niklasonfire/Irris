@@ -39,6 +39,11 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             scope TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,
             PRIMARY KEY (scope, id)
         );
+        CREATE TABLE IF NOT EXISTS mobile_favorites AS
+            SELECT scope, id, photo FROM timeline WHERE json_extract(photo, '$.favorite')=1
+            UNION SELECT scope, id, photo FROM mobile_hidden
+            WHERE collection='archive' AND json_extract(photo, '$.favorite')=1;
+        CREATE UNIQUE INDEX IF NOT EXISTS favorite_photo ON mobile_favorites(scope,id);
         CREATE TABLE IF NOT EXISTS originals (
             scope TEXT NOT NULL, cover TEXT NOT NULL, asset TEXT NOT NULL, filename TEXT NOT NULL,
             PRIMARY KEY (scope, cover)
@@ -79,7 +84,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             WHERE h.collection IS NOT 'trash';
         CREATE TABLE IF NOT EXISTS offline_photos (
             scope TEXT NOT NULL, asset TEXT NOT NULL, owner TEXT NOT NULL, cover TEXT NOT NULL,
-            version TEXT NOT NULL, thumbnail BLOB NOT NULL, preview BLOB NOT NULL,
+            version TEXT NOT NULL, thumbnail BLOB NOT NULL, preview BLOB NOT NULL, photo TEXT,
             PRIMARY KEY (scope, asset, owner)
         );
         CREATE INDEX IF NOT EXISTS offline_cover ON offline_photos(scope,cover);
@@ -87,7 +92,125 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
     )
     .map_err(|_| STORAGE)?;
 
+    // Pins must outlive a change of stack cover or removal from the timeline.
+    // Older installs can still resolve their pins from the cached catalog.
+    if !db
+        .column_exists(None, "offline_photos", "photo")
+        .map_err(|_| STORAGE)?
+        && db
+            .execute("ALTER TABLE offline_photos ADD COLUMN photo TEXT", [])
+            .is_err()
+        && !db
+            .column_exists(None, "offline_photos", "photo")
+            .map_err(|_| STORAGE)?
+    {
+        return Err(STORAGE);
+    }
     Ok(())
+}
+
+pub(crate) fn pinned_photos(
+    db: &Connection,
+    scope: &str,
+    mut available: impl FnMut(&Photo, &str) -> Result<bool, &'static str>,
+) -> Result<Vec<Photo>, &'static str> {
+    let mut statement = db.prepare(
+        "SELECT p.asset, p.owner, p.version, COALESCE(t.photo, h.photo, p.photo,
+            (SELECT m.photo FROM offline_album_members m WHERE m.scope=p.scope
+              AND m.album=p.owner AND json_extract(m.photo,'$.id')=p.cover LIMIT 1))
+         FROM offline_photos p
+         JOIN originals o ON o.scope=p.scope AND o.cover=p.cover AND o.asset=p.asset
+         LEFT JOIN timeline t ON t.scope=p.scope AND t.id=p.cover
+         LEFT JOIN mobile_hidden h ON h.scope=p.scope AND h.id=p.cover
+         WHERE p.scope=? AND h.collection IS NOT 'trash'
+         AND length(p.thumbnail)>0 AND length(p.preview)>0
+         AND (p.owner='' OR EXISTS (SELECT 1 FROM offline_albums a WHERE a.scope=p.scope AND a.id=p.owner))
+         ORDER BY p.asset,p.owner"
+    ).map_err(|_| STORAGE)?;
+    let rows = statement
+        .query_map([scope], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+            ))
+        })
+        .map_err(|_| STORAGE)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| STORAGE)?;
+    let mut photos = Vec::new();
+    let mut previous = None;
+    for (asset, owner, version, data) in rows {
+        if previous.as_ref() == Some(&asset) {
+            continue;
+        }
+        let Some(data) = data else {
+            continue;
+        };
+        let mut photo: Photo = serde_json::from_str(&data).map_err(|_| STORAGE)?;
+        photo.version = version;
+        if available(&photo, &owner)? {
+            photos.push(photo);
+            previous = Some(asset);
+        }
+    }
+    Ok(photos)
+}
+
+pub(crate) fn update_favorites(
+    db: &Connection,
+    scope: &str,
+    items: &[Photo],
+) -> Result<(), &'static str> {
+    let mut add = db
+        .prepare("INSERT OR REPLACE INTO mobile_favorites(scope,id,photo) VALUES (?,?,?)")
+        .map_err(|_| STORAGE)?;
+    let mut remove = db
+        .prepare("DELETE FROM mobile_favorites WHERE scope=? AND id=?")
+        .map_err(|_| STORAGE)?;
+    for item in items {
+        match item.favorite {
+            Some(true) => add.execute(params![
+                scope,
+                item.id,
+                serde_json::to_string(item).map_err(|_| STORAGE)?
+            ]),
+            Some(false) => remove.execute(params![scope, item.id]),
+            None => continue,
+        }
+        .map_err(|_| STORAGE)?;
+    }
+    Ok(())
+}
+
+// Replace the previous snapshot only after the entire search has succeeded.
+// A connection loss on a later page must not truncate offline favorites.
+pub(crate) fn replace_favorites(
+    db: &mut Connection,
+    scope: &str,
+    items: &[Photo],
+) -> Result<(), &'static str> {
+    let tx = db.transaction().map_err(|_| STORAGE)?;
+    tx.execute("DELETE FROM mobile_favorites WHERE scope=?", [scope])
+        .map_err(|_| STORAGE)?;
+    update_favorites(&tx, scope, items)?;
+    tx.commit().map_err(|_| STORAGE)
+}
+
+pub(crate) fn favorites(db: &Connection, scope: &str) -> Result<Vec<Photo>, &'static str> {
+    let mut statement = db
+        .prepare(
+            "SELECT f.photo FROM mobile_favorites f
+         LEFT JOIN mobile_hidden h ON h.scope=f.scope AND h.id=f.id
+         WHERE f.scope=? AND h.collection IS NOT 'trash'",
+        )
+        .map_err(|_| STORAGE)?;
+    statement
+        .query_map([scope], |row| row.get::<_, String>(0))
+        .map_err(|_| STORAGE)?
+        .map(|row| serde_json::from_str(&row.map_err(|_| STORAGE)?).map_err(|_| STORAGE))
+        .collect()
 }
 
 pub(crate) fn store(tx: &Connection, scope: &str, items: &[Photo]) -> Result<(), &'static str> {
@@ -165,6 +288,7 @@ pub(super) fn record(
         }
     }
     store(&tx, scope, items)?;
+    update_favorites(&tx, scope, items)?;
     let next_page = if more {
         page.checked_add(1).ok_or("invalid")?
     } else {

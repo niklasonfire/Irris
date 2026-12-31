@@ -68,7 +68,12 @@
       "originals": "Tải ảnh gốc lên Immich",
       "save": "Lưu vào Immich"
     },
+    "emptyCollection": {
+      "title": "Không có ảnh",
+      "hint": "Hiện chưa có hình ảnh nào ở đây."
+    },
     "offline": {
+      "title": "Có thể dùng khi ngoại tuyến",
       "pin": "Cho phép dùng ngoại tuyến",
       "unpin": "Bỏ ghim ảnh ngoại tuyến"
     },

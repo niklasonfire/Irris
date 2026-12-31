@@ -68,7 +68,12 @@
       "originals": "Įkelti originalus į „Immich“",
       "save": "Išsaugoti „Immich“"
     },
+    "emptyCollection": {
+      "title": "Nuotraukų nėra",
+      "hint": "Šiuo metu čia nėra vaizdų."
+    },
     "offline": {
+      "title": "Pasiekiama neprisijungus",
       "pin": "Padaryti pasiekiamą neprisijungus",
       "unpin": "Atsegti nuotrauką"
     },

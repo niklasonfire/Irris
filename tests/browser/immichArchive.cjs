@@ -3,18 +3,30 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { longPress } = require('./selectionGesture.cjs');
 
-function installBackend({ names, offline, denied, failures = {}, stack, archived = false, language = 'en' }) {
+function installBackend({
+  names,
+  favorites = [],
+  pins = [],
+  albumPins = [],
+  offline,
+  denied,
+  failures = {},
+  stack,
+  archived = false,
+  language = 'en',
+}) {
   const photos = names.map((id) => ({
     id,
     originalFileName: id + '.jpg',
     fileCreatedAt: '2026-01-01T10:00:00Z',
     version: '1',
     archived: id === denied ? null : archived,
-    favorite: false,
+    favorite: favorites.includes(id),
   }));
   window.online = !offline;
   window.writes = [];
   const server = JSON.parse(localStorage.getItem('photos') ?? JSON.stringify(photos));
+  const individual = new Set(JSON.parse(localStorage.getItem('pins') ?? JSON.stringify(pins)));
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -28,17 +40,22 @@ function installBackend({ names, offline, denied, failures = {}, stack, archived
         case 'mobile_immich_connect':
           return {
             items: server.filter((p) => !p.archived && !p.trashed),
-            scope: 'photos',
+            scope: sessionStorage.getItem('scope') ?? 'photos',
             more: false,
             offline: !window.online,
           };
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: server.length }];
         case 'mobile_immich_page': {
+          if (args.scope === 'other') return { items: [], more: false };
           const visible = server.filter((p) =>
-            args.collection === 'trash'
-              ? p.trashed
-              : !p.trashed && (args.albumId || args.search || !!p.archived === (args.collection === 'archive')),
+            args.collection === 'offline'
+              ? !p.trashed && (individual.has(p.id) || albumPins.includes(p.id))
+              : args.collection === 'favorites'
+                ? !p.trashed && p.favorite
+                : args.collection === 'trash'
+                  ? p.trashed
+                  : !p.trashed && (args.albumId || args.search || !!p.archived === (args.collection === 'archive')),
           );
           const begin = (args.page - 1) * 48;
           const end = begin + 48 * (args.pages ?? 1);
@@ -48,10 +65,24 @@ function installBackend({ names, offline, denied, failures = {}, stack, archived
           return stack ? [{ cover: server[0], members: names }] : [];
         case 'mobile_immich_stack':
           return { photos: server.filter((p) => !p.trashed), snapshots: [] };
+        case 'mobile_immich_pin_status':
+          return individual.has(args.photo.id) ? [] : null;
+        case 'mobile_immich_unpin':
+          individual.delete(args.assetId);
+          localStorage.setItem('pins', JSON.stringify([...individual]));
+          return;
         case 'mobile_immich_rating':
           return 0;
-        case 'mobile_immich_favorite':
-          return false;
+        case 'mobile_immich_favorite': {
+          const photo = server.find(({ id }) => id === args.assetId);
+          if (args.favorite !== undefined) {
+            window.writes.push([args.scope, args.assetId, args.favorite]);
+            if (failures[args.assetId]) throw failures[args.assetId];
+            photo.favorite = args.favorite;
+            localStorage.setItem('photos', JSON.stringify(server));
+          }
+          return photo.favorite;
+        }
         case 'mobile_immich_archive': {
           if (!window.online) throw 'offline';
           const asset = server.find(({ id }) => id === args.assetId);
@@ -281,7 +312,7 @@ test('offline trash is disabled and a denied archive replay restores the timelin
 
 for (const bottom of [24, 48]) {
   test('archive and restore at 320px with large German text and ' + bottom + 'px Android inset', async (t) => {
-    const { page, button, tap } = await library(t, { bottom, language: 'de' });
+    const { page, button, tap } = await library(t, { bottom, language: 'de', favorites: ['a'], pins: ['a'] });
     await button('a.jpg').waitFor();
     assert.equal(await button('Archiv').count(), 0);
     assert.equal(await button('Papierkorb').count(), 0);
@@ -313,7 +344,17 @@ for (const bottom of [24, 48]) {
     await tap('Archivieren');
     await button('a.jpg').waitFor({ state: 'hidden' });
     await tap('Bibliothek');
-    await check('library', 'Archiv', 'Papierkorb');
+    await check('library', 'Favoriten', 'Offline verfügbar', 'Archiv', 'Papierkorb');
+    for (const [name, stage] of [
+      ['Favoriten', 'favorites'],
+      ['Offline verfügbar', 'offline'],
+    ]) {
+      await tap(name);
+      await button('a.jpg').waitFor();
+      await check(stage, 'Zurück', 'a.jpg');
+      await page.evaluate(() => window.__handleAndroidBack());
+      await button(name).waitFor();
+    }
     await tap('Archiv');
     await check('archive', 'a.jpg');
     await tap('a.jpg');
@@ -353,4 +394,114 @@ test('unarchiving a photo does not skip the next offset page', async (t) => {
   await button('p96.jpg').waitFor();
   await page.evaluate(() => window.__handleAndroidBack());
   await button('Archive').getByText('96', { exact: true }).waitFor();
+});
+
+test('Favorites includes every page in the count, selection and viewer and keeps the scroll position', async (t) => {
+  const favorites = Array.from({ length: 97 }, (_, i) => 'p' + i);
+  const { page, button, tap } = await library(t, { names: ['other', ...favorites], favorites });
+  await tap('Library');
+  await button('Favorites').getByText('97').waitFor();
+  await tap('Favorites');
+  await longPress(page, button('p0.jpg'));
+  await tap('Select All');
+  await page.getByText('97 selected', { exact: true }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.mouse.move(160, 350);
+  await page.mouse.wheel(0, 8000);
+  await tap('p96.jpg');
+  await page.getByRole('dialog', { name: 'p96.jpg' }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('p96.jpg').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Favorites').getByText('97').waitFor();
+});
+
+test('Favorites reflects a pending removal of the last photo and restores it after a rejected replay', async (t) => {
+  const { page, button, tap } = await library(t, { favorites: ['a'], offline: true, failures: { a: 'forbidden' } });
+  await tap('Library');
+  await tap('Favorites');
+  await tap('a.jpg');
+  await tap('Favorite');
+  await button('Undo').waitFor();
+  await tap('Close');
+  await page.getByText('No photos to show.').waitFor();
+  await tap('Back');
+  await button('Favorites').getByText('0', { exact: true }).waitFor();
+  await page.reload();
+  await tap('Library');
+  await button('Favorites').getByText('0', { exact: true }).waitFor();
+  await tap('Favorites');
+  await page.getByText('No photos to show.').waitFor();
+  await page.evaluate(() => {
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'a', false]]);
+  await tap('Back');
+  await button('Favorites').getByText('1', { exact: true }).waitFor();
+});
+
+test('Available offline keeps album pins, drops the last individual pin and survives offline restart', async (t) => {
+  const { page, button, tap } = await library(t, {
+    names: ['a', 'b', 'preview'],
+    pins: ['a', 'b'],
+    albumPins: ['a'],
+    offline: true,
+  });
+  await tap('Library');
+  await button('Available offline').getByText('2', { exact: true }).waitFor();
+  await tap('Available offline');
+  for (const id of ['a', 'b']) {
+    await tap(id + '.jpg');
+    await tap('More');
+    await tap('Unpin offline photo');
+    await tap('Close');
+  }
+  await button('b.jpg').waitFor({ state: 'hidden' });
+  await button('a.jpg').waitFor();
+  await page.reload();
+  await tap('Library');
+  await button('Available offline').getByText('1', { exact: true }).waitFor();
+  await tap('Available offline');
+  await button('a.jpg').waitFor();
+  assert.equal(await button('preview.jpg').count(), 0);
+});
+
+test('Favorites and offline photos stay scoped after restart, then replay into the original account', async (t) => {
+  const { page, button, tap } = await library(t, { pins: ['a'], offline: true });
+  await tap('a.jpg');
+  await tap('Favorite');
+  await button('Undo').waitFor();
+  await page.evaluate(() => sessionStorage.setItem('scope', 'other'));
+  await page.reload();
+  await tap('Library');
+  for (const name of ['Favorites', 'Available offline']) {
+    await button(name).getByText('0', { exact: true }).waitFor();
+    await tap(name);
+    await page.getByText('No photos to show.').waitFor();
+    await tap('Back');
+  }
+  await page.evaluate(() => sessionStorage.removeItem('scope'));
+  await page.reload();
+  await tap('Library');
+  await button('Favorites').getByText('1', { exact: true }).waitFor();
+  await tap('Favorites');
+  await button('a.jpg').waitFor();
+  await page.evaluate(() => {
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.writes.length === 1);
+  await tap('a.jpg');
+  await page.getByRole('button', { name: 'Favorite', pressed: true, exact: true }).waitFor();
+  await tap('Favorite');
+  await tap('Close');
+  await page.getByText('No photos to show.').waitFor();
+  await tap('Back');
+  await button('Favorites').getByText('0', { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), [
+    ['photos', 'a', true],
+    ['photos', 'a', false],
+  ]);
 });

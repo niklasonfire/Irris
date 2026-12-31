@@ -913,7 +913,7 @@
   }
 
   /* A pending read keeps the viewer icons in place and at their normal contrast. */
-  .viewer-actions button:disabled[data-reading='true'] {
+  .viewer-actions > :is(.immich-shortcuts, .review-controls) button:disabled[data-reading='true'] {
     @apply text-ink aria-pressed:text-marker;
   }
 

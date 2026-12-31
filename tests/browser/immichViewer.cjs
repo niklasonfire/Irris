@@ -504,9 +504,11 @@ test('the header only shows a spinner when the photo takes a while to open', asy
     window.holdPhoto = 'b';
   });
   const spinner = dialog.locator('.viewer-header .animate-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await dialog.waitFor();
   assert.equal(await spinner.count(), 0);
   await spinner.waitFor();
+  assert.equal(await spinner.evaluate((icon) => getComputedStyle(icon).animationName), 'none');
   await page.evaluate(releasePhoto);
   await dialog.getByAltText('b.jpg').waitFor();
   assert.equal(await spinner.count(), 0);
@@ -1308,6 +1310,7 @@ test('a late rating cannot advance while a manually selected photo is still load
 test('failed ratings stay put and a late response never advances past a manual swipe', async (t) => {
   const { page } = await openNarrowViewer(t, false, () => {
     window.ratingError = 'forbidden';
+    window.cachedRating = 0;
   });
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Review').click();
@@ -1342,7 +1345,14 @@ test('failed ratings stay put and a late response never advances past a manual s
     ['photos', 'b', 2],
     ['photos', 'b', 4],
   ]);
+  await page.evaluate(() => {
+    window.holdPhoto = 'b';
+    window.dispatchEvent(new Event('irris-trim-memory'));
+  });
   await swiped.getByRole('button', { name: 'b.jpg' }).click();
+  await page.waitForFunction(() => [...window.delayed.values()].some(({ id }) => id === 'b'));
+  assert.ok(await swiped.getByRole('button', { name: 'Undo' }).isVisible());
+  await page.evaluate(releasePhoto);
   await page.getByRole('button', { name: '4 Stars', pressed: true }).waitFor();
 });
 

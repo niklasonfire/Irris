@@ -376,13 +376,12 @@ function PhotoLoadingIndicator() {
     const timer = window.setTimeout(() => setVisible(true), 350);
     return () => clearTimeout(timer);
   }, []);
+  if (!visible) return null;
   return (
-    visible && (
-      <LoaderCircle
-        className="shrink-0 animate-spin text-accent motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-in motion-safe:starting:opacity-0"
-        size={18}
-      />
-    )
+    <LoaderCircle
+      className="shrink-0 animate-spin text-accent transition-opacity duration-200 ease-in motion-reduce:animate-none starting:opacity-0"
+      size={18}
+    />
   );
 }
 
@@ -593,7 +592,16 @@ function PhotoView({
   const show = useEffectEvent(() => reveal?.());
   useLayoutEffect(() => {
     if (present) show();
-  }, [present, review.active, review.auto, review.rating.value, stack]);
+  }, [
+    present,
+    review.active,
+    review.auto,
+    review.rating.value,
+    review.rating.last,
+    review.rating.pending,
+    savedFrame,
+    stack,
+  ]);
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);

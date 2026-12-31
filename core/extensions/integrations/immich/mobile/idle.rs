@@ -30,6 +30,11 @@ pub(super) async fn wifi(app: &AppHandle) -> bool {
 }
 
 #[tauri::command]
+pub async fn mobile_immich_transfer_wifi(app_handle: AppHandle) -> bool {
+    wifi(&app_handle).await
+}
+
+#[tauri::command]
 pub async fn mobile_immich_idle_start(
     app_handle: AppHandle,
     scope: String,

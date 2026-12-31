@@ -10,7 +10,9 @@ import PhotoLibrary, { type LibraryPage } from './Library';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
 import { PhotoImports } from './PhotoImports';
-import { originalUploads, UploadList } from './OriginalUploads';
+import { Transfers, UploadList } from './OriginalUploads';
+import { useUploads } from './useUploads';
+import { confirmed, type TransferOptions } from './uploadQueue';
 import {
   LibraryHeader,
   ImmichStacks,
@@ -56,9 +58,8 @@ export default function MobileApp() {
   const [error, setError] = useState<ConnectionError>();
   const [timeline, setTimeline] = useState<Timeline>();
   const [importRevision, setImportRevision] = useState(0);
-  const [uploads, setUploads] = useState<ReturnType<typeof originalUploads>>();
-  if (uploads && uploads.scope !== timeline?.scope) setUploads(undefined);
-  useEffect(() => uploads?.clear, [uploads]);
+  const { uploads, jobs, loadFailed, reload } = useUploads(timeline, published);
+  const pending = jobs.filter((job) => !job.items.every(confirmed)).length;
 
   const navigation = useRef(0);
   useLayoutEffect(() => applyTheme(DEFAULT_THEME_ID), []);
@@ -72,11 +73,9 @@ export default function MobileApp() {
     });
   }
 
-  function enqueue(paths: string[]) {
-    if (!timeline) return;
-    const queue = uploads ?? originalUploads({ scope: timeline.scope, published });
-    setUploads(queue);
-    void queue.add(paths);
+  function enqueue(paths: string[], options?: TransferOptions) {
+    if (!uploads || !paths.length) return;
+    void uploads.add(paths, options);
     openPage('transfers');
   }
 
@@ -336,7 +335,8 @@ export default function MobileApp() {
 
   return (
     <main dir={i18n.dir()} className="app-screen flex h-full flex-col bg-canvas text-ink">
-      <MobileNavigation.Provider value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice }}>
+      <MobileNavigation.Provider value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}>
+        <Transfers.Provider value={{uploads, enqueue}}>
         <SelectionMode.Provider value={setSelecting}>
           <ImmichArchive timeline={timeline}>
             <ImmichStacks timeline={timeline}>
@@ -345,7 +345,7 @@ export default function MobileApp() {
                   timeline={timeline}
                   active={!page && tab === 'photos'}
                   importRevision={importRevision}
-                  onUpload={timeline && enqueue}
+                  onUpload={uploads && enqueue}
                   localTarget={timeline && { scope: timeline.scope, published }}
                   selected={selected}
                   onSelect={setSelected}
@@ -398,11 +398,11 @@ export default function MobileApp() {
                 <PhotoImports
                   onImported={() => setImportRevision((n) => n + 1)}
                   close={back}
-                  onUpload={timeline && enqueue}
+                  onUpload={uploads && enqueue}
                 />
               ))}
             {entry === 'transfers' &&
-              (uploads ? (
+              (loadFailed ? <button className="primary-button" onClick={reload}>{t('ui.errors.retry')}</button> : uploads ? (
                 <UploadList queue={uploads} close={back} />
               ) : (
                 <p className="p-gutter text-muted">{t('library.jobs.empty')}</p>
@@ -453,6 +453,7 @@ export default function MobileApp() {
           </MenuScreen>
         ))}
         {menu && <AppMenu timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
+        </Transfers.Provider>
       </MobileNavigation.Provider>
       <nav hidden={selecting} inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (

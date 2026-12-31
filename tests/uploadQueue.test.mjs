@@ -89,3 +89,79 @@ test('discarding an account queue prevents further transfers even after a late r
   assert.deepEqual(calls, ['a']);
   assert.deepEqual(queue.items(), []);
 });
+
+test('a paused transfer survives restart and resumes only unconfirmed originals when Wi-Fi returns', async () => {
+  let saved;
+  const save = async (job) => {
+    saved = structuredClone(job);
+  };
+  const reached = Promise.withResolvers();
+  const calls = [];
+  const first = createUploadQueue(
+    async (path, report, job, signal) => {
+      calls.push(path);
+      if (path === 'a') return { status: 'uploaded', assetId: 'original-a' };
+      report(47);
+      reached.resolve(job.id);
+      await new Promise((_, reject) => signal.addEventListener('abort', () => reject('cancelled')));
+    },
+    { save, network: 'mobile' },
+  );
+  const queued = first.add(['a', 'b', 'c'], { source: 'DCIM' });
+  await queued;
+  assert.deepEqual(calls, []);
+  const running = first.connection('wifi');
+  const id = await reached.promise;
+  await first.pause(id, true);
+  await running;
+  first.clear();
+
+  const resumed = createUploadQueue(
+    async (path) => {
+      calls.push(path);
+      return path === 'b' ? 'existing' : 'uploaded';
+    },
+    { jobs: [saved], network: 'offline', save },
+  );
+  await resumed.connection('wifi');
+  assert.deepEqual(calls, ['a', 'b']);
+  assert.equal(resumed.jobs()[0].source, 'DCIM');
+  assert.equal(resumed.items()[0].assetId, 'original-a');
+  await resumed.connection('mobile');
+  await resumed.pause(id, false);
+  assert.deepEqual(calls, ['a', 'b']);
+  await resumed.connection('wifi');
+  assert.deepEqual(calls, ['a', 'b', 'b', 'c']);
+  assert.deepEqual(
+    resumed.items().map(({ status }) => status),
+    ['uploaded', 'existing', 'uploaded'],
+  );
+});
+
+test('no bytes are sent until durable storage succeeds and mobile data requires explicit consent', async () => {
+  const calls = [];
+  let full = true;
+  const queue = createUploadQueue(
+    async (path) => {
+      calls.push(path);
+      if (path === 'a') throw 'source';
+      return 'uploaded';
+    },
+    {
+      network: 'mobile',
+      save: async () => {
+        if (full) throw Error('full');
+      },
+    },
+  );
+  await queue.add(['a', 'b']);
+  const { id } = queue.jobs()[0];
+  await queue.allowMobile(id, true);
+  assert.equal(queue.storageError, true);
+  assert.deepEqual(calls, []);
+  full = false;
+  await queue.retrySave();
+  assert.deepEqual(calls, ['a', 'b']);
+  await queue.retryJob(id, 'source');
+  assert.deepEqual(calls, ['a', 'b', 'a']);
+});

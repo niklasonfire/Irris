@@ -1,12 +1,17 @@
 use super::{
-    super::{super::uploads::file_time, UPLOAD, library_file, save},
-    AppHandle, Asset, Channel, ImageMetadata, Original, Photo, Result, STORAGE, Serialize, Value,
-    active_session, conflict, files, fs, get_primary_sidecar_path, is_supported_image_file, json,
-    lock_sidecar, offline, original_for, read_edits, request_error, sync, timeline,
+    super::{
+        super::uploads::file_time, UPLOAD, action_error, connection, idle, library_file, save,
+    },
+    AppHandle, Asset, Channel, ImageMetadata, Original, Photo, REQUESTS, Result, STORAGE,
+    Serialize, Value, active_session, conflict, files, fs, get_primary_sidecar_path,
+    is_supported_image_file, json, lock_sidecar, offline, original_for, read_edits, sync, timeline,
     write_file_atomic,
 };
 use crate::adjustments::mobile_resources;
+use crate::platform::documents::Documents;
 use std::path::Path;
+use tauri::Manager;
+use tokio::sync::oneshot;
 
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -102,35 +107,46 @@ async fn publish(
 async fn upload_original(
     scope: &str,
     source: &Path,
+    wifi_only: Option<&AppHandle>,
     progress: impl Fn(u64, u64) + Send + 'static,
 ) -> Result<(Asset, [u8; 20], bool)> {
     let _guard = UPLOAD.lock().await;
-    let client = active_session(scope)?.ok_or("offline")?;
+    let online = connection(scope)?.ok_or("offline")?;
+    let client = &online.client;
     let path = source.to_owned();
     let digest = tauri::async_runtime::spawn_blocking(move || files::sha1_file(&path))
         .await
         .map_err(|_| STORAGE)?
         .map_err(|_| STORAGE)?;
     let checksum = hex::encode(digest);
+    if let Some(app) = wifi_only
+        && !idle::wifi(app).await
+    {
+        return Err("wifi");
+    }
     let (id, existing) = match client
         .check_upload(&checksum, &checksum)
         .await
-        .map_err(request_error)?
+        .map_err(action_error)?
     {
         Some(id) => (id, true),
         None => {
-            active_session(scope)?.ok_or("offline")?;
+            if let Some(app) = wifi_only
+                && !idle::wifi(app).await
+            {
+                return Err("wifi");
+            }
+            online.ensure_current(scope)?;
             let modified = file_time(source);
             let result = client
                 .upload(source, &modified, &modified, progress)
                 .await
-                .map_err(request_error)?;
+                .map_err(action_error)?;
             (result.id, result.status == "duplicate")
         }
     };
-    let owner = client.me().await.map_err(request_error)?.id;
-    let asset = save::verified_asset(&client, &id, &checksum, &owner).await?;
-    active_session(scope)?;
+    let asset = save::verified_asset(client, &id, &checksum, &online.user_id).await?;
+    online.ensure_current(scope)?;
     Ok((asset, digest, existing))
 }
 
@@ -146,12 +162,45 @@ pub async fn mobile_immich_upload_original(
     scope: String,
     path: String,
     progress: Channel<u64>,
+    request_id: String,
+    mobile: bool,
 ) -> Result<Uploaded> {
-    let source = library_file(&path)?;
-    let (asset, _, existing) = upload_original(&scope, &source, move |sent, total| {
-        let _ = progress.send(sent.saturating_mul(100) / total.max(1));
-    })
-    .await?;
+    active_session(&scope)?.ok_or("offline")?;
+    let (cancel, canceled) = oneshot::channel();
+    REQUESTS.lock().await.insert(request_id.clone(), cancel);
+    let transfer = async {
+        let staging;
+        let source = if path.starts_with("device:") {
+            // The version includes original access. Never upload a redacted replacement.
+            if path.split(':').nth(2) != Some("true") {
+                return Err("permission");
+            }
+            let cache = app_handle.path().app_cache_dir().map_err(|_| STORAGE)?;
+            staging = tempfile::tempdir_in(cache).map_err(|_| STORAGE)?;
+            app_handle
+                .state::<Documents>()
+                .copy_device(&path, staging.path())
+                .await
+                .map_err(|_| "permission")?
+        } else {
+            library_file(&path)?
+        };
+        upload_original(
+            &scope,
+            &source,
+            (!mobile).then_some(&app_handle),
+            move |sent, total| {
+                let _ = progress.send(sent.saturating_mul(100) / total.max(1));
+            },
+        )
+        .await
+    };
+    let result = tokio::select! {
+        _ = canceled => Err("canceled"),
+        result = transfer => result,
+    };
+    REQUESTS.lock().await.remove(&request_id);
+    let (asset, _, existing) = result?;
     let photo = super::super::connection(&scope)?
         .ok_or("offline")?
         .photo(asset);
@@ -174,7 +223,7 @@ pub async fn mobile_immich_import(
         serde_json::from_value::<ImageMetadata>(value.clone()).map_err(|_| STORAGE)?;
         value
     };
-    let (asset, digest, _) = upload_original(&scope, &source, |_, _| {}).await?;
+    let (asset, digest, _) = upload_original(&scope, &source, None, |_, _| {}).await?;
     let id = asset.id.clone();
     let original = original_for(&app_handle, &scope, &asset)?;
     if original.asset_id != id || !is_supported_image_file(&asset.original_file_name) {

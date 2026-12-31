@@ -9,6 +9,7 @@ import ImmichSearch, { type SearchSelection } from './ImmichSearch';
 import PhotoLibrary, { type LibraryPage } from './Library';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
+import { PhotoUpload } from './PhotoUpload';
 import { PhotoImports } from './PhotoImports';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
@@ -398,18 +399,14 @@ export default function MobileApp() {
             )}
           </section>
         )}
-        {pages.map((entry) => (
+        {pages.map((entry) => entry === 'upload' && uploads ? (
+          <PhotoUpload key={uploads.scope} active={entry === page} back={back} />
+        ) : (
           <MenuScreen key={entry} page={entry} hidden={entry !== page} back={back}>
-            {(entry === 'open' || entry === 'upload') &&
-              (entry === 'upload' && !timeline ? (
-                connectPrompt
-              ) : (
-                <PhotoImports
-                  onImported={() => setImportRevision((n) => n + 1)}
-                  close={back}
-                  onUpload={uploads && enqueue}
-                />
-              ))}
+            {entry === 'upload' && (!timeline ? connectPrompt : loadFailed ? (
+              <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button>
+            ) : <LoaderCircle className="mx-auto mt-12 animate-spin" />)}
+            {entry === 'open' && <PhotoImports onImported={() => setImportRevision((n) => n + 1)} close={back} />}
             {entry === 'transfers' && (loadFailed ?
               <button className="primary-button" onClick={reload}>{t('mobile.album.storage')} · {t('ui.errors.retry')}</button> :
               <UploadList queue={uploads} open={(id) => {
@@ -472,7 +469,7 @@ export default function MobileApp() {
         {menu && <AppMenu pending={pending} timeline={timeline} update={updates.notice} close={() => setMenu(false)} />}
         </Transfers.Provider>
       </MobileNavigation.Provider>
-      <nav hidden={selecting || page === 'transfer'} inert={!!selected} className="bottom-bar">
+      <nav hidden={selecting || page === 'transfer' || page === 'upload'} inert={!!selected} className="bottom-bar">
         {tabs.map(({ id, label, Icon }) => (
           <button
             key={id}

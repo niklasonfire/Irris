@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid';
 import { invoke } from '@tauri-apps/api/core';
 
 export type UploadSource = { tree: string; name: string; card: boolean };
@@ -8,7 +9,7 @@ export function pickUploadSource() {
 }
 
 export async function* sourceFiles({ tree }: UploadSource): AsyncGenerator<SourceFile[]> {
-  const scan = crypto.randomUUID();
+  const scan = uuid();
   let next = false;
   try {
     do {

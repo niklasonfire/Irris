@@ -18,6 +18,25 @@ function remoteTarget(item: GalleryItem) {
   return item.uncertainMatch ? [] : (item.remote ?? []);
 }
 
+export function SelectionTile({ name, selected, toggle }: { name?: string; selected: boolean; toggle: () => void }) {
+  const Mark = selected ? CircleCheck : Circle;
+  return (
+    <button
+      aria-pressed={selected}
+      aria-label={name}
+      className="absolute inset-0 rounded-none bg-transparent [-webkit-tap-highlight-color:transparent] aria-pressed:outline-3 aria-pressed:-outline-offset-3 aria-pressed:outline-marker"
+      onClick={toggle}
+    >
+      <Mark
+        size={23}
+        className={
+          'absolute end-1.5 top-1.5 rounded-full bg-black/50 ' + (selected ? 'fill-marker text-canvas' : 'text-white')
+        }
+      />
+    </button>
+  );
+}
+
 export function useImmichSelection(
   days: Map<string, GalleryItem[]>,
   grid: RefObject<HTMLDivElement | null>,
@@ -82,27 +101,17 @@ export function useImmichSelection(
       if (!picked) return null;
       const key = selectionKey(item);
       const selected = picked.has(key);
-      const Mark = selected ? CircleCheck : Circle;
       return (
-        <button
-          aria-pressed={selected}
-          aria-label={selectionName(item, local)}
-          className="absolute inset-0 rounded-none bg-transparent [-webkit-tap-highlight-color:transparent] aria-pressed:outline-3 aria-pressed:-outline-offset-3 aria-pressed:outline-marker"
-          onClick={() => {
+        <SelectionTile
+          name={selectionName(item, local)}
+          selected={selected}
+          toggle={() => {
             const next = new Set(picked);
             if (selected) next.delete(key);
             else next.add(key);
             setPicked(next);
           }}
-        >
-          <Mark
-            size={23}
-            className={
-              'absolute end-1.5 top-1.5 rounded-full bg-black/50 ' +
-              (selected ? 'fill-marker text-canvas' : 'text-white')
-            }
-          />
-        </button>
+        />
       );
     },
     actions: (scope: string, offline?: boolean, albumId?: string) =>

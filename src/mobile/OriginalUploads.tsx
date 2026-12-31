@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { pickUploadSource } from './uploadSource';
 import { syncError } from './ImmichConflict';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
@@ -249,6 +250,11 @@ export function UploadDetails({
   const done = total === count;
   const failed = job.items.filter((row) => row.status === 'failed');
   const current = job.items.find((row) => row.status === 'uploading');
+  const missing = job.tree && failed.some((row) => row.error === 'source');
+  async function restore() {
+    const source = await pickUploadSource().catch(() => null);
+    if (source && source.tree === job.tree) void queue.retryJob(job.id, 'source');
+  }
   const stopped = count + failed.length === total && !done;
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
@@ -308,27 +314,41 @@ export function UploadDetails({
           </details>
         </section>
         <div className="space-y-2.5">
-          {failed.map((row) => (
+          {missing && (
             <TransferNote
-              key={row.path}
               Icon={TriangleAlert}
-              tone="error"
-              title={t('mobile.transfers.error')}
+              tone="warn"
+              title={t('mobile.uploadSource.access')}
               detail={
-                <>
-                  {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
-                  {row.error === 'permission'
-                    ? t('mobile.device.original')
-                    : syncError(row.error) && t(syncError(row.error)!)}
-                  {failed.length > 1 && (
-                    <button className="block text-error" onClick={() => void queue.retry(row.path)}>
-                      {t('ui.errors.retry')}
-                    </button>
-                  )}
-                </>
+                <button className="primary-button w-full" onClick={restore}>
+                  {t('library.splash.openFolder')}
+                </button>
               }
             />
-          ))}
+          )}
+          {failed
+            .filter((row) => !missing || row.error !== 'source')
+            .map((row) => (
+              <TransferNote
+                key={row.path}
+                Icon={TriangleAlert}
+                tone="error"
+                title={t('mobile.transfers.error')}
+                detail={
+                  <>
+                    {t('mobile.transfers.unconfirmed', { name: name(row) })}{' '}
+                    {row.error === 'permission'
+                      ? t('mobile.device.original')
+                      : syncError(row.error) && t(syncError(row.error)!)}
+                    {failed.length > 1 && (
+                      <button className="block text-error" onClick={() => void queue.retry(row.path)}>
+                        {t('ui.errors.retry')}
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            ))}
           {done ? (
             <TransferNote
               Icon={CloudCheck}
@@ -337,7 +357,8 @@ export function UploadDetails({
               detail={t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
             />
           ) : (
-            job.card && (
+            job.card &&
+            !missing && (
               <TransferNote Icon={SdCard} title={t('mobile.transfers.keep')} detail={t('mobile.transfers.read')} />
             )
           )}

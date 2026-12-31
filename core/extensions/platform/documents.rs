@@ -337,8 +337,12 @@ pub async fn mobile_open_document(
     if checksum.len() != 40 || !checksum.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("Invalid checksum".into());
     }
+    // Distinct Android documents may have identical bytes and names but
+    // independent sidecars. Keep the content check when reopening a document.
+    let document = args["document"].as_str().ok_or("Missing document")?;
+    let key = blake3::hash(format!("{document}\0{checksum}").as_bytes());
     let destination = root
-        .join(checksum)
+        .join(key.to_string())
         .join(file.file_name().ok_or("Missing name")?);
     if path
         .as_ref()
@@ -388,12 +392,13 @@ async fn access(
     let source = Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
     if !source.is_file()
         || !is_supported_image_file(&source)
-        || !(source.starts_with(external_root(app)?)
-            || source.starts_with(
-                get_android_internal_library_root()?
-                    .canonicalize()
-                    .map_err(|e| e.to_string())?,
-            ))
+        // Android may expose the app directory under /data/data and
+        // /data/user/0. Compare both sides of each boundary in canonical form.
+        || ![external_root(app), get_android_internal_library_root()]
+            .into_iter()
+            .flatten()
+            .filter_map(|root| root.canonicalize().ok())
+            .any(|root| source.starts_with(root))
     {
         return Err("Invalid photo".into());
     }

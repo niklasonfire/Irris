@@ -248,7 +248,11 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
       check(copied > 0 && (expected < 0 || copied == expected))
     }
     val version = edits?.let { digest(input(it), File(file.path + ".rrdata")) }
-    mapOf("tree" to tree?.toString(), "photo" to photo.toString(), "version" to version,
+    // A tree grant and a single-document grant can address the same file.
+    val document = if (Documents.isDocumentUri(host, photo)) {
+      Documents.buildDocumentUri(requireNotNull(photo.authority), Documents.getDocumentId(photo))
+    } else photo
+    mapOf("tree" to tree?.toString(), "photo" to photo.toString(), "document" to document.toString(), "version" to version,
       "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
   }
 

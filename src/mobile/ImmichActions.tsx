@@ -51,6 +51,7 @@ type Props = {
 interface ViewerActions {
   review: Review;
   photo: Photo;
+  onReady?: () => void;
   loadingStack: boolean;
   stack: boolean;
   edit?: () => void;
@@ -80,6 +81,8 @@ export function ImmichActions(props: Props) {
   const view = useContext(ArchiveView);
   const archive = useArchive();
   const { t } = useTranslation();
+  const onReady = 'photo' in props && view === 'trash' ? props.onReady : undefined;
+  useLayoutEffect(() => onReady?.(), [onReady]);
   if (view === 'trash') {
     const photos = 'photos' in props ? props.photos : [props.photo];
     return (
@@ -130,17 +133,26 @@ function ActionBar(props: Props & { rating: Ratings }) {
     favorite.failed.every((photo, index) => rating.failed[index].id === photo.id);
 
   const review = viewer?.review;
-  const advance = useRef<() => void>(undefined);
+  const onReady = viewer?.onReady;
+  const ready = (review?.active || !!albums.context) && !rating.reading && !favorite.reading;
   useLayoutEffect(() => {
-    if (review?.active && review.auto && !viewer?.loadingStack && !more) advance.current = review.advance;
-    return () => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
+  const canAdvance = !!(review?.active && review.auto && review.advance && !viewer?.loadingStack && !more);
+  const advance = useRef<() => void>(undefined);
+  // Only a new rating can arm auto-advance. Swiping back to a still-mounted
+  // photo must not revive an advance cancelled by the first swipe.
+  useLayoutEffect(
+    () => () => {
       advance.current = undefined;
-    };
-  });
+    },
+    [canAdvance],
+  );
   async function rate(value: Rating) {
     setRatingMenu(false);
-    const auto = review?.active && review.auto && value !== 0;
-    if ((await rating.rate(value)) && auto) advance.current?.();
+    advance.current = canAdvance && value !== 0 ? review?.advance : undefined;
+    if (await rating.rate(value)) advance.current?.();
+    advance.current = undefined;
   }
   const [ratingMenu, setRatingMenu] = useState(false);
   const reject: Action = {
@@ -565,6 +577,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       style={action.slot && { gridColumn: action.slot }}
       aria-label={action.accessibleName ?? (action.detail ? action.label : undefined)}
       aria-busy={action.reading || action.busy}
+      data-reading={action.reading}
       aria-pressed={action.pressed}
       aria-expanded={action.expanded}
       aria-haspopup={action.expanded !== undefined ? 'dialog' : undefined}

@@ -87,6 +87,7 @@ export function Stars({ rating, rate }: StarProps) {
           className="grid min-h-touch w-[52px] place-items-center"
           aria-pressed={rating.value === count}
           aria-busy={rating.reading}
+          data-reading={rating.reading}
           aria-label={label(count)}
           disabled={rating.disabled}
           onClick={() => rate(rating.value === count ? 0 : count)}

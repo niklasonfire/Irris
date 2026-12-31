@@ -51,6 +51,7 @@ function installBackend(offline = false) {
             connectionError: window.connectionError,
           };
         case 'mobile_immich_albums':
+          if (window.delayAlbum && args.assetId === 'c') await new Promise((resolve) => setTimeout(resolve, 40));
           return [{ id: 'travel', albumName: 'Travel', assetCount: 1 }];
         case 'mobile_immich_page':
           return { items: args.albumId === 'travel' || args.search?.value === 'lake' ? [items[1]] : [], more: false };
@@ -121,15 +122,13 @@ function installBackend(offline = false) {
         // Fall through and generate a valid preview.
         case 'mobile_immich_thumbnail': {
           if (window.corrupt && (args.preview || args.assetId === 'c')) return new ArrayBuffer(4);
-          if (window.holdPhoto && window.holdPhoto === args.assetId) {
-            await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
-          }
           if (args.preview) {
             window.previews.push(args.assetId);
             if (window.missingPreview) throw 'offline';
-            if (window.delayNeighbors && args.assetId !== 'b') {
-              await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
-            }
+          }
+          const delayedNeighbor = args.preview && window.delayNeighbors && args.assetId !== 'b';
+          if (delayedNeighbor || (window.holdPhoto && window.holdPhoto === args.assetId)) {
+            await new Promise((resolve) => window.delayed.set(args.requestId, { id: args.assetId, resolve }));
           }
           if (args.assetId === 'out' && args.preview && window.badPreview && !args.refresh) return new ArrayBuffer(4);
           if (args.assetId === 'out' && !window.outputReady) throw 'missing';
@@ -449,10 +448,7 @@ test('swiping promotes an in-flight neighbor and close releases it, ignoring lat
   await middle.waitFor();
   await page.waitForFunction(() => window.canceled.length === 2);
   assert.deepEqual(await page.evaluate(() => window.canceled), ['a', 'c']);
-  await page.evaluate(() => {
-    window.delayNeighbors = false;
-    for (const request of window.delayed.values()) request.resolve();
-  });
+  await page.evaluate(releasePhoto);
   await middle.click();
   await page.getByAltText('b.jpg').evaluate((img) => img.decode());
   assert.deepEqual(await page.evaluate(() => window.previews), ['b', 'a', 'c', 'a', 'c']);
@@ -499,6 +495,7 @@ async function swipePhoto(page, dx) {
 
 function releasePhoto() {
   window.holdPhoto = undefined;
+  window.delayNeighbors = false;
   for (const request of window.delayed.values()) request.resolve();
 }
 
@@ -544,6 +541,7 @@ test('swiping keeps the photo and its controls together until the next image loa
 test('swipes keep an opaque image, five shortcuts and the rating visible in every frame', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, false, () => {
     window.delayNeighbors = true;
+    window.delayAlbum = true;
   });
   await dialog.getByAltText('b.jpg').waitFor();
   await dialog.getByRole('img', { name: 'No Rating' }).waitFor();
@@ -568,10 +566,7 @@ test('swipes keep an opaque image, five shortcuts and the rating visible in ever
   });
   await swipePhoto(page, -100);
   await page.getByRole('dialog', { name: 'c.jpg' }).waitFor();
-  await page.evaluate(() => {
-    window.delayNeighbors = false;
-    for (const request of window.delayed.values()) request.resolve();
-  });
+  await page.evaluate(releasePhoto);
   await dialog.getByAltText('c.jpg').waitFor();
   for (const name of ['b.jpg', 'a.jpg']) {
     await swipePhoto(page, 100);
@@ -1250,6 +1245,46 @@ test('review follows the filmstrip, advances once, undoes on the rated photo and
     ['photos', 'b', 5],
     ['photos', 'c', -1],
   ]);
+});
+
+test('a reversed swipe keeps the displayed rating without bringing back expired feedback', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdPhoto = 'a';
+    window.cachedRating = 1;
+  });
+  await page.clock.install();
+  await dialog.getByRole('button', { name: 'Rate', exact: true }).click();
+  await page.getByRole('button', { name: '4 Stars' }).click();
+  const undo = dialog.getByRole('button', { name: 'Undo' });
+  await undo.waitFor();
+  await page.clock.fastForward(5500);
+  await undo.waitFor({ state: 'detached' });
+  await page.evaluate(() => (window.holdDetails = 'b'));
+  await swipePhoto(page, 100);
+  await page.waitForFunction(() => window.favoriteCalls.some(([, id]) => id === 'a'));
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await undo.count(), 0);
+  await swipePhoto(page, -100);
+  await page.waitForFunction(() => window.finishRatingRead);
+  assert.ok(await dialog.getByRole('img', { name: '4 Stars' }).isVisible());
+  assert.equal(await undo.count(), 0);
+});
+
+test('reversing a swipe cancels auto-advance even if the same photo stays visible', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.holdPhoto = 'a';
+    window.delayRating = true;
+  });
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await dialog.getByRole('button', { name: '4 Stars' }).click();
+  await page.waitForFunction(() => window.finishRating);
+  await swipePhoto(page, 100);
+  await page.waitForFunction(() => window.pending.some(({ id }) => id === 'a'));
+  await swipePhoto(page, -100);
+  await page.evaluate(() => window.finishRating());
+  await dialog.getByRole('status').filter({ hasText: 'b.jpg' }).waitFor();
+  await dialog.getByRole('button', { name: '4 Stars', pressed: true }).waitFor();
+  assert.equal(await dialog.getAttribute('aria-label'), 'b.jpg');
 });
 
 test('a late rating cannot advance while a manually selected photo is still loading', async (t) => {

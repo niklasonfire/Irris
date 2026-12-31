@@ -320,12 +320,17 @@ function ViewerSession({
     if (next) choose(next);
   }
   const key = JSON.stringify([photo.id, photo.version]);
+  const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
+  const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
+  // On reversal the same photo is still on screen. Prefer its last confirmed
+  // rating to the timeline, which can predate an edit made in this session.
+  const cachedRating = shown?.key === key ? shown.review.rating.value : photo.rating;
   const navigate = active ? move : props.navigate;
   const review = {
     active,
     auto,
     // The timeline can supply a visual hint, never permission to write.
-    rating: rating.reading && isRating(photo.rating) ? { ...rating, value: photo.rating } : rating,
+    rating: rating.reading && isRating(cachedRating) ? { ...rating, value: cachedRating } : rating,
     choose,
     scope,
     offline,
@@ -334,18 +339,21 @@ function ViewerSession({
     advance: () => move(1),
     strip: index < 0 ? [photo] : series.slice(Math.max(0, index - 8), index + 9),
   };
-  const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
-  const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
   return (
     <>
       {previous && (
         <PhotoView
           key={previous.key}
           {...previous.props}
-          review={{ ...previous.review, active, advance: undefined }}
+          review={{
+            ...previous.review,
+            active,
+            advance: undefined,
+            rating: { ...previous.review.rating, last: rating.last && previous.review.rating.last },
+          }}
           navigate={navigate}
           close={props.close}
-          leaving
+          phase="leaving"
         />
       )}
       <PhotoView
@@ -353,7 +361,7 @@ function ViewerSession({
         {...props}
         navigate={navigate}
         review={review}
-        waiting={!!previous}
+        phase={previous ? 'waiting' : 'visible'}
         reveal={() => setShown({ key, props, review })}
       />
     </>
@@ -368,7 +376,14 @@ function PhotoLoadingIndicator() {
     const timer = window.setTimeout(() => setVisible(true), 350);
     return () => clearTimeout(timer);
   }, []);
-  return visible && <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />;
+  return (
+    visible && (
+      <LoaderCircle
+        className="shrink-0 animate-spin text-accent motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-in motion-safe:starting:opacity-0"
+        size={18}
+      />
+    )
+  );
 }
 
 export function PhotoInfo({
@@ -505,8 +520,7 @@ type PinPlan = { sourceId: string; size: number | null };
 type Choice = Pick<Photo, 'id' | 'originalFileName'>;
 
 function PhotoView({
-  waiting,
-  leaving,
+  phase,
   reveal,
   review,
   albumId,
@@ -524,7 +538,9 @@ function PhotoView({
   close,
   navigate,
   onSaved,
-}: PhotoViewProps & { review: Review; waiting?: boolean; leaving?: boolean; reveal?: () => void }) {
+}: PhotoViewProps & { review: Review; phase: 'visible' | 'waiting' | 'leaving'; reveal?: () => void }) {
+  const waiting = phase === 'waiting';
+  const leaving = phase === 'leaving';
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [openedWithSavedFrame] = useState(!!savedFrame);
@@ -565,10 +581,19 @@ function PhotoView({
   const previewImage = previewState.failed ? undefined : preview;
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
   const missing = previewState.failed && (openedWithSavedFrame || thumbnailState.failed);
+  // Give fast metadata reads a chance to join the same paint as a cached
+  // thumbnail. Never hold the photo for a slow or unavailable server.
+  const [actionsReady, setActionsReady] = useState(false);
+  useEffect(() => {
+    if (!waiting || actionsReady) return;
+    const timer = window.setTimeout(() => setActionsReady(true), 80);
+    return () => clearTimeout(timer);
+  }, [waiting, actionsReady]);
+  const present = missing || (ready && (!waiting || actionsReady));
   const show = useEffectEvent(() => reveal?.());
   useLayoutEffect(() => {
-    if (ready || missing) show();
-  }, [ready, missing, review.active, review.auto, review.rating.value, stack]);
+    if (present) show();
+  }, [present, review.active, review.auto, review.rating.value, stack]);
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
@@ -1016,6 +1041,7 @@ function PhotoView({
             </p>
           )}
           <ImmichActions
+            onReady={waiting && !actionsReady ? () => setActionsReady(true) : undefined}
             review={review}
             albumId={albumId}
             scope={scope}

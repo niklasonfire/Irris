@@ -1,8 +1,8 @@
 import { useIdleThumbnails } from './useIdleThumbnails';
-import { DeviceTile, isDevicePath, useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
+import { DeviceTile, isDevicePath, type useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import type { SelectionTools } from './SelectionTools';
 import { ActionMenu } from './ImmichActionUI';
-import { localOriginals } from './gallery';
+import { localOriginals, type GalleryItem } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
@@ -39,8 +39,18 @@ interface Thumbnail {
   previewPath: string;
 }
 
+export interface LocalSubset {
+  key: string;
+  header: ReactNode;
+  images?: ImageFile[];
+  photos?: Photo[];
+  select: (items: GalleryItem[]) => GalleryItem[];
+}
+
 interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
+  device: ReturnType<typeof useDeviceAlbums>;
+  subset?: LocalSubset;
   importRevision: number;
   onUpload?: (paths: string[]) => void;
   timeline?: Timeline;
@@ -54,6 +64,8 @@ function nameOf(path: string) {
 
 export default function LocalLibrary({
   active: visible,
+  device,
+  subset,
   importRevision,
   onUpload,
   timeline,
@@ -62,6 +74,7 @@ export default function LocalLibrary({
   localTarget,
 }: LocalLibraryProps) {
   const { t } = useTranslation();
+  const [loaded, setLoaded] = useState<{ source?: Timeline; items: Photo[] }>();
   const [editing, setEditing] = useState(false);
   const virtual = selected?.includes('?vc=');
   const [images, setImages] = useState<ImageFile[]>();
@@ -70,10 +83,9 @@ export default function LocalLibrary({
   const [revision, setRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
 
-  const device = useDeviceAlbums(visible);
   const combined = useMemo(
-    () => (!device.images.length ? images : [...(images ?? []), ...device.images]),
-    [images, device.images],
+    () => (!device.gallery.length ? images : [...(images ?? []), ...device.gallery]),
+    [images, device.gallery],
   );
   const [finishSelection, setFinishSelection] = useState<() => void>();
   const [collage, setCollage] = useState<{ path: string }[]>();
@@ -221,9 +233,10 @@ export default function LocalLibrary({
     setBroken((current) => new Set(current).add(path));
   }
   const unavailable = useMemo(() => new Set([...missing, ...broken]), [missing, broken]);
+  const currentImages = subset?.images ?? combined;
   const originals = useMemo(
-    () => localOriginals(combined ?? [], combinedChecksums, unavailable),
-    [combined, combinedChecksums, unavailable],
+    () => localOriginals(currentImages ?? [], combinedChecksums, unavailable),
+    [currentImages, combinedChecksums, unavailable],
   );
   const pending = scanning || device.scanning;
   const deferDownloads = useDeferDownloads(pending);
@@ -244,22 +257,29 @@ export default function LocalLibrary({
   const camera = selected ? device.photos.get(selected) : undefined;
   // Metadata can point at a different asset until the device checksum is known.
   const provisional = selected && camera && !device.checksums[selected] && (device.scanning || camera.original);
-  return (
-    <>
-      <div className="h-full">
+  // Keep the Photos viewport mounted and reuse its loaded timeline for matching,
+  // but never send a subset selection or viewer to the hidden grid.
+  function grid(view?: LocalSubset) {
+    const active = view === subset;
+    const matches = loaded && loaded.source === timeline ? loaded.items : timeline?.items;
+    return (
+      <div key={view?.key ?? 'photos'} className="h-full" hidden={!active}>
         <ImmichLibrary
           key={timeline?.scope}
           timeline={timeline}
-          header={<LibraryHeader title={t('video.timelapse.photos')} />}
+          onTimeline={view ? undefined : setLoaded}
+          photos={view && (view.photos ?? matches ?? [])}
+          header={view?.header ?? <LibraryHeader title={t('video.timelapse.photos')} />}
           local={{
-            images: combined,
+            select: view?.select,
+            images: view?.images ?? combined,
             devices: device.photos,
             checksums: combinedChecksums,
             scanning: deferDownloads,
             unavailable,
             preview,
             cached,
-            selected,
+            selected: active ? selected : null,
             inert: !!selected || merge.isOpen || !!collage || !!copying,
             actions: {
               upload: onUpload,
@@ -267,7 +287,7 @@ export default function LocalLibrary({
             },
             open: openLocal,
             failed: () => setFailed(true),
-            toolbar: (
+            toolbar: !view && (
               <>
                 {failed && (
                   <div role="alert" className="flex flex-col items-center gap-4 p-6 text-center">
@@ -284,8 +304,6 @@ export default function LocalLibrary({
                   </div>
                 )}
                 {!images && !failed && <LoaderCircle className="mx-auto animate-spin" />}
-                <div className="px-gutter pb-2">{device.toggle}</div>
-                {device.picker}
               </>
             ),
             tile: ({ path }) => {
@@ -321,6 +339,7 @@ export default function LocalLibrary({
               );
             },
             viewer: (navigate, openRemote, remote) =>
+              active &&
               selected &&
               !editing && (
                 <LocalViewer
@@ -331,7 +350,7 @@ export default function LocalLibrary({
                   device={camera}
                   offline={!!timeline?.offline}
                   remote={provisional ? undefined : remote}
-                  unavailable={unavailable.has(selected) || !combined?.some((image) => image.path === selected)}
+                  unavailable={unavailable.has(selected) || !currentImages?.some((image) => image.path === selected)}
                   openRemote={(item) => {
                     onSelect(null);
                     openRemote(item);
@@ -381,6 +400,12 @@ export default function LocalLibrary({
           }}
         />
       </div>
+    );
+  }
+  return (
+    <>
+      {grid()}
+      {subset && grid(subset)}
       {copying && (
         <ActionMenu
           remote={false}

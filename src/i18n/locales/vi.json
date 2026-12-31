@@ -147,6 +147,14 @@
       "available": "{{number}} có trên thiết bị",
       "unclear": "{{number}} chưa xác định"
     },
+    "openPhoto": {
+      "choose": "Chọn tệp",
+      "hint": "Mở một tệp để chỉnh sửa. Tệp sẽ không được tải lên Immich.",
+      "folder": "Mở ảnh từ thư mục",
+      "folderHint": "Dùng các chỉnh sửa trong tệp .rrdata và lưu thay đổi vào cùng thư mục.",
+      "local": "Các chỉnh sửa chỉ được lưu trong Irris trên thiết bị này.",
+      "conflict": "Không thể truy cập thư mục hoặc tệp .rrdata đã thay đổi. Các chỉnh sửa chỉ được lưu trong Irris."
+    },
     "storage": {
       "exportPair": "Xuất ảnh và .rrdata",
       "importPair": "Nhập cùng {{name}}.rrdata",

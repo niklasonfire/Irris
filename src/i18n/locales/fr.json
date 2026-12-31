@@ -147,6 +147,14 @@
       "available": "{{number}} disponibles sur l’appareil",
       "unclear": "{{number}} non identifiées"
     },
+    "openPhoto": {
+      "choose": "Choisir un fichier",
+      "hint": "Ouvrez un fichier pour le modifier. Il ne sera pas envoyé à Immich.",
+      "folder": "Ouvrir une photo d’un dossier",
+      "folderHint": "Reprendre les retouches du fichier .rrdata et enregistrer les modifications dans le même dossier.",
+      "local": "Les retouches sont enregistrées uniquement dans Irris sur cet appareil.",
+      "conflict": "Le dossier est inaccessible ou le fichier .rrdata a changé. Les retouches sont enregistrées uniquement dans Irris."
+    },
     "storage": {
       "exportPair": "Exporter la photo et le fichier .rrdata",
       "importPair": "Importer avec {{name}}.rrdata",

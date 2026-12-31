@@ -357,10 +357,10 @@ test('Render log places Close in the same touch target as the photo viewer', asy
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 });
 
-test('Import remains legible while pressed', async (t) => {
+test('Choose file remains legible while pressed', async (t) => {
   const page = await start(t, 'offline');
   await openMenuPage(page, 'Open photo');
-  const action = buttons(page)('Import');
+  const action = buttons(page)('Choose file');
   await action.hover();
   await page.mouse.down();
   await action.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
@@ -381,13 +381,13 @@ test('Import remains legible while pressed', async (t) => {
     const background = luminance(style.backgroundColor);
     return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
   });
-  assert.ok(contrast >= 4.5, 'pressed Import contrast: ' + contrast);
+  assert.ok(contrast >= 4.5, 'pressed Choose file contrast: ' + contrast);
 });
 
-test('neutral gallery buttons give visible press feedback', async (t) => {
+test('the folder picker gives visible press feedback', async (t) => {
   const page = await start(t, 'offline');
   await openMenuPage(page, 'Open photo');
-  const folder = buttons(page)('Open Folder');
+  const folder = buttons(page)('Open photo from folder');
   const color = () => folder.evaluate((button) => getComputedStyle(button).backgroundColor);
   await folder.hover();
   const idle = await color();

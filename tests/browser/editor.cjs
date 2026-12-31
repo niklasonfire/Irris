@@ -996,3 +996,58 @@ test('Open photo cancels, edits a single JPEG without importing and reopens its 
   assert.equal(calls.includes('mobile_import_document'), false);
   assert.equal(calls.some((cmd) => cmd.startsWith('mobile_immich_upload')), false);
 });
+
+test('Open photo from folder offers RAW edits, handles a changed sidecar and keeps both exports available', async (t) => {
+  const { page, button } = await openGallery(t, { width: 360, height: 780 }, { width: 450, height: 300 }, 1, 24);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.exports = [];
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'mobile_pick_edit_folder') return [
+        { name: 'night.NEF', sidecar: true }, { name: 'day.ARW', sidecar: false },
+      ];
+      if (command === 'mobile_open_document') {
+        return { path: '/external-edits/key/' + args.name, token: args.name, linked: args.name === 'night.NEF' };
+      }
+      if (command === 'load_metadata' && args.path.endsWith('night.NEF')) return { adjustments: { exposure: 0.7 } };
+      if (command === 'mobile_document_status' && args.persist) throw new Error('Changed .rrdata');
+      if (command === 'mobile_export_pair' || command === 'mobile_output') {
+        window.exports.push([command, args.path]);
+        return true;
+      }
+      return invoke(command, args);
+    };
+  });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await button('Menu').tap();
+  await button('Open photo').tap();
+  const folder = button('Open photo from folder');
+  await folder.tap();
+  await page.getByText('night.NEF.rrdata', { exact: true }).waitFor();
+  await back();
+  await folder.tap();
+  await page.getByRole('button', { name: /night.NEF/ }).tap();
+  await button('Tools').tap();
+  await button('Exposure').tap();
+  const slider = page.getByRole('slider');
+  assert.equal(await slider.getAttribute('aria-valuenow'), '0.7');
+  await slider.dblclick();
+  await button('Confirm').tap();
+  await page.getByText(/\.rrdata file changed/).waitFor();
+  await button('Export').tap();
+  await button('Export photo and .rrdata').tap();
+  await button('Export').tap();
+  await button('Export locally').tap();
+  assert.deepEqual(await page.evaluate(() => window.exports), [
+    ['mobile_export_pair', '/external-edits/key/night.NEF'],
+    ['mobile_output', '/external-edits/key/night.NEF'],
+  ]);
+  await back();
+  await folder.tap();
+  await button('day.ARW').tap();
+  await page.getByText('Edits are saved only in Irris on this device.').waitFor();
+  await button('Tools').waitFor();
+  await back();
+  await back();
+  await button('sample.NEF').waitFor();
+});

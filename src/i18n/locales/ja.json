@@ -147,6 +147,14 @@
       "available": "端末で {{number}} 枚利用可能",
       "unclear": "{{number}} 枚は未特定"
     },
+    "openPhoto": {
+      "choose": "ファイルを選択",
+      "hint": "ファイルを開いて編集します。Immich にはアップロードされません。",
+      "folder": "フォルダから写真を開く",
+      "folderHint": "既存の .rrdata の編集内容を読み込み、同じフォルダに変更を保存します。",
+      "local": "編集内容はこの端末の Irris にのみ保存されます。",
+      "conflict": "フォルダにアクセスできないか、.rrdata ファイルが変更されています。編集内容は Irris にのみ保存されます。"
+    },
     "storage": {
       "exportPair": "写真と .rrdata を書き出す",
       "importPair": "次のファイルと一緒に読み込む {{name}}.rrdata",

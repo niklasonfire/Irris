@@ -147,6 +147,14 @@
       "available": "{{number}} dostępnych na urządzeniu",
       "unclear": "{{number}} nierozpoznanych"
     },
+    "openPhoto": {
+      "choose": "Wybierz plik",
+      "hint": "Otwórz plik do edycji. Nie zostanie przesłany do Immich.",
+      "folder": "Otwórz zdjęcie z folderu",
+      "folderHint": "Wczytaj zmiany z pliku .rrdata i zapisuj zmiany w tym samym folderze.",
+      "local": "Zmiany są zapisywane tylko w Irris na tym urządzeniu.",
+      "conflict": "Folder jest niedostępny lub plik .rrdata uległ zmianie. Zmiany są zapisywane tylko w Irris."
+    },
     "storage": {
       "exportPair": "Eksportuj zdjęcie i .rrdata",
       "importPair": "Importuj z {{name}}.rrdata",

@@ -147,6 +147,14 @@
       "available": "设备上有 {{number}} 张可用",
       "unclear": "{{number}} 张未识别"
     },
+    "openPhoto": {
+      "choose": "选择文件",
+      "hint": "打开文件进行编辑。文件不会上传至 Immich。",
+      "folder": "从文件夹打开照片",
+      "folderHint": "读取已有的 .rrdata 编辑记录，并将更改保存到同一文件夹。",
+      "local": "编辑内容仅保存在此设备上的 Irris 中。",
+      "conflict": "无法访问文件夹或 .rrdata 文件已更改。编辑内容仅保存在 Irris 中。"
+    },
     "storage": {
       "exportPair": "导出照片和 .rrdata",
       "importPair": "同时导入 {{name}}.rrdata",

@@ -69,6 +69,26 @@
     },
     "importFailed": "Nepavyko importuoti nuotraukos",
     "libraryFailed": "Nepavyko įkelti bibliotekos",
+    "uploadSource": {
+      "selected": "Pasirinkta · {{quantity}}",
+      "card": "SD kortelė",
+      "phone": "Telefonas",
+      "access": "Aplankas nepasiekiamas. Vėl įdėkite kortelę arba iš naujo pasirinkite aplanką.",
+      "new": "Visi nauji",
+      "next": "Toliau",
+      "method": "Perdavimo būdas",
+      "direct": "Tiesiai iš SD kortelės",
+      "directHint": "Be kopijos telefone. Neišimkite kortelės, kol įkėlimas nebaigtas.",
+      "target": "Paskirties vieta",
+      "album": "„Immich“ albumas",
+      "none": "Be albumo · Tik nuotraukose",
+      "both": "„Wi-Fi“ arba mobilieji duomenys",
+      "wifi": "Įkelti tik per „Wi-Fi“",
+      "wait": "Laukiama „Wi-Fi“. Neišimkite SD kortelės.",
+      "originals": "Originalai liks SD kortelėje.",
+      "start": "Įkelti · {{quantity}}",
+      "later": "Įtraukti į eilę"
+    },
     "localUpload": {
       "originals": "Įkelti originalus į „Immich“",
       "save": "Išsaugoti „Immich“"

@@ -69,6 +69,26 @@
     },
     "importFailed": "No s’ha pogut importar la foto",
     "libraryFailed": "No s’ha pogut carregar la biblioteca",
+    "uploadSource": {
+      "selected": "Selecció de {{quantity}}",
+      "card": "Targeta SD",
+      "phone": "Mòbil",
+      "access": "No es pot accedir a la carpeta. Torna a inserir la targeta o a triar la carpeta.",
+      "new": "Tots els nous",
+      "next": "Següent",
+      "method": "Mètode de transferència",
+      "direct": "Directament des de la targeta SD",
+      "directHint": "Sense còpia al mòbil. Deixa la targeta inserida fins al final.",
+      "target": "Destinació",
+      "album": "Àlbum de l’Immich",
+      "none": "Sense àlbum · Només a Fotos",
+      "both": "Wi-Fi o dades mòbils",
+      "wifi": "Puja només amb Wi-Fi",
+      "wait": "S’espera la Wi-Fi. Deixa la targeta SD inserida.",
+      "originals": "Els originals es conserven a la targeta SD.",
+      "start": "Puja {{quantity}}",
+      "later": "Posa la pujada a la cua"
+    },
     "localUpload": {
       "originals": "Puja els originals a Immich",
       "save": "Desa a Immich"

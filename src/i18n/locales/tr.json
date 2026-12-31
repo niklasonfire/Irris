@@ -69,6 +69,26 @@
     },
     "importFailed": "Fotoğraf içe aktarılamadı",
     "libraryFailed": "Kitaplık yüklenemedi",
+    "uploadSource": {
+      "selected": "{{quantity}} seçildi",
+      "card": "SD kart",
+      "phone": "Telefon",
+      "access": "Klasöre erişilemiyor. Kartı yeniden takın veya klasörü tekrar seçin.",
+      "new": "Tüm yeniler",
+      "next": "İleri",
+      "method": "Aktarım yöntemi",
+      "direct": "Doğrudan SD karttan",
+      "directHint": "Telefona kopyalanmaz. Yükleme bitene kadar kartı çıkarmayın.",
+      "target": "Hedef",
+      "album": "Immich albümü",
+      "none": "Albüm yok · Yalnızca Fotoğraflar’da",
+      "both": "Wi-Fi veya mobil veri",
+      "wifi": "Yalnızca Wi-Fi ile yükle",
+      "wait": "Wi-Fi bekleniyor. SD kartı çıkarmayın.",
+      "originals": "Orijinaller SD kartta kalır.",
+      "start": "{{quantity}} yükle",
+      "later": "Yüklemeyi sıraya al"
+    },
     "localUpload": {
       "originals": "Orijinalleri Immich’e yükle",
       "save": "Immich’e kaydet"

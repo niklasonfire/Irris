@@ -205,7 +205,7 @@ function SourceGrid({
   const bytes = selected.reduce((sum, file) => sum + (file.size ?? NaN), 0);
   const count = (number: number) => t(number === 1 ? 'mobile.transfers.file' : 'mobile.transfers.files', { number });
   const summary =
-    t('mobile.selection.count', { number: count(selected.length) }) +
+    t('mobile.uploadSource.selected', { quantity: count(selected.length) }) +
     (selected.length && Number.isFinite(bytes) ? ' · ' + formatBytes(bytes, t, 0) : '');
   return (
     <>

@@ -78,6 +78,48 @@ export function DocumentEditor({ document, close }: { document: OpenDocument; cl
   );
 }
 
+export function ReopenPhoto({ path, close }: { path: string; close: () => void }) {
+  const { t } = useTranslation();
+  const [document, setDocument] = useState<OpenDocument | null>();
+  useEffect(() => {
+    let active = true;
+    void invoke<OpenDocument | null>('mobile_open_document', { path }).then(
+      (photo) => {
+        if (active) setDocument(photo);
+        else if (photo) release(photo);
+      },
+      () => {
+        if (active) setDocument(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [path]);
+  useEffect(() => {
+    if (document) return;
+    function back(event: Event) {
+      event.preventDefault();
+      close();
+    }
+    window.addEventListener('mobile-back', back);
+    return () => window.removeEventListener('mobile-back', back);
+  }, [close, document]);
+  if (document) return <DocumentEditor document={document} close={close} />;
+  return (
+    <div className="photo-screen z-20 grid place-content-center gap-4 text-center">
+      {document === null ? (
+        <p role="alert">{t('mobile.openFailed')}</p>
+      ) : (
+        <LoaderCircle className="mx-auto animate-spin" />
+      )}
+      <button className="min-h-touch text-accent" onClick={close}>
+        {t('video.nesting.back')}
+      </button>
+    </div>
+  );
+}
+
 export function OpenPhoto({ active }: { active: boolean }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState<OpenDocument>();

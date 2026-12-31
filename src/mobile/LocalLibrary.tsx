@@ -1,3 +1,5 @@
+import { ReopenPhoto } from './OpenPhoto';
+import { externalEdit } from './recentEdits';
 import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, type useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import type { SelectionTools } from './SelectionTools';
@@ -44,6 +46,7 @@ export interface LocalSubset {
   header: ReactNode;
   images?: ImageFile[];
   photos?: Photo[];
+  editPreviews?: ReadonlyMap<string, string>;
   select: (items: GalleryItem[]) => GalleryItem[];
 }
 
@@ -75,6 +78,7 @@ export default function LocalLibrary({
   const [loaded, setLoaded] = useState<{ source?: Timeline; items: Photo[] }>();
   const [editing, setEditing] = useState(false);
   const virtual = selected?.includes('?vc=');
+  const external = !!selected && externalEdit(selected);
   const [images, setImages] = useState<ImageFile[]>();
   const [thumbnails, setThumbnails] = useState<Record<string, Thumbnail | null>>({});
   const [failed, setFailed] = useState(false);
@@ -144,7 +148,7 @@ export default function LocalLibrary({
   const [exported, setExported] = useState<boolean>();
 
   useEffect(() => {
-    if (!selected || virtual || isDevicePath(selected)) return;
+    if (!selected || virtual || external || isDevicePath(selected)) return;
     let active = true;
     void invoke<boolean>('mobile_document_status', { path: selected, persist: false })
       .catch(() => false)
@@ -154,7 +158,7 @@ export default function LocalLibrary({
     return () => {
       active = false;
     };
-  }, [selected, virtual]);
+  }, [selected, virtual, external]);
 
   async function onPersist() {
     setLinked(await invoke<boolean>('mobile_document_status', { path: selected, persist: true }).catch(() => false));
@@ -251,7 +255,9 @@ export default function LocalLibrary({
     onSelect(path);
   }
 
-  const photo = selected ? thumbnails[selected] : undefined;
+  const selectedFile = selected && currentImages?.find((image) => image.path === selected);
+  const missingEdit = !!subset?.editPreviews && (!selectedFile || selectedFile.is_offline);
+  const photo = selected ? (missingEdit ? null : thumbnails[selected]) : undefined;
   const camera = selected ? device.photos.get(selected) : undefined;
   // Metadata can point at a different asset until the device checksum is known.
   const provisional = selected && camera && !device.checksums[selected] && (device.scanning || camera.original);
@@ -270,6 +276,7 @@ export default function LocalLibrary({
           header={view?.header ?? <LibraryHeader title={t('video.timelapse.photos')} />}
           local={{
             select: view?.select,
+            editPreviews: view?.editPreviews,
             images: view?.images ?? combined,
             devices: device.photos,
             checksums: combinedChecksums,
@@ -304,22 +311,25 @@ export default function LocalLibrary({
                 {!images && !failed && <LoaderCircle className="mx-auto animate-spin" />}
               </>
             ),
-            tile: ({ path }) => {
+            tile: ({ path, is_offline }) => {
               const media = device.photos.get(path);
               if (media)
                 return (
                   <DeviceTile key={path} photo={media} failed={() => markBroken(path)} open={() => openLocal(path)} />
                 );
               const thumbnail = thumbnails[path];
+              const editPreview = view?.editPreviews?.get(path);
               return (
                 <button
                   key={path}
-                  data-path={path}
+                  data-path={is_offline && view?.editPreviews ? undefined : path}
                   aria-label={nameOf(path)}
                   className="relative grid aspect-square w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-control active:opacity-70"
                   onClick={() => openLocal(path)}
                 >
-                  {thumbnail ? (
+                  {editPreview ? (
+                    <img src={editPreview} className="size-full object-cover" alt="" />
+                  ) : thumbnail ? (
                     <img
                       src={convertFileSrc(thumbnail.thumbnailPath)}
                       onError={() => {
@@ -330,7 +340,7 @@ export default function LocalLibrary({
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
-                  ) : thumbnail === null ? (
+                  ) : thumbnail === null || is_offline ? (
                     <ImageOff />
                   ) : null}
                 </button>
@@ -345,10 +355,11 @@ export default function LocalLibrary({
                   path={selected}
                   image={images?.find((item) => item.path === selected)}
                   photo={photo}
+                  editPreview={view?.editPreviews?.get(selected)}
                   device={camera}
                   offline={!!timeline?.offline}
                   remote={provisional ? undefined : remote}
-                  unavailable={unavailable.has(selected) || !currentImages?.some((image) => image.path === selected)}
+                  unavailable={!external && (unavailable.has(selected) || !selectedFile || !!missingEdit)}
                   openRemote={(item) => {
                     onSelect(null);
                     openRemote(item);
@@ -374,7 +385,7 @@ export default function LocalLibrary({
                       </p>
                     )}
                     <div className="bottom-bar flex w-full gap-2 px-2 text-balance leading-tight [overflow-wrap:anywhere]">
-                      {!virtual && (
+                      {!virtual && !external && (
                         <button
                           disabled={exporting}
                           className="min-h-touch min-w-0 flex-1 rounded-control px-1"
@@ -450,7 +461,8 @@ export default function LocalLibrary({
           )}
         </Suspense>
       </div>
-      {selected && editing && (
+      {selected && editing && external && <ReopenPhoto path={selected} close={() => setEditing(false)} />}
+      {selected && editing && !external && (
         <MobileEditor
           key={selected}
           path={selected}
@@ -474,6 +486,7 @@ function LocalViewer({
   path,
   image,
   photo,
+  editPreview,
   device,
   remote,
   offline,
@@ -487,6 +500,7 @@ function LocalViewer({
   path: string;
   image?: ImageFile;
   photo?: Thumbnail | null;
+  editPreview?: string;
   device?: DevicePhoto;
   remote?: Photo;
   offline: boolean;
@@ -510,7 +524,7 @@ function LocalViewer({
     else if (isDevicePath(path) && !device) close();
   }, [unavailable, fallback, retain, openRemote, close, path, device]);
   useEffect(() => {
-    if (!isDevicePath(path) && photo === undefined)
+    if (!isDevicePath(path) && !externalEdit(path) && photo === undefined)
       void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
   }, [path, photo]);
   // A camera match can arrive after opening the photo, when the checksum scan completes.
@@ -553,11 +567,11 @@ function LocalViewer({
       className="photo-screen z-10 flex overflow-hidden"
     >
       <div className="viewer-area grid place-items-center" {...handlers}>
-        {photo || preview ? (
+        {editPreview || photo || preview ? (
           <img
             className="viewer-image"
             style={imageStyle}
-            src={preview ?? convertFileSrc(previewFailed ? photo!.thumbnailPath : photo!.previewPath)}
+            src={editPreview ?? preview ?? convertFileSrc(previewFailed ? photo!.thumbnailPath : photo!.previewPath)}
             alt={facts.originalFileName}
             onLoad={({ currentTarget }) => {
               setLoaded(photo?.previewPath);
@@ -568,7 +582,7 @@ function LocalViewer({
               failed();
             }}
           />
-        ) : photo === null || preview === null ? (
+        ) : photo === null || preview === null || externalEdit(path) ? (
           <p role="alert">{t('mobile.openFailed')}</p>
         ) : (
           <LoaderCircle className="animate-spin" />

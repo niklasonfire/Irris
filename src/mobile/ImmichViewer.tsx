@@ -44,6 +44,7 @@ interface Stack {
   snapshots: Snapshot[];
 }
 export interface LocalPreview {
+  editUrl?: string;
   path: string;
   thumbnailPath?: string;
   previewPath?: string;
@@ -52,6 +53,7 @@ export interface LocalPreview {
 
 interface ViewerProps {
   series: Photo[];
+  editPreviews?: ReadonlyMap<string, string>;
   reveal: (id: string) => void;
   albumId?: string;
   adjacent: (id: string, step: number) => GalleryItem | undefined;
@@ -67,6 +69,7 @@ interface ViewerProps {
 
 export function ImmichViewer({
   series,
+  editPreviews,
   reveal,
   albumId,
   adjacent,
@@ -90,6 +93,8 @@ export function ImmichViewer({
   const current = cover?.id ?? photo?.id ?? selectedPath;
   const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
   function previewFor(item: GalleryItem | undefined, remote?: Photo) {
+    const editUrl = item && editPreviews?.get(item.key);
+    if (editUrl) return { path: item.key, editUrl };
     const source = (item && displayLocal(item)?.path) ?? remote;
     return source ? localPreview?.(source) : undefined;
   }
@@ -174,7 +179,7 @@ function WarmPreview({
   offline?: boolean;
 }) {
   const isLocal = !!local;
-  const path = local?.previewPath ? undefined : local?.path;
+  const path = local?.previewPath || local?.editUrl ? undefined : local?.path;
   const device = !!local?.device;
   const { id, version } = local?.device ?? photo ?? {};
   useEffect(() => {
@@ -494,7 +499,7 @@ function PhotoView({
   const [hash] = useState(() => placeholder(photo.thumbhash));
   const [brokenLocal, setBrokenLocal] = useState<string>();
   const local = candidate?.path === brokenLocal ? undefined : candidate;
-  const pending = local && !local.device && !local.previewPath ? local.path : undefined;
+  const pending = local && !local.device && !local.previewPath && !local.editUrl ? local.path : undefined;
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
@@ -511,7 +516,8 @@ function PhotoView({
     openedWithSavedFrame ? 'saved' : 'cloud',
   );
   const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : cloudThumbnail;
-  const preview = local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview);
+  const preview =
+    local?.editUrl ?? (local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview));
   const displayName = devicePreview && !stack && local?.device ? local.device.name : photo.originalFileName;
   const thumbnailState = useDecodedImage(thumbnail);
   const previewState = useDecodedImage(preview);

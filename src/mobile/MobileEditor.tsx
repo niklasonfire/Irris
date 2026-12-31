@@ -844,7 +844,7 @@ function Studio({
         historyKind: entry ? 'tool' : (tool?.historyKind ?? 'tool'),
         historyLabel: label,
       });
-      await rememberEdit(path, remote);
+      await rememberEdit(path, remote, entry || showClipping ? undefined : frame?.blob);
       const updated =
         target === undefined
           ? [...steps.slice(0, cursor + 1), { label, state: next }].slice(-MAX_HISTORY)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GalleryItem } from './gallery';
+import type { ImageFile } from '@rapidraw/types/library';
 import type { Photo } from './ImmichThumbnail';
 import type { Saved } from './ImmichViewer';
 
@@ -11,6 +12,7 @@ interface RecentEdit {
   queued?: string;
   localPath?: string;
   trashed?: boolean;
+  preview?: Blob;
 }
 
 export interface EditSource {
@@ -49,13 +51,33 @@ async function change(update: (records: IDBObjectStore) => void) {
   }
 }
 
-export function rememberEdit(path: string, remote?: EditSource) {
+export function externalEdit(path: string) {
+  return path.includes('/external-edits/');
+}
+
+// The Android document working copy goes away on close. Immich's original
+// preview also cannot represent an unpublished sidecar. Retain a small JPEG.
+async function preview(frame: Blob) {
+  const bitmap = await createImageBitmap(frame);
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise<Blob | undefined>((resolve) =>
+    canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/jpeg', 0.8),
+  );
+}
+
+export async function rememberEdit(path: string, remote?: EditSource, frame?: Blob) {
   const edit: RecentEdit = {
     scope: remote?.scope ?? '',
     key: remote?.sourceId ?? path,
     photo: remote?.photo,
     edited: Date.now(),
   };
+  if (frame && (remote || externalEdit(path))) edit.preview = await preview(frame).catch(() => undefined);
   return change((records) => records.put(edit));
 }
 
@@ -70,7 +92,15 @@ export function rememberVersion({ scope, sourceId, photo }: EditSource, cover?: 
       const edited = current?.edited ?? now;
       records.delete([scope, sourceId]);
       if (cover) records.put({ scope, edited, key: 'version:' + cover.id, photo: cover });
-      else records.put({ scope, edited, key: 'queued:' + sourceId + ':' + edited, photo, queued: sourceId });
+      else
+        records.put({
+          scope,
+          edited,
+          key: 'queued:' + sourceId + ':' + edited,
+          photo,
+          queued: sourceId,
+          preview: current?.preview,
+        });
     };
   });
 }
@@ -123,9 +153,10 @@ async function edits(scope: string) {
 }
 
 function combine(local: RecentEdit[], remote: RecentEdit[]) {
-  const published = new Map(
-    remote.filter((entry) => entry.localPath && !entry.trashed).map((edit) => [edit.localPath, edit.edited]),
-  );
+  const published = new Map<string, number>();
+  for (const { localPath, trashed, edited } of remote) {
+    if (localPath && !trashed) published.set(localPath, Math.max(published.get(localPath) ?? 0, edited));
+  }
   const seen = new Set<string>();
   return [...local, ...remote]
     .sort((a, b) => b.edited - a.edited)
@@ -138,7 +169,7 @@ function combine(local: RecentEdit[], remote: RecentEdit[]) {
     });
 }
 
-export function useRecentEdits(scope?: string) {
+export function useRecentEdits(scope: string | undefined, active: boolean) {
   const [snapshot, setSnapshot] = useState<{ scope?: string; entries: RecentEdit[] }>();
   useEffect(() => {
     let generation = 0;
@@ -168,16 +199,49 @@ export function useRecentEdits(scope?: string) {
       window.removeEventListener('immich-moved', moved);
     };
   }, [scope]);
-  return snapshot?.scope === scope ? (snapshot?.entries ?? []) : [];
+  const entries = snapshot?.scope === scope ? snapshot?.entries : undefined;
+  const [previews, setPreviews] = useState(new Map<string, string>());
+  useEffect(() => {
+    const urls = new Map<string, string>();
+    if (active && entries) {
+      for (const { key, photo, preview } of entries)
+        if (preview) urls.set(photo?.id ?? key, URL.createObjectURL(preview));
+    }
+    setPreviews(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [active, entries]);
+  return { entries: entries ?? [], previews };
+}
+
+function absentLocal(path: string): ImageFile {
+  return {
+    path,
+    modified: 0,
+    is_edited: true,
+    is_offline: true,
+    rating: 0,
+    flag: null,
+    label: null,
+    keywords: [],
+    from_ai: [],
+    is_raw: false,
+    needs_ai: false,
+  };
 }
 
 export function recentItems(entries: RecentEdit[], items: GalleryItem[]) {
-  const byKey = new Map(items.map((item) => [item.key, item]));
-  return entries.flatMap(({ key, photo, edited }) => {
-    const item = photo ? { key: photo.id, remote: photo, cloud: true } : byKey.get(key);
-    if (!item) return [];
+  // Keep the sidecar's path as its action target even if a checksum matches.
+  // Importing the edit is the only operation that explicitly links both versions.
+  const locals = new Map<string, GalleryItem>();
+  for (const { local, cloud } of items) {
+    if (local) locals.set(local.path, { key: local.path, local, cloud, fileCreatedAt: null });
+  }
+  return entries.map(({ key, photo, edited }) => {
+    const item = photo
+      ? { key: photo.id, remote: photo, cloud: true }
+      : (locals.get(key) ?? { key, local: absentLocal(key), cloud: false });
     // The grid groups by calendar day. Keep the original capture date on the photo itself.
     const localDate = new Date(edited - new Date(edited).getTimezoneOffset() * 60_000);
-    return [{ ...item, fileCreatedAt: localDate.toISOString() }];
+    return { ...item, fileCreatedAt: localDate.toISOString() };
   });
 }

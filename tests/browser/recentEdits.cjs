@@ -196,10 +196,17 @@ test('an offline Immich save resolves to its exact version without moving above 
     localStorage.offline = 'yes';
   });
   await page.reload();
+  await edit('cloud.jpg', 'Cancel');
+  await recent(0);
+  await page.getByText('No photos', { exact: true }).waitFor();
+  await button('Photos').tap();
   await edit('cloud.jpg', 'Confirm', true);
   await edit('local.jpg');
   await recent(2);
   await button('cloud.jpg').waitFor();
+  await page.evaluate(() => (window.exposure = 2));
+  await edit('cloud.jpg', 'Cancel');
+  assert.ok((await button('local.jpg').boundingBox()).x < (await button('cloud.jpg').boundingBox()).x);
   await page.evaluate(() => delete localStorage.offline);
   await page.reload();
   await button('rendered.jpg').waitFor();

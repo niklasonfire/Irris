@@ -114,3 +114,67 @@ test('Transfers resumes after restart, isolates accounts and retries only missin
   await tap('In Fotos ansehen');
   await page.getByRole('heading', { name: 'Fotos', exact: true }).waitFor();
 });
+
+test('changing the mobile default does not authorize an existing transfer on a narrow phone', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
+  const toggle = (name) => page.getByRole('switch', { name });
+  await tap('Menü');
+  await tap('Einstellungen');
+  await toggle(/Mobile Daten für Foto Upload/).waitFor();
+  await page.evaluate(async () => {
+    const { openUploads } = await import('/src/mobile/useUploads.ts');
+    const queue = await openUploads('owner', () => {});
+    await queue.add(['original.dng'], { source: 'Kamera' });
+    queue.close();
+  });
+  await toggle(/Mobile Daten für Foto Upload/).tap();
+  await page.reload();
+  await page.addStyleTag({ content: 'html {font-size:125%} .app-screen {padding-block:24px 48px;}' });
+  await tap('Menü');
+  await page.getByText('1 laufend oder ausstehend').waitFor();
+  await tap('Übertragungen');
+  await page.getByRole('button', { name: /Kamera/ }).tap();
+  await tap('Pausieren');
+  await tap('Fortsetzen');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('checks')), null);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await toggle('Mobile Daten erlauben').tap();
+  await tap('In Fotos ansehen');
+  await tap('Menü');
+  await tap('Einstellungen');
+  assert.equal(await toggle(/Mobile Daten für Foto Upload/).getAttribute('aria-checked'), 'true');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem('checks'))), [
+    ['owner', 'original.dng'],
+  ]);
+});
+
+test('an original still unreachable after a successful reconnect leaves later files runnable', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.addInitScript(installBackend);
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const result = await page.evaluate(async () => {
+    const { openUploads } = await import('/src/mobile/useUploads.ts');
+    const queue = await openUploads('reconnected', () => {});
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'mobile_immich_upload_original' && args.path === 'bad.jpg') throw 'offline';
+      return invoke(command, args);
+    };
+    await queue.add(['bad.jpg', 'good.jpg'], { mobile: true });
+    await queue.connection('mobile');
+    const before = queue.items().map((row) => row.status);
+    await queue.connection('mobile');
+    const after = queue.items().map((row) => row.status);
+    queue.close();
+    return { before, after };
+  });
+  assert.deepEqual(result, { before: ['queued', 'queued'], after: ['failed', 'uploaded'] });
+});

@@ -170,7 +170,10 @@ pub async fn mobile_pick_upload_source(
 ) -> Result<Option<serde_json::Value>, String> {
     documents
         .handle
-        .run_mobile_plugin_async("pickUploadSource", json!({"volume": volume.unwrap_or_default()}))
+        .run_mobile_plugin_async(
+            "pickUploadSource",
+            json!({"volume": volume.unwrap_or_default()}),
+        )
         .await
         .map_err(|e| e.to_string())
 }

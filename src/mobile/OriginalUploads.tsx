@@ -134,8 +134,8 @@ function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
   if (jobDone(job)) return 'mobile.transfers.done';
   if (job.album?.error) return 'mobile.album.failed';
-  if (needsCard(job) && queue.access(job)) return 'mobile.transfers.missing';
   if (job.paused) return 'library.aiJobs.pausedItem';
+  if (needsCard(job) && queue.access(job)) return 'mobile.transfers.missing';
   if (needsCopy(job)) {
     if (job.items.some((item) => !copied(item) && (item.verifying || item.status !== 'failed'))) {
       return 'mobile.cardCopy.copying';
@@ -274,8 +274,8 @@ export function UploadDetails({
   async function restore() {
     const source = await pickUploadSource(job.volume).catch(() => null);
     if (!source || source.tree !== job.tree) return;
-    if (source.volume) await queue.refreshCards();
-    if (!blocked) void queue.retryJob(job.id, 'source');
+    if (job.volume) await queue.refreshCards();
+    else void queue.retryJob(job.id, 'source');
   }
   const stopped =
     !blocked &&

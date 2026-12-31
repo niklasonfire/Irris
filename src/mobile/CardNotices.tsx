@@ -46,7 +46,7 @@ export function CardNotices({ active, compact }: { active: boolean; compact?: bo
     return (
       <button
         key={card.volume}
-        className={`mx-gutter flex w-[calc(100%-2*var(--spacing-gutter))] items-center gap-3 rounded-lg bg-[#252525] px-3 text-start [overflow-wrap:anywhere] active:bg-[#323232] max-[355px]:gap-2 ${compact ? 'mt-2 mb-2.5 min-h-[52px] py-[7px]' : 'mt-3.5 min-h-[60px] py-2.5'}`}
+        className={`mx-gutter flex w-[calc(100%-2*var(--spacing-gutter))] items-center gap-3 rounded-[8px] bg-[#252525] leading-[1.4] px-3 text-start [overflow-wrap:anywhere] active:bg-[#323232] max-[355px]:gap-2 ${compact ? 'mt-2 mb-2.5 min-h-[52px] py-[7px]' : 'mt-3.5 min-h-[60px] py-2.5'}`}
         onClick={() => openPage('upload', card)}
       >
         <SdCard size={21} className="shrink-0" />

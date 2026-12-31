@@ -155,7 +155,9 @@ export function useUploads(timeline: Timeline | undefined, published: (saved: Sa
   const uploads = loaded?.scope === scope ? loaded : undefined;
   useEffect(() => {
     if (!uploads) return;
-    const refresh = uploads.refreshCards;
+    const refresh = () => {
+      if (!document.hidden) void uploads.refreshCards();
+    };
     void refresh();
     window.addEventListener('irris-storage', refresh);
     document.addEventListener('visibilitychange', refresh);

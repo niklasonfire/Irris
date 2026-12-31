@@ -115,6 +115,17 @@
       "start": "Ladda upp {{quantity}}",
       "later": "Köa uppladdning"
     },
+    "copyCleanup": {
+      "title": "Ta bort kopior automatiskt",
+      "hint": "Först när Immich har bekräftat alla filer i överföringen.",
+      "wait": "Kopiorna tas bort först när Immich har bekräftat hela överföringen.",
+      "keep": "Kopiorna finns kvar på telefonen efter överföringen.",
+      "preserved": "Alla tillfälliga kopior finns kvar på telefonen.",
+      "kept": "De tillfälliga kopiorna finns kvar på telefonen.",
+      "remove": "Ta bort kopior från telefonen",
+      "removed": "Tillfälliga kopior har tagits bort från telefonen.",
+      "failed": "Det gick inte att ta bort kopiorna"
+    },
     "cardCopy": {
       "method": "Kopiera till telefonen först",
       "hint": "Ta ut kortet efter kopieringen. Uppladdningen kan starta senare.",

@@ -115,6 +115,17 @@
       "start": "Envoyer {{quantity}}",
       "later": "Mettre en attente"
     },
+    "copyCleanup": {
+      "title": "Supprimer automatiquement les copies",
+      "hint": "Uniquement après confirmation de chaque fichier du transfert par Immich.",
+      "wait": "Les copies seront supprimées une fois qu’Immich aura confirmé l’intégralité du transfert.",
+      "keep": "Les copies resteront sur le téléphone après le transfert.",
+      "preserved": "Toutes les copies temporaires restent sur le téléphone.",
+      "kept": "Les copies temporaires restent sur le téléphone.",
+      "remove": "Supprimer les copies du téléphone",
+      "removed": "Les copies temporaires ont été supprimées du téléphone.",
+      "failed": "Impossible de supprimer les copies"
+    },
     "cardCopy": {
       "method": "Copier d’abord sur le téléphone",
       "hint": "Retirez la carte après la copie. Le transfert peut démarrer plus tard.",

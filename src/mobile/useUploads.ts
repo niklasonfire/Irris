@@ -54,6 +54,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           stagedJob: job.stage ? job.id : undefined,
         });
         signal.throwIfAborted();
+        if (!photo.id) throw 'unconfirmed';
         reconnecting.delete(path);
         published({ cover: photo, members: [photo.id] });
         return { status: existing ? 'existing' : 'uploaded', assetId: photo.id };
@@ -75,6 +76,12 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
       album: transferAlbums(scope),
       network: 'offline',
       mobile: localStorage.getItem(preference) === 'true',
+      removeCopies: (job) =>
+        invoke('mobile_immich_remove_copies', {
+          scope,
+          jobId: job.id,
+          copies: job.items.filter((item) => item.copy).map((item) => [item.path, item.copy, item.assetId]),
+        }),
       stage: (path, job, checksum) => {
         const required = job.items.reduce(
           (sum, item) => sum + (item.copy ? 0 : (job.files?.[item.path]?.size ?? 0)),

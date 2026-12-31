@@ -116,6 +116,17 @@
       "start": "Upload {{quantity}}",
       "later": "Queue upload"
     },
+    "copyCleanup": {
+      "title": "Automatically remove copies",
+      "hint": "Only after Immich confirms every file in this transfer.",
+      "wait": "Copies will only be removed once Immich confirms the entire transfer.",
+      "keep": "Copies will stay on your phone after the transfer.",
+      "preserved": "All temporary copies remain on your phone.",
+      "kept": "Temporary copies are still on your phone.",
+      "remove": "Remove copies from phone",
+      "removed": "Temporary copies removed from your phone.",
+      "failed": "Couldn’t remove copies"
+    },
     "cardCopy": {
       "method": "Copy to phone first",
       "hint": "Remove the card after copying. Uploads can start later.",

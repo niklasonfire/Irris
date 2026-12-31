@@ -594,6 +594,11 @@ test('library view starts in Hybrid and survives restart independently of Fokus'
     } else {
       assert.equal(first.y, second.y);
       assert.ok((await button('Archive').boundingBox()).x + first.width > 320);
+      // Older Android WebViews need the WebKit rule as well as scrollbar-width.
+      assert.equal(
+        await button('Travel').evaluate((tile) => getComputedStyle(tile.parentElement, '::-webkit-scrollbar').display),
+        'none',
+      );
     }
     await button('Travel').tap();
     await button('lake.jpg').waitFor();

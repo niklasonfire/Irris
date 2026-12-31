@@ -158,7 +158,7 @@
   }
 
   .album-cards[data-view='hybrid'] {
-    @apply flex snap-x scroll-px-gutter gap-3 overflow-x-auto overscroll-x-contain px-gutter scrollbar-none;
+    @apply flex snap-x scroll-px-gutter gap-3 overflow-x-auto overscroll-x-contain px-gutter;
   }
 
   .album-cards[data-view='hybrid'] > button {
@@ -299,7 +299,7 @@
 
   /* RapidRAW's desktop scrollbar takes 10 px from a phone grid, moving tiles
      when selection replaces the header or a second month adds the time rail. */
-  .app-screen :is(.menu-drawer, .touch-pan-y, .scrollbar-none, :has(> .library-header)) {
+  .app-screen :is(.menu-drawer, .album-cards, .touch-pan-y, .scrollbar-none, :has(> .library-header)) {
     scrollbar-width: none;
 
     &::-webkit-scrollbar {

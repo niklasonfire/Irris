@@ -226,6 +226,9 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
     val args = invoke.getArgs()
     val file = File(args.getString("file"))
     val reopen = args.getString("reopen", null)
+    val saved = reopen?.let { requireNotNull(links.getString("$it/photo", null)) }
+    val device = args.getString("device", null) ?: saved?.takeIf { it.startsWith("device:") }
+    if (device != null) return@run media.copyForEdit(device, file)
     val tree = when {
       reopen != null -> links.getString("$reopen/tree", null)?.let(Uri::parse)
       args.isNull("uri") -> requireNotNull(selected)
@@ -234,10 +237,10 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
     val files = tree?.let { children(it) }
     val photo = when {
       files != null -> files.getValue(file.name)
-      reopen != null -> Uri.parse(requireNotNull(links.getString("$reopen/photo", null)))
+      saved != null -> Uri.parse(saved)
       else -> Uri.parse(args.getString("uri"))
     }
-    if (reopen != null) check(photo.toString() == links.getString("$reopen/photo", null))
+    if (saved != null) check(photo.toString() == saved)
     val edits = files?.get(file.name + ".rrdata")
     val hash = MessageDigest.getInstance("SHA-1")
     requireNotNull(resolver.openAssetFileDescriptor(photo, "r")).use { descriptor ->

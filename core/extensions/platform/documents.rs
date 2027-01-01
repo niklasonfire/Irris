@@ -290,18 +290,19 @@ pub async fn mobile_open_document(
     documents: State<'_, Documents>,
     name: Option<String>,
     path: Option<String>,
+    device: Option<String>,
 ) -> Result<Option<serde_json::Value>, String> {
     let root = external_root(&app)?;
-    let (name, uri) = match (&path, name) {
-        (Some(path), None) if Path::new(path).starts_with(&root) => {
+    let (name, uri) = match (&path, name, &device) {
+        (Some(path), None, None) if Path::new(path).starts_with(&root) => {
             let name = Path::new(path)
                 .file_name()
                 .and_then(|n| n.to_str())
                 .ok_or("Missing name")?;
             (name.to_owned(), None)
         }
-        (None, Some(name)) => (name, None),
-        (None, None) => {
+        (None, Some(name), _) => (name, None),
+        (None, None, None) => {
             let picked: Option<String> = documents
                 .handle
                 .run_mobile_plugin_async("pickPhotos", json!({}))
@@ -329,7 +330,7 @@ pub async fn mobile_open_document(
         .handle
         .run_mobile_plugin_async(
             "copyPhoto",
-            json!({"file": file, "uri": uri, "reopen": path}),
+            json!({"file": file, "uri": uri, "reopen": path, "device": device}),
         )
         .await
         .map_err(|e| e.to_string())?;

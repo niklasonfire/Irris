@@ -48,6 +48,12 @@ need uploading before adding the whole selection to an Immich album.
 Ask before uploading. Keep ambiguous matches ineligible for remote writes.
 State which Immich copies archive and trash affect. Preserve device originals.
 
+For a single device photo, follow **IMG_6479.JPG** in the approved prototype
+below. Show **Auf diesem Gerät** above the same five actions as in the
+Immich viewer. **Bearbeiten** opens the shared editor even without an
+account. Return to the same photo on close. **Favorit** and **Bewerten**
+require a matching Immich photo. **Album** must ask before uploading.
+
 ## One transfer flow
 
 The right-hand menu separates **Foto öffnen** (edit one file), **Foto Upload**

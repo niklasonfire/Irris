@@ -156,7 +156,12 @@ export function ImmichLibrary({
     failed: () => void;
     toolbar: ReactNode;
     tile: (image: ImageFile) => ReactNode;
-    viewer: (navigate: (step: number) => void, open: (photo?: Photo) => void, remote?: Photo) => ReactNode;
+    viewer: (
+      navigate: (step: number) => void,
+      open: (photo?: Photo) => void,
+      tools: SelectionTools,
+      item?: GalleryItem,
+    ) => ReactNode;
   };
   albumId?: string;
   collection?: Collection;
@@ -550,9 +555,8 @@ export function ImmichLibrary({
             {local?.viewer(
               (step) => navigate(local.selected!, step, open),
               open,
-              local.selected
-                ? items.find((item) => !item.uncertainMatch && displayLocal(item)?.path === local.selected)?.remote
-                : undefined,
+              local,
+              local.selected ? items.find((item) => displayLocal(item)?.path === local.selected) : undefined,
             )}
             <div inert={local?.inert} className="relative flex h-full flex-col">
               {selection.header}

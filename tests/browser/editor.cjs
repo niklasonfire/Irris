@@ -915,6 +915,28 @@ test('Metadata indicates expansion and keeps details above system navigation', a
   assert.equal(await readBackgroundColor(), closed);
 });
 
+test('More keeps local metadata and sidecar export on the displayed library file', async (t) => {
+  const { page, button } = await galleryWithSystemNavigation(t);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command !== 'mobile_export_pair') return invoke(command, args);
+      window.exportedPath = args.path;
+      return true;
+    };
+  });
+  await button('sample.NEF').click();
+  await button('More').click();
+  const menu = page.getByRole('dialog', { name: 'More', exact: true });
+  await menu.getByRole('button', { name: 'Metadata' }).click();
+  await page.getByRole('definition').filter({ hasText: 'sample.NEF' }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('More').click();
+  await button('Export photo and .rrdata').click();
+  await page.getByRole('button', { name: 'Edit Image', disabled: false }).waitFor();
+  assert.equal(await page.evaluate(() => window.exportedPath), '/photos/sample.NEF');
+});
+
 async function openMerge(t) {
   const { page, button, navigationTop } = await galleryWithSystemNavigation(t);
   await button('sample.NEF').press('Shift+Space');

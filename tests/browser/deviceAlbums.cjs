@@ -9,6 +9,8 @@ function installBackend() {
   window.photos = [{ id: '1', name: 'camera.jpg', modified: 1760000000, version: '1' }];
   window.unsafe = [];
   window.edits = [];
+  window.documents = [];
+  window.closedDocuments = [];
   window.previews = [];
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
@@ -19,7 +21,9 @@ function installBackend() {
     async invoke(command, args) {
       if (
         /import|upload/.test(command) ||
-        (!command.startsWith('mobile_device_') && JSON.stringify(args)?.includes('device:'))
+        (!command.startsWith('mobile_device_') &&
+          !(command === 'mobile_open_document' && args.device) &&
+          JSON.stringify(args)?.includes('device:'))
       )
         window.unsafe.push(command);
       switch (command) {
@@ -68,11 +72,30 @@ function installBackend() {
         case 'mobile_immich_favorite':
           if (args.favorite !== undefined) window.favorite = args;
           return !!window.favorite?.favorite;
+        case 'mobile_immich_albums':
+          return window.albums ?? [];
         case 'mobile_immich_open':
           window.edits.push([args.scope, args.selection.assetId]);
           return { path: '/photos/' + args.selection.assetId + '.jpg', assetId: args.selection.assetId };
+        case 'mobile_open_document': {
+          window.documents.push(args);
+          if (window.access === 'denied') throw Error('revoked');
+          if (window.holdDocument) await new Promise((resolve) => (window.finishDocument = resolve));
+          const path = '/data/external-edits/key/camera.jpg';
+          if (args.path !== path && (args.device !== 'device:1:1' || args.name !== 'camera.jpg'))
+            throw Error('unexpected document');
+          return { path, token: 'working', linked: false, conflict: false };
+        }
+        case 'mobile_close_document':
+          window.closedDocuments.push(args.token);
+          return;
         case 'load_metadata':
-          return { adjustments: null };
+          return { adjustments: JSON.parse(localStorage.getItem(args.path)) };
+        case 'save_metadata_and_update_thumbnail':
+          localStorage.setItem(args.path, JSON.stringify(args.adjustments));
+          return;
+        case 'calculate_auto_adjustments':
+          return { exposure: 1 };
         case 'load_image':
           return { width: 300, height: 150, is_raw: false };
         case 'apply_adjustments':
@@ -339,6 +362,101 @@ async function cameraPage(t, width = 360) {
   return page;
 }
 
+test('a device photo without an account edits a working copy and reopens its adjustments after restart', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.signedOut = true;
+    window.holdDocument = true;
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  const editor = page.getByRole('dialog', { name: 'Edit Image' });
+  const path = '/data/external-edits/key/camera.jpg';
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('camera.jpg').click();
+  await page.getByAltText('camera.jpg').evaluate((image) => image.decode());
+  assert.deepEqual(await page.locator('.viewer-actions .bottom-bar button').allTextContents(), [
+    'Favorite',
+    'Rate',
+    'Edit',
+    'Album',
+    'More',
+  ]);
+  for (const name of ['Favorite', 'Rate', 'Album']) assert.equal(await button(name).isDisabled(), true);
+  await button('Edit Image').click();
+  await editor
+    .locator('img')
+    .first()
+    .evaluate((image) => image.decode());
+  await button('Tools').click();
+  await button('Auto Adjust').click();
+  assert.deepEqual(await page.evaluate(() => window.documents), [{ device: 'device:1:1', name: 'camera.jpg' }]);
+  await page.evaluate(() => window.finishDocument());
+  await button('Confirm').click();
+  await button('Export').click();
+  await button('Export photo and .rrdata').waitFor();
+  await button('Export locally').waitFor();
+  await back();
+  await button('Export photo and .rrdata').waitFor({ state: 'hidden' });
+  await back();
+  await button('Edit Image').waitFor();
+  assert.equal(await page.evaluate((path) => JSON.parse(localStorage.getItem(path)).exposure, path), 1);
+  assert.deepEqual(await page.evaluate(() => window.closedDocuments), ['working']);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+  await page.reload();
+  await button('Library').click();
+  await button('Recently edited').click();
+  await button('camera.jpg').click();
+  await page.evaluate(() => (window.holdDocument = false));
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Exposure').click();
+  assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '1');
+  assert.deepEqual(await page.evaluate(() => window.documents), [{ path }]);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
+test('local Edit can be cancelled during the copy and cannot write to Immich or a revoked original', async (t) => {
+  const page = await cameraPage(t, 320);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.cameraChecksum = 'c'.repeat(40);
+    window.holdDocument = true;
+    window.online = true;
+    window.albums = [{ id: 'travel', albumName: 'Travel', editable: true, assetCount: 2 }];
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('camera.jpg').click();
+  await button('Rate').click();
+  await page.getByRole('dialog', { name: 'Only on device' }).waitFor();
+  await back();
+  await button('Album').click();
+  await button('Travel').click();
+  await page.getByRole('dialog', { name: 'Upload photos?' }).waitFor();
+  await button('Cancel').click();
+  await button('More').click();
+  const more = page.getByRole('dialog', { name: 'More', exact: true });
+  await more.getByRole('button', { name: 'Upload originals' }).waitFor();
+  assert.equal(await more.getByRole('button', { name: /trash|reject|archive|merge/i }).count(), 0);
+  await back();
+  await button('Edit Image').click();
+  await page.waitForFunction(() => window.finishDocument);
+  await back();
+  await button('Edit Image').waitFor();
+  await page.evaluate(() => window.finishDocument());
+  await page.waitForFunction(() => window.closedDocuments.length === 1);
+  await page.evaluate(() => (window.access = 'denied'));
+  await button('Edit Image').click();
+  await page.getByRole('alert').filter({ hasText: 'Could not open photo' }).waitFor();
+  await back();
+  await page.getByAltText('camera.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.edits), []);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+});
+
 test('Edit opens the same Immich original with and without a checksum-matched camera photo', async (t) => {
   const page = await cameraPage(t, 375);
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
@@ -397,12 +515,16 @@ test('swiping from an unmatched device JPEG to a unique redacted capture keeps E
   await page.getByRole('button', { name: 'unmatched.jpg' }).click();
   await page.getByAltText('unmatched.jpg').evaluate((image) => image.decode());
   const edit = page.getByRole('button', { name: 'Edit Image' });
-  assert.equal(await edit.count(), 0);
+  assert.equal(await edit.isEnabled(), true);
+  const localEdit = await edit.boundingBox();
+  const localArea = await page.locator('.viewer-area').boundingBox();
   await page.mouse.move(240, 300);
   await page.mouse.down();
   await page.mouse.move(120, 300);
   await page.mouse.up();
   await page.getByAltText('redacted.jpg').evaluate((image) => image.decode());
+  assert.deepEqual(await edit.boundingBox(), localEdit);
+  assert.deepEqual(await page.locator('.viewer-area').boundingBox(), localArea);
   await edit.click();
   await page.getByRole('dialog', { name: 'Edit Image' }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'two']]);
@@ -410,7 +532,7 @@ test('swiping from an unmatched device JPEG to a unique redacted capture keeps E
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });
 
-test('Edit becomes available when the camera checksum finishes while viewing the photo', async (t) => {
+test('Edit follows the confirmed Immich target when the checksum finishes in the viewer', async (t) => {
   const page = await cameraPage(t);
   await page.addInitScript(() => {
     localStorage.setItem('irris-device-albums', '["a"]');
@@ -421,15 +543,40 @@ test('Edit becomes available when the camera checksum finishes while viewing the
   await page.getByAltText('camera.jpg').evaluate((image) => image.decode());
   await page.waitForFunction(() => !!window.finishScan);
   const edit = page.getByRole('button', { name: 'Edit Image' });
-  assert.equal(await edit.count(), 0);
+  await page.getByRole('dialog').getByText('On this device', { exact: true }).waitFor();
+  assert.equal(await edit.isEnabled(), true);
   await page.evaluate(() => window.finishScan());
+  await page.getByRole('button', { name: 'Review' }).waitFor();
   await edit.click();
   assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'one']]);
 });
 
+test('a late match never switches an open device editor to the Immich original', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.holdScan = true;
+    window.holdDocument = true;
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('camera.jpg').click();
+  await button('Edit Image').click();
+  await page.waitForFunction(() => window.finishDocument && window.finishScan);
+  await page.evaluate(() => window.finishScan());
+  await page.locator('[data-remote="one"] [aria-label="camera.jpg"]').waitFor({ state: 'attached' });
+  await page.evaluate(() => window.finishDocument());
+  await page.getByRole('button', { name: 'Export', disabled: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.documents), [{ device: 'device:1:1', name: 'camera.jpg' }]);
+  assert.deepEqual(await page.evaluate(() => window.edits), []);
+  await page.evaluate(() => window.__handleAndroidBack());
+  await button('Review').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.closedDocuments), ['working']);
+});
+
 for (const original of [true, false]) {
   const scenario = original ? 'no matching original' : 'a different exact match after redaction';
-  test('a provisional camera match stays uneditable with ' + scenario, async (t) => {
+  test('a provisional camera match keeps edits local until resolved with ' + scenario, async (t) => {
     const page = await cameraPage(t);
     await page.addInitScript((original) => {
       localStorage.setItem('irris-device-albums', '["a"]');
@@ -464,16 +611,18 @@ for (const original of [true, false]) {
     await page.locator('[data-remote="one"]').getByRole('button', { name: 'cloud.jpg' }).click();
     await page.getByAltText('cloud.jpg').evaluate((image) => image.decode());
     const edit = page.getByRole('button', { name: 'Edit Image' });
-    assert.equal(await edit.count(), 0);
+    assert.equal(await edit.isEnabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Review' }).count(), 0);
     await page.evaluate(() => window.finishScan());
     if (!original) {
+      await page.getByRole('button', { name: 'Review' }).waitFor();
       await edit.click();
       assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'exact']]);
       return;
     }
     await page.locator('[data-key="device:1:1"]').waitFor();
     await page.getByRole('dialog', { name: 'cloud.jpg' }).waitFor();
-    assert.equal(await edit.count(), 0);
+    assert.equal(await edit.isEnabled(), true);
     assert.deepEqual(await page.evaluate(() => window.edits), []);
   });
 }
@@ -494,7 +643,10 @@ test('favorites use the matched Immich asset, never a local path or a device id'
   const favorite = page.getByRole('button', { name: 'Favorite', exact: true });
   await page.getByRole('button', { name: 'edit.jpg' }).click();
   await page.getByRole('dialog').waitFor();
-  assert.equal(await favorite.count(), 0);
+  await favorite.click();
+  await page.getByText(/This action needs an identified Immich photo/).waitFor();
+  assert.equal(await page.evaluate(() => window.favorite), undefined);
+  await page.evaluate(() => window.__handleAndroidBack());
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await camera.click();
   await favorite.click();

@@ -39,7 +39,12 @@ const merges = [
   ['longExposure', 'contextMenus.merge.longExposure', MAX_BURST_FRAMES],
 ] as const;
 
-export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTools, finish?: () => void) {
+export function useSelectionTools(
+  items: GalleryItem[] = [],
+  local?: SelectionTools,
+  finish?: () => void,
+  viewer = false,
+) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<'collage' | 'merge' | 'choose' | 'upload'>();
   if (!local || !finish) return { actions: [], originals: [] };
@@ -81,7 +86,7 @@ export function useSelectionTools(items: GalleryItem[] = [], local?: SelectionTo
       icon: CloudUpload,
       run: () => setDialog('upload'),
     });
-  if (sources.length) {
+  if (sources.length && !viewer) {
     actions.push({
       label: labels.collage,
       detail: partial || sources.length > 9 ? available : undefined,

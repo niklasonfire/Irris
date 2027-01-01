@@ -4,6 +4,7 @@ import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, type useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import type { SelectionTools } from './SelectionTools';
 import { ActionMenu } from './ImmichActionUI';
+import { ImmichActions } from './ImmichActions';
 import { localOriginals, type GalleryItem } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
@@ -18,7 +19,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ImageOff, LoaderCircle, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ImageOff, LoaderCircle } from 'lucide-react';
 import { Invokes } from '@rapidraw/types/invokes';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
@@ -26,6 +27,7 @@ import MobileEditor from './MobileEditor';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
 const CollageModal = lazy(() => import('@rapidraw/components/modals/CollageModal'));
+const noRemoteTargets: Photo[] = [];
 interface DeviceSources {
   token: string;
   paths: string[];
@@ -76,7 +78,7 @@ export default function LocalLibrary({
 }: LocalLibraryProps) {
   const { t } = useTranslation();
   const [loaded, setLoaded] = useState<{ source?: Timeline; items: Photo[] }>();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<{ device?: DevicePhoto }>();
   const virtual = selected?.includes('?vc=');
   const external = !!selected && externalEdit(selected);
   const [images, setImages] = useState<ImageFile[]>();
@@ -346,7 +348,7 @@ export default function LocalLibrary({
                 </button>
               );
             },
-            viewer: (navigate, openRemote, remote) =>
+            viewer: (navigate, openRemote, tools, item) =>
               active &&
               selected &&
               !editing && (
@@ -358,7 +360,7 @@ export default function LocalLibrary({
                   editPreview={view?.editPreviews?.get(selected)}
                   device={camera}
                   offline={!!timeline?.offline}
-                  remote={provisional ? undefined : remote}
+                  remote={provisional || item?.uncertainMatch ? undefined : item?.remote}
                   unavailable={!external && (unavailable.has(selected) || !selectedFile || !!missingEdit)}
                   openRemote={(item) => {
                     onSelect(null);
@@ -369,41 +371,37 @@ export default function LocalLibrary({
                   navigate={(direction) => {
                     if (!exporting) navigate(direction);
                   }}
-                >
-                  <div className="viewer-actions items-center">
-                    {linked === false && (
-                      <div role="status" className="text-xs text-muted">
+                  notice={
+                    exported !== undefined ? (
+                      <p role={exported ? 'status' : 'alert'}>
+                        {t(exported ? 'export.status.success' : 'export.status.failed')}
+                      </p>
+                    ) : linked === false ? (
+                      <div role="status" className="text-xs">
                         {t('mobile.storage.localCopy')}
                         <div dir="ltr" className="break-all">
                           {selected}
                         </div>
                       </div>
-                    )}
-                    {exported !== undefined && (
-                      <p role={exported ? 'status' : 'alert'} className="text-sm">
-                        {t(exported ? 'export.status.success' : 'export.status.failed')}
-                      </p>
-                    )}
-                    <div className="bottom-bar flex w-full gap-2 px-2 text-balance leading-tight [overflow-wrap:anywhere]">
-                      {!virtual && !external && (
-                        <button
-                          disabled={exporting}
-                          className="min-h-touch min-w-0 flex-1 rounded-control px-1"
-                          onClick={exportPair}
-                        >
-                          {t('mobile.storage.exportPair')}
-                        </button>
-                      )}
-                      <button
-                        disabled={exporting}
-                        className="flex min-h-touch min-w-0 flex-1 items-center justify-center gap-2 px-1 font-medium"
-                        onClick={() => setEditing(true)}
-                      >
-                        <SlidersHorizontal size={20} className="shrink-0" />
-                        {t('contextMenus.editor.editImage')}
-                      </button>
-                    </div>
-                  </div>
+                    ) : undefined
+                  }
+                >
+                  {(showInfo) => (
+                    <ImmichActions
+                      scope={timeline?.scope ?? ''}
+                      offline={timeline?.offline}
+                      photos={noRemoteTargets}
+                      items={item ? [item] : []}
+                      local={tools}
+                      finish={() => onSelect(null)}
+                      localViewer={{
+                        edit: () => setEditing({ device: camera }),
+                        info: showInfo,
+                        exportPair: virtual || external || camera ? undefined : exportPair,
+                        busy: exporting,
+                      }}
+                    />
+                  )}
                 </LocalViewer>
               ),
           }}
@@ -444,7 +442,7 @@ export default function LocalLibrary({
               onClose={closeMergeModal}
               onOpenFile={(path) => {
                 finishSelection?.();
-                setEditing(true);
+                setEditing({});
                 setLinked(undefined);
                 setExported(undefined);
                 onSelect(path);
@@ -461,8 +459,10 @@ export default function LocalLibrary({
           )}
         </Suspense>
       </div>
-      {selected && editing && external && <ReopenPhoto path={selected} close={() => setEditing(false)} />}
-      {selected && editing && !external && (
+      {selected && editing && (external || editing.device) && (
+        <ReopenPhoto key={selected} path={selected} device={editing.device} close={() => setEditing(undefined)} />
+      )}
+      {selected && editing && !external && !editing.device && (
         <MobileEditor
           key={selected}
           path={selected}
@@ -475,7 +475,7 @@ export default function LocalLibrary({
             onSelect(path);
           }}
           localTarget={virtual ? undefined : localTarget}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(undefined)}
         />
       )}
     </>
@@ -495,6 +495,7 @@ function LocalViewer({
   close,
   navigate,
   failed,
+  notice,
   children,
 }: {
   path: string;
@@ -509,7 +510,8 @@ function LocalViewer({
   close: () => void;
   navigate: (direction: number) => void;
   failed: () => void;
-  children: ReactNode;
+  notice?: ReactNode;
+  children: (showInfo: () => void) => ReactNode;
 }) {
   const { t } = useTranslation();
   const [info, setInfo] = useState(false);
@@ -539,8 +541,8 @@ function LocalViewer({
   const { date, time } = captureMoment(image?.exif);
   const facts = {
     originalFileName: device?.name ?? nameOf(path),
-    width: Number(image?.exif?.ExifImageWidth || image?.exif?.PixelXDimension) || null,
-    height: Number(image?.exif?.ExifImageHeight || image?.exif?.PixelYDimension) || null,
+    width: device?.width || Number(image?.exif?.ExifImageWidth || image?.exif?.PixelXDimension) || null,
+    height: device?.height || Number(image?.exif?.ExifImageHeight || image?.exif?.PixelYDimension) || null,
     fileCreatedAt: device ? new Date(device.modified * 1000).toISOString() : date && time ? date + 'T' + time : null,
   };
   const { handlers, imageRatio, imageStyle, zoomed, toggleZoom } = usePhotoGestures(facts, (x, y) => {
@@ -564,7 +566,7 @@ function LocalViewer({
       role="dialog"
       aria-modal="true"
       aria-label={facts.originalFileName}
-      className="photo-screen z-10 flex overflow-hidden"
+      className="photo-screen z-20 flex overflow-hidden"
     >
       <div className="viewer-area grid place-items-center" {...handlers}>
         {editPreview || photo || preview ? (
@@ -609,7 +611,15 @@ function LocalViewer({
           <Info />
         </button>
       </div>
-      {info ? <PhotoInfo photo={facts} close={() => setInfo(false)} /> : !device && !unavailable && children}
+      {!unavailable && (
+        <div className={'viewer-actions items-center' + (info ? ' invisible' : '')} inert={info}>
+          <div className="w-full shrink-0 touch-pan-y text-sm text-muted" onPointerDown={handlers.onPointerDown}>
+            <div className="grid min-h-touch place-items-center">{notice ?? t('mobile.deviceAlbums.title')}</div>
+          </div>
+          {children(() => setInfo(true))}
+        </div>
+      )}
+      {info && <PhotoInfo photo={facts} close={() => setInfo(false)} />}
     </div>
   );
 }

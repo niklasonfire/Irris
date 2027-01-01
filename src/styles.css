@@ -280,7 +280,8 @@
 
   @media (max-width: 349px) {
     .immich-shortcuts {
-      font-size: 0.75rem;
+      /* Leave space between Bewerten and Bearbeiten at 320px with 125% text. */
+      font-size: clamp(0.7rem, 4.375vw, 0.75rem);
       letter-spacing: -0.02em;
     }
   }
@@ -359,7 +360,7 @@
     container-type: size;
   }
 
-  /* Local viewers replace the action bar with a temporary sheet. */
+  /* Reserve the bar below a sheet when the original has no available actions. */
   .viewer-area:has(~ .viewer-sheet):not(:has(~ .viewer-actions)) {
     margin-bottom: var(--bar);
   }

@@ -17,6 +17,7 @@ import android.util.Size
 import app.tauri.plugin.Invoke
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -90,7 +91,7 @@ internal class DeviceAlbums(private val host: Context) {
 
   // Recheck the MediaStore version on either side of the copy, including
   // whether Android can supply the original stream or only a redacted one.
-  fun copy(path: String, directory: File): String {
+  fun copy(path: String, directory: File, hash: MessageDigest? = null): String {
     val parts = path.split(':', limit = 3)
     require(parts.size == 3 && parts[0] == "device")
     val photo = uri(parts[1])
@@ -113,10 +114,20 @@ internal class DeviceAlbums(private val host: Context) {
     check(destination.createNewFile())
     val source = if (Build.VERSION.SDK_INT >= 29 && originals()) MediaStore.setRequireOriginal(photo) else photo
     val copied = requireNotNull(resolver.openInputStream(source)).use { input ->
-      destination.outputStream().use { input.copyTo(it) }
+      val stream = if (hash == null) input else DigestInputStream(input, hash)
+      destination.outputStream().use { stream.copyTo(it) }
     }
     check(copied > 0 && copied == expected.second && metadata() == expected)
     return destination.name
+  }
+
+  // Keep the versioned selection for reopening. The edit identity uses the
+  // MediaStore URI and the bytes Android actually allowed us to read.
+  fun copyForEdit(path: String, file: File): Map<String, String> {
+    val hash = MessageDigest.getInstance("SHA-1")
+    check(copy(path, requireNotNull(file.parentFile), hash) == file.name)
+    return mapOf("photo" to path, "document" to uri(path.split(':', limit = 3)[1]).toString(),
+      "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
   }
 
   // Match Immich's original-file checksum without materializing a local copy.

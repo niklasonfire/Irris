@@ -16,6 +16,7 @@ import {
   CloudDownload,
   CloudOff,
   CloudUpload,
+  Download,
   Ellipsis,
   Flag,
   Info,
@@ -46,7 +47,20 @@ type Props = {
   scope: string;
   offline?: boolean;
   albumId?: string;
-} & ({ photos: Photo[]; items: GalleryItem[]; local?: SelectionTools; finish: () => void } | ViewerActions);
+} & (GroupActions | ViewerActions);
+
+interface GroupActions {
+  photos: Photo[];
+  items: GalleryItem[];
+  local?: SelectionTools;
+  finish: () => void;
+  localViewer?: {
+    edit: () => void;
+    info: () => void;
+    exportPair?: () => void;
+    busy: boolean;
+  };
+}
 
 interface ViewerActions {
   review: Review;
@@ -165,8 +179,10 @@ function ActionBar(props: Props & { rating: Ratings }) {
   };
   const [confirm, setConfirm] = useState<'favorite' | 'reject' | 'archive' | 'trash' | 'album' | 'local'>();
   const group = 'items' in props ? props : undefined;
+  const localViewer = group?.localViewer;
+  const remoteDisabled = viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy));
   const items = group?.items;
-  const tools = useSelectionTools(items, group?.local, group?.finish);
+  const tools = useSelectionTools(items, group?.local, group?.finish, !!localViewer);
   const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
   const total = items?.length ?? 1;
   const [albumTarget, setAlbumTarget] = useState<AlbumTarget | 'pick'>();
@@ -192,7 +208,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     ...tools.actions,
     {
       slot: 4,
-      disabled: viewer?.loadingStack,
+      disabled: remoteDisabled,
       ...albums.picker,
       run: () => (mixed ? setAlbumTarget('pick') : remote(photos, 'album', albums.picker.run)),
     },
@@ -203,25 +219,26 @@ function ActionBar(props: Props & { rating: Ratings }) {
       pressed: viewer && favorite.reading ? (photo?.favorite ?? undefined) : favorite.pressed,
       reading: !!viewer && favorite.reading,
       busy: favorite.busy,
-      disabled: viewer?.loadingStack || (!!photos.length && favorite.disabled),
+      disabled: remoteDisabled || (!!photos.length && favorite.disabled),
       run: () => remote(favorite.eligible, 'favorite', favorite.toggle),
     },
     {
       slot: review?.active ? undefined : 2,
       icon: Star,
       label: t('mobile.rating.rate'),
-      disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
+      disabled: remoteDisabled || (!!photos.length && rating.disabled),
       reading: !!viewer && rating.reading,
       pressed: rating.mixed ? 'mixed' : (rating.value ?? 0) > 0,
       expanded: ratingMenu,
       run: () => (photos.length ? setRatingMenu(true) : setConfirm('local')),
     },
-    {
+  ];
+  if (!localViewer)
+    actions.push({
       ...reject,
       slot: selection ? 3 : review?.active ? 2 : undefined,
       run: () => remote(rating.eligible, 'reject', reject.run),
-    },
-  ];
+    });
   if (pins.action) actions.push(pins.action);
   if (photos.length)
     actions.push({
@@ -232,7 +249,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       run: () => (selection ? setConfirm('archive') : move()),
     });
   if (viewer) {
-    const { loadingStack, pinStatus, changePin, stack, edit } = viewer;
+    const { pinStatus, changePin } = viewer;
     const pinLoading = pinStatus === 'loading';
     const unavailable = pinStatus === 'unavailable';
     const pinned = Array.isArray(pinStatus);
@@ -248,16 +265,19 @@ function ActionBar(props: Props & { rating: Ratings }) {
       pressed: pinLoading || unavailable ? undefined : pinned,
       run: () => changePin(pinned ? 'unpin' : 'plan'),
     });
-    if (edit)
-      actions.push({
-        slot: 3,
-        icon: SlidersHorizontal,
-        label: t('mobile.actions.edit'),
-        accessibleName: t(stack ? 'mobile.versions.edit' : 'contextMenus.editor.editImage'),
-        disabled: loadingStack,
-        run: edit,
-      });
   }
+  const edit = viewer?.edit ?? localViewer?.edit;
+  if (edit)
+    actions.push({
+      slot: 3,
+      icon: SlidersHorizontal,
+      label: t('mobile.actions.edit'),
+      accessibleName: t(viewer?.stack ? 'mobile.versions.edit' : 'contextMenus.editor.editImage'),
+      disabled: viewer?.loadingStack || localViewer?.busy,
+      run: edit,
+    });
+  if (localViewer?.exportPair)
+    actions.push({ icon: Download, label: t('mobile.storage.exportPair'), run: localViewer.exportPair });
   if (albums.remove) actions.push(albums.remove);
   const trash: Action = {
     icon: Trash2,
@@ -268,14 +288,15 @@ function ActionBar(props: Props & { rating: Ratings }) {
     run: () => setConfirm('trash'),
   };
   if (photos.length) actions.push(trash);
-  if (single) actions.push({ icon: Info, label: t('editor.metadata.title'), run: () => setInfo(true) });
+  if (single || localViewer)
+    actions.push({ icon: Info, label: t('editor.metadata.title'), run: localViewer?.info ?? (() => setInfo(true)) });
   const menu = actions.filter((action) => !action.slot);
   if (menu.length || selection)
     actions.push({
       slot: 5,
       icon: Ellipsis,
       label: t('mobile.actions.more'),
-      disabled: viewer?.loadingStack,
+      disabled: viewer?.loadingStack || localViewer?.busy,
       expanded: more,
       run: () => setMore(true),
     });
@@ -589,7 +610,7 @@ function ActionButton({ action, close }: { action: Action; close?: () => void })
       className={
         action.slot
           ? 'flex min-h-touch flex-col items-center justify-center gap-1 py-1 leading-tight [overflow-wrap:anywhere] aria-pressed:text-marker' +
-            (action.icon === SlidersHorizontal ? ' rounded-xl bg-control' : '')
+            (action.icon === SlidersHorizontal ? ' rounded-xl bg-control active:bg-line' : '')
           : 'flex min-h-touch w-full items-center gap-3 text-start [overflow-wrap:anywhere]' +
             (action.detail ? ' shrink-0 py-2.5' : '') +
             (action.danger ? ' mt-2 border-t border-line pt-2 text-error' : '')

@@ -3,6 +3,8 @@ import { ChevronRight, FileImage, FolderOpen, LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
+import type { DevicePhoto } from './DeviceAlbums';
+import { useDevicePreview } from './ImmichViewer';
 import MobileEditor from './MobileEditor';
 import { sourceThumbnail } from './uploadSource';
 import { useLocalThumbnail } from './useLocalThumbnail';
@@ -40,9 +42,18 @@ function release({ token }: OpenDocument) {
   void invoke('mobile_close_document', { token }).catch(() => {});
 }
 
-export function DocumentEditor({ document, close }: { document: OpenDocument; close: () => void }) {
+function DocumentEditor({
+  document,
+  device,
+  close,
+}: {
+  document?: OpenDocument;
+  device?: DevicePhoto;
+  close: () => void;
+}) {
   const { t } = useTranslation();
-  const [notice, setNotice] = useState(document.conflict ? 'conflict' : !document.linked ? 'local' : '');
+  const preview = useDevicePreview(device);
+  const [notice, setNotice] = useState(document?.conflict ? 'conflict' : document?.linked === false ? 'local' : '');
   useEffect(() => {
     if (!notice) return;
     const timeout = window.setTimeout(() => setNotice(''), 5000);
@@ -52,18 +63,18 @@ export function DocumentEditor({ document, close }: { document: OpenDocument; cl
   return (
     <>
       <MobileEditor
-        path={document.path}
+        path={document?.path}
+        preview={preview ?? undefined}
+        startup={device && { filename: device.name, progress: { phase: 'preparing' }, choosing: false }}
         exportPair
         onPersist={async () => {
+          if (!document || device) return setNotice('local');
           const linked = await invoke<boolean>('mobile_document_status', { path: document.path, persist: true }).catch(
             () => false,
           );
           setNotice(linked ? '' : document.linked || document.conflict ? 'conflict' : 'local');
         }}
-        onClose={() => {
-          release(document);
-          close();
-        }}
+        onClose={close}
       />
       {notice && (
         <div className="pointer-events-none fixed inset-0 z-30">
@@ -78,34 +89,36 @@ export function DocumentEditor({ document, close }: { document: OpenDocument; cl
   );
 }
 
-export function ReopenPhoto({ path, close }: { path: string; close: () => void }) {
+export function ReopenPhoto({ path, device, close }: { path: string; device?: DevicePhoto; close: () => void }) {
   const { t } = useTranslation();
   const [document, setDocument] = useState<OpenDocument | null>();
   useEffect(() => {
     let active = true;
-    void invoke<OpenDocument | null>('mobile_open_document', { path }).then(
-      (photo) => {
-        if (active) setDocument(photo);
-        else if (photo) release(photo);
-      },
-      () => {
-        if (active) setDocument(null);
-      },
-    );
+    let opened: OpenDocument | null;
+    // Let Strict Mode finish its mount check before requesting a working copy.
+    queueMicrotask(async () => {
+      if (!active) return;
+      const source = device ? { device: path, name: device.name } : { path };
+      opened = await invoke<OpenDocument | null>('mobile_open_document', source).catch(() => null);
+      if (active) setDocument(opened);
+      else if (opened) release(opened);
+    });
     return () => {
       active = false;
+      if (opened) release(opened);
     };
-  }, [path]);
+  }, [path, device]);
+  const editing = !!document || (!!device && document !== null);
   useEffect(() => {
-    if (document) return;
+    if (editing) return;
     function back(event: Event) {
       event.preventDefault();
       close();
     }
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
-  }, [close, document]);
-  if (document) return <DocumentEditor document={document} close={close} />;
+  }, [close, editing]);
+  if (editing) return <DocumentEditor document={document ?? undefined} device={device} close={close} />;
   return (
     <div className="photo-screen z-20 grid place-content-center gap-4 text-center">
       {document === null ? (
@@ -210,7 +223,15 @@ export function OpenPhoto({ active }: { active: boolean }) {
           )}
         </ActionMenu>
       )}
-      {document && <DocumentEditor document={document} close={() => setDocument(undefined)} />}
+      {document && (
+        <DocumentEditor
+          document={document}
+          close={() => {
+            release(document);
+            setDocument(undefined);
+          }}
+        />
+      )}
     </>
   );
 }

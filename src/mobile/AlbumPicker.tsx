@@ -53,6 +53,7 @@ type Picker = {
   target?: AlbumTarget;
   choose?: (album: AlbumTarget) => void;
   clear?: () => void;
+  existingOnly?: boolean;
 };
 
 const empty: Photo[] = [];
@@ -111,15 +112,17 @@ function AlbumPicker(props: PickerProps) {
             </button>
           )}
           <AlbumRows {...props} selection />
-          <button
-            className="mt-3 flex min-h-14 shrink-0 items-center gap-3 border-t border-line pt-2 text-start"
-            disabled={membership.busy || (!choose && offline)}
-            onClick={() => setCreating(true)}
-          >
-            <Plus className="shrink-0" size={23} />
-            <span className="flex-1">{t('mobile.albumTarget.create')}</span>
-            <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
-          </button>
+          {!props.existingOnly && (
+            <button
+              className="mt-3 flex min-h-14 shrink-0 items-center gap-3 border-t border-line pt-2 text-start"
+              disabled={membership.busy || (!choose && offline)}
+              onClick={() => setCreating(true)}
+            >
+              <Plus className="shrink-0" size={23} />
+              <span className="flex-1">{t('mobile.albumTarget.create')}</span>
+              <ChevronRight className="shrink-0 text-muted rtl:rotate-180" size={18} />
+            </button>
+          )}
         </>
       )}
     </ActionMenu>

@@ -31,8 +31,10 @@ export function transferAlbums(scope: string) {
       const current = await invoke<Album[]>('mobile_immich_albums', { scope, assetId, offline: false });
       signal.throwIfAborted();
       if (current.some((album) => album.id === id)) return;
-      const result = await changes.write(scope, assetId, true, false, { target: id, knownValue: false });
-      if (result.pending) throw 'offline';
+      // The transfer already owns this retry. A second metadata queue could
+      // apply an old destination after a waiver or a replacement.
+      const added = await invoke<boolean>('mobile_immich_membership', { scope, assetId, albumId: id, member: true });
+      if (!added) throw 'forbidden';
     },
     refresh: () => albumsChanged(scope),
   };

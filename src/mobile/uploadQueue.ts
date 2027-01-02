@@ -30,6 +30,8 @@ export type Assignment = AlbumTarget & {
   intent?: string;
   paths?: string[];
   remaining?: string[];
+  assigned?: string[];
+  waived?: boolean;
   error?: string;
   creating?: boolean;
 };
@@ -114,17 +116,32 @@ export function assignments(job: UploadJob): Assignment[] {
   return [...(job.album ? [job.album] : []), ...(job.further ?? [])];
 }
 
+function pendingAssets(job: UploadJob, album: Assignment) {
+  const members = new Set(album.assigned);
+  const items = job.items.filter((row) => (!album.paths || album.paths.includes(row.path)) && row.assetId);
+  return [...new Set([...(album.assets ?? []), ...items.map((row) => row.assetId!)])].filter((id) => !members.has(id));
+}
+
+export function remainingAssignments(job: UploadJob, album: Assignment) {
+  if (album.waived) return 0;
+  const waiting = job.items.filter((row) => (!album.paths || album.paths.includes(row.path)) && !row.assetId);
+  return pendingAssets(job, album).length + waiting.length;
+}
+
 function readyAlbum(job: UploadJob) {
   return assignments(job).find(
     (album) =>
       !album.error &&
-      album.remaining?.length !== 0 &&
-      job.items.every((row) => (album.paths && !album.paths.includes(row.path)) || confirmed(row)),
+      !album.waived &&
+      pendingAssets(job, album).length > 0 &&
+      job.items.every(
+        (row) => (album.paths && !album.paths.includes(row.path)) || confirmed(row) || row.status === 'failed',
+      ),
   );
 }
 
 export function jobDone(job: UploadJob) {
-  return job.items.every(confirmed) && assignments(job).every((album) => album.remaining?.length === 0);
+  return job.items.every(confirmed) && assignments(job).every((album) => remainingAssignments(job, album) === 0);
 }
 
 export function copied(item: UploadItem) {
@@ -288,9 +305,8 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       await writing;
     };
     try {
-      const items = job.items.filter((row) => !album.paths || album.paths.includes(row.path));
-      if (!options.album || items.some((row) => !row.assetId)) throw 'changed';
-      const assets = album.remaining ?? [...new Set([...(album.assets ?? []), ...items.map((row) => row.assetId!)])];
+      if (!options.album) throw 'changed';
+      const assets = pendingAssets(job, album);
       if (!album.id && album.intent) {
         const shared = jobs
           .flatMap(assignments)
@@ -314,7 +330,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         try {
           await options.album.add(album.id!, assetId, signal);
           remaining.delete(assetId);
-          await save({ remaining: [...remaining] });
+          await save({ remaining: [...remaining], assigned: [...(album.assigned ?? []), assetId] });
         } catch (reason) {
           if (signal.aborted) break;
           error = String(reason);
@@ -587,15 +603,32 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       if (!job || storageError || !canRemoveCopies(job)) return;
       return configure(id, { cleanup: 'requested' });
     },
-    retryAlbum(id: string, target: AlbumTarget) {
+    retryAlbum(id: string, target: AlbumTarget, index = 0) {
       const job = jobs.find((job) => job.id === id);
-      if (!job?.album?.creating || !job.album.error) return;
-      return configure(id, { album: { ...target, assets: job.album.assets } });
+      const album = job && assignments(job)[index];
+      if (!job || !album?.error || (album.creating && !target.id)) return;
+      patchAlbum(job, album, {
+        ...album,
+        name: target.name,
+        id: target.id,
+        intent: uuid(),
+        creating: false,
+        error: undefined,
+      });
+      return drain();
+    },
+    skipAlbum(id: string, index: number) {
+      const job = jobs.find((job) => job.id === id);
+      const album = job && assignments(job)[index];
+      if (!job || !album?.error) return;
+      patchAlbum(job, album, { ...album, waived: true, remaining: [], error: undefined });
+      return drain();
     },
     retryJob(id: string, reason?: string) {
       const job = jobs.find((job) => job.id === id);
       if (!job) return;
       return configure(id, {
+        further: !reason ? job.further?.map((a) => ({ ...a, error: undefined })) : job.further,
         album: job.album && !reason ? { ...job.album, error: undefined } : job.album,
         items: job.items.map((row) =>
           row.status === 'failed' && (!reason || row.error === reason) ? requeue(row) : row,

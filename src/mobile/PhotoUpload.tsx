@@ -583,7 +583,7 @@ function TransferSetup({
                   : t('mobile.uploadSource.direct')}
               </p>
               <p className="mt-1 mb-2 text-sm text-muted">
-                {t(stage ? 'mobile.cardCopy.hint' : 'mobile.uploadSource.directHint')}
+                {t(stage ? 'mobile.transfers.afterRelease' : 'mobile.uploadSource.directHint')}
               </p>
               {stage && (
                 <SettingSwitch

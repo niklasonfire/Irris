@@ -16,12 +16,15 @@ import {
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pickUploadSource } from './uploadSource';
+import { ActionMenu } from './ImmichActionUI';
 import { AlbumTargetPicker } from './AlbumPicker';
 import { connectionMessage } from './immichMutations';
 import { SettingSwitch } from './SettingSwitch';
 import { MobileNavigation } from './MobileNavigation';
 import type { Queue } from './useUploads';
 import {
+  assignments,
+  remainingAssignments,
   canRemoveCopies,
   confirmed,
   copied,
@@ -133,7 +136,7 @@ export function TransferNote({
 function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
   if (jobDone(job)) return 'mobile.transfers.done';
-  if (job.album?.error) return 'mobile.album.failed';
+  if (assignments(job).some((album) => !!album.error)) return 'mobile.album.failed';
   if (job.paused) return 'library.aiJobs.pausedItem';
   if (needsCard(job) && queue.access(job)) return 'mobile.transfers.missing';
   if (needsCopy(job)) {
@@ -260,7 +263,12 @@ export function UploadDetails({
   const [expanded, setExpanded] = useState(false);
   const total = job.items.length;
   const count = job.items.filter(confirmed).length;
-  const [choosing, setChoosing] = useState(false);
+  const destinations = assignments(job);
+  const [choosing, setChoosing] = useState<number>();
+  const [skipping, setSkipping] = useState<number>();
+  const albumError = destinations.findIndex((album) => !!album.error);
+  const unclear = destinations.findIndex((album) => album.creating && !!album.error);
+  const pending = destinations.reduce((sum, album) => sum + remainingAssignments(job, album), 0);
   const uploaded = total === count;
   const done = jobDone(job);
   const copying = needsCopy(job);
@@ -281,7 +289,9 @@ export function UploadDetails({
     !blocked &&
     (copying
       ? job.items.every((item) => copied(item) || (!item.verifying && item.status === 'failed'))
-      : !!job.album?.error || (count + failed.length === total && !uploaded));
+      : albumError >= 0 ||
+        failed.some((row) => job.stage && !row.copy) ||
+        (count + failed.length === total && !uploaded));
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
   const detail = uploaded
@@ -305,6 +315,22 @@ export function UploadDetails({
               : 'Immich · ' + t('video.timelapse.photos')
           }
         />
+        {destinations.length > 0 && (
+          <div className="mt-4 grid grid-cols-2 gap-3 text-sm [overflow-wrap:anywhere]">
+            <div className="space-y-2 rounded-lg border border-marker bg-panel p-3">
+              <CloudCheck className="text-marker" />
+              <b className="block text-marker">
+                {count} / {total}
+              </b>
+              <p>{t('mobile.transfers.originalsConfirmed')}</p>
+            </div>
+            <div className="space-y-2 rounded-lg border border-line bg-panel p-3">
+              <SdCard />
+              <b className="block">{t('mobile.transfers.open', { number: pending })}</b>
+              <p>{destinations.map((a) => a.name).join(' · ')}</p>
+            </div>
+          </div>
+        )}
         <section className="mt-[18px] mb-3 rounded-[8px] bg-panel px-3.5 pt-3.5 pb-2">
           <h2 role="status" className="text-[1.22rem] font-semibold leading-tight">
             {state}
@@ -425,25 +451,59 @@ export function UploadDetails({
                 />
               ),
             )}
-          {job.album?.error && (
-            <TransferNote
-              Icon={TriangleAlert}
-              tone="error"
-              title={t(
-                job.album.creating
-                  ? 'mobile.albumTarget.unknown'
-                  : (connectionMessage(job.album.error) ?? 'mobile.album.failed'),
-              )}
-              detail={t('mobile.transfers.retry')}
-            />
+          {destinations.map((album, index) =>
+            album.waived ? (
+              <p key={index} className="text-sm text-muted">
+                {t('mobile.transfers.skippedAlbum', { name: album.name })}
+              </p>
+            ) : (
+              album.error && (
+                <div key={index} className="space-y-2 border-t border-line pt-3">
+                  <h3 className="font-bold">
+                    {t('mobile.transfers.pendingAlbum', { number: remainingAssignments(job, album), name: album.name })}
+                  </h3>
+                  <TransferNote
+                    Icon={TriangleAlert}
+                    tone="warn"
+                    title={t(
+                      album.creating
+                        ? 'mobile.albumTarget.unknown'
+                        : (connectionMessage(album.error) ?? 'mobile.album.failed'),
+                    )}
+                    detail={t('mobile.transfers.backupSeparate')}
+                  />
+                  <button className={action} onClick={() => setChoosing(index)}>
+                    {t('mobile.transfers.replaceAlbum')}
+                  </button>
+                  <button className={action} onClick={() => setSkipping(index)}>
+                    {t('mobile.transfers.skipAlbum')}
+                  </button>
+                </div>
+              )
+            ),
           )}
-          {choosing && (
+          {choosing !== undefined && (
             <AlbumTargetPicker
               scope={queue.scope}
               offline={queue.network === 'offline'}
-              close={() => setChoosing(false)}
-              choose={(album) => void queue.retryAlbum(job.id, album)}
+              existingOnly={destinations[choosing]?.creating}
+              close={() => setChoosing(undefined)}
+              choose={(album) => void queue.retryAlbum(job.id, album, choosing)}
             />
+          )}
+          {skipping !== undefined && (
+            <ActionMenu remote={false} title={t('mobile.transfers.skipAlbum')} close={() => setSkipping(undefined)}>
+              <p>{t('mobile.transfers.skipWarning', { name: destinations[skipping]?.name })}</p>
+              <button
+                className={action}
+                onClick={() => {
+                  void queue.skipAlbum(job.id, skipping);
+                  setSkipping(undefined);
+                }}
+              >
+                {t('mobile.transfers.confirmSkip')}
+              </button>
+            </ActionMenu>
           )}
           {uploaded ? (
             <TransferNote
@@ -524,8 +584,8 @@ export function UploadDetails({
           onClick={
             queue.storageError
               ? queue.retrySave
-              : job.album?.creating && job.album.error
-                ? () => setChoosing(true)
+              : unclear >= 0
+                ? () => setChoosing(unclear)
                 : stopped
                   ? () => void queue.retryJob(job.id)
                   : done
@@ -534,7 +594,7 @@ export function UploadDetails({
           }
         >
           {t(
-            job.album?.creating && job.album.error && !queue.storageError
+            unclear >= 0 && !queue.storageError
               ? 'mobile.album.select'
               : queue.storageError || stopped
                 ? 'ui.errors.retry'

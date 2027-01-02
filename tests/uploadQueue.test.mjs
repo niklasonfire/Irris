@@ -974,3 +974,45 @@ test('249 verified originals send after the copy pass and no job can release a c
   await queue.pause(queue.jobs()[1].id, false);
   assert.equal(queue.cardSafe('CARD'), true);
 });
+
+test('album recovery retains original confirmations, retries only missing memberships and persists an explicit waiver', async () => {
+  const calls = [];
+  let saved;
+  const opts = {
+    save: async (job) => {
+      saved = structuredClone(job);
+    },
+    stage: async (path) => path,
+    removeCopies: async () => calls.push('cleanup'),
+    album: {
+      add: async (id, assetId) => {
+        calls.push(id + ':' + assetId);
+        if ((id === 'old' && +assetId >= 3) || (id === 'other' && assetId === '14')) throw 'forbidden';
+      },
+    },
+  };
+  const upload = async (path) => {
+    calls.push('send:' + path);
+    return { status: 'uploaded', assetId: path };
+  };
+  const queue = createUploadQueue(upload, opts);
+  await queue.add(
+    Array.from({ length: 15 }, (_, i) => String(i)),
+    { stage: true, album: { id: 'old', name: 'Trip' } },
+  );
+  assert.equal(saved.album.remaining.length, 12);
+  assert.equal(saved.cleanup, 'done');
+  calls.length = 0;
+  await queue.retryAlbum(saved.id, { id: 'other', name: 'Prints' });
+  assert.equal(calls.length, 12);
+  assert.deepEqual(saved.album.remaining, ['14']);
+  await queue.skipAlbum(saved.id, 0);
+  assert.equal(saved.album.waived, true);
+  const reopened = createUploadQueue(upload, { ...opts, jobs: [saved] });
+  await reopened.connection('wifi');
+  assert.equal(calls.length, 12);
+  assert.equal(
+    reopened.jobs()[0].items.every((item) => !!item.assetId),
+    true,
+  );
+});

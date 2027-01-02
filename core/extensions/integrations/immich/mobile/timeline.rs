@@ -495,7 +495,7 @@ pub async fn mobile_immich_matches(
     .map_err(|_| STORAGE)?
 }
 
-fn catalog_user(scope: &str) -> Result<String, &'static str> {
+pub(super) fn catalog_user(scope: &str) -> Result<String, &'static str> {
     Ok(match connection(scope)? {
         Some(client) => client.user_id.to_string(),
         None => {

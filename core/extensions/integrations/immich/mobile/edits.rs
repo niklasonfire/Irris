@@ -23,6 +23,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 
 pub mod conflict;
 pub mod import;
+mod local;
 pub mod stack;
 pub mod staging;
 
@@ -30,7 +31,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub(crate) const BASE: &str = ".mobile-base";
 pub(super) const CONFLICT: &str = ".mobile-conflict.json";
 
-#[derive(Serialize)]
+#[derive(Serialize,Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Original {
     pub asset_id: String,
@@ -47,6 +48,7 @@ pub enum Open {
         #[serde(flatten)]
         original: Original,
         offline: bool,
+        adopted: bool,
     },
 }
 
@@ -347,7 +349,7 @@ pub enum OpenProgress {
     Preparing,
 }
 
-pub(super) async fn open(
+async fn open(
     app: &AppHandle,
     scope: &str,
     cover: &str,
@@ -356,9 +358,24 @@ pub(super) async fn open(
     restore: Option<&stack::Choice>,
     allow_metered: bool,
     detail: bool,
+    local: Option<&local::Local>,
+    link_only: bool,
     mut progress: impl FnMut(OpenProgress),
 ) -> Result<Open> {
-    let original = if let Some(selected) = restore {
+    let matched = if choice.is_none() && restore.is_none() && !detail && pin.is_none() {
+        local
+            .map(|source| source.verified(app, scope, cover))
+            .transpose()?
+            .flatten()
+    } else {
+        None
+    };
+    if link_only && matched.is_none() {
+        return Err("changed");
+    }
+    let original = if let Some(source) = &matched {
+        source.original.clone()
+    } else if let Some(selected) = restore {
         if pin.is_some() || !is_asset_id(cover) {
             return Err("invalid");
         }
@@ -388,6 +405,15 @@ pub(super) async fn open(
     }
     let _guard = original.lock().await;
     let client = active_session(scope)?;
+    if let Some(source) = &matched {
+        if !offline::complete(app, scope, &original)? {
+            if let Err(reason) = source.cache(app).await {
+                if link_only || client.is_none() || reason == STORAGE {
+                    return Err(reason);
+                }
+            }
+        }
+    }
     if !offline::complete(app, scope, &original)? {
         let client = client.as_deref().ok_or("offline")?;
         let source = client
@@ -457,7 +483,15 @@ pub(super) async fn open(
         return Ok(Open::Editor {
             original,
             offline: client.is_none(),
+            adopted: false,
         });
+    }
+    if matched.is_some() && client.is_none() && !original.path.with_file_name(BASE).exists() {
+        write_file_atomic(
+            &original.path.with_file_name(BASE),
+            sync::fingerprint(&json!({})).as_bytes(),
+        )
+        .map_err(|_| STORAGE)?;
     }
     let offline = match original
         .reconcile_metadata(scope, true, pin.is_none())
@@ -472,6 +506,18 @@ pub(super) async fn open(
         }
         Err(error) => return Err(error),
     };
+    let adopted = if !offline && let Some(local) = &matched {
+        local.adopt(app)?
+    } else {
+        false
+    };
+    if link_only {
+        return Ok(Open::Editor {
+            original,
+            offline,
+            adopted,
+        });
+    }
     if let Some((photo, owner)) = pin {
         if photo.id != cover {
             return Err("invalid");
@@ -484,7 +530,11 @@ pub(super) async fn open(
         }
         offline::editing(&original);
     }
-    Ok(Open::Editor { original, offline })
+    Ok(Open::Editor {
+        original,
+        offline,
+        adopted,
+    })
 }
 
 #[derive(Deserialize)]
@@ -494,6 +544,9 @@ pub struct Selection {
     allow_metered: bool,
     #[serde(default)]
     detail: bool,
+    local: Option<local::Local>,
+    #[serde(default)]
+    link_only: bool,
     asset_id: String,
     source_id: Option<String>,
     pin: Option<Photo>,
@@ -512,6 +565,8 @@ pub async fn mobile_immich_open(
     let Selection {
         allow_metered,
         detail,
+        local,
+        link_only,
         asset_id,
         source_id,
         pin,
@@ -529,7 +584,7 @@ pub async fn mobile_immich_open(
     };
     let result = tokio::select! {
         _ = canceled => Err("canceled"),
-        result = open(&app_handle, &scope, &asset_id, source_id.as_deref(), pin.as_ref().map(|photo| (photo, album_id.as_deref().unwrap_or_default())), restore.as_ref(), allow_metered, detail, report) => result,
+        result = open(&app_handle, &scope, &asset_id, source_id.as_deref(), pin.as_ref().map(|photo| (photo, album_id.as_deref().unwrap_or_default())), restore.as_ref(), allow_metered, detail, local.as_ref(),link_only, report) => result,
     };
     REQUESTS.lock().await.remove(&request_id);
     active_session(&scope)?;

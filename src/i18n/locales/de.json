@@ -4,6 +4,7 @@
       "login": "Mit OAuth anmelden"
     },
     "viewer": {
+      "noOriginal": "Für diesen Ausschnitt fehlt die Originalvorschau.",
       "edited": "Bearbeitet",
       "metered": "Original über mobile Daten laden?",
       "download": "Original laden"

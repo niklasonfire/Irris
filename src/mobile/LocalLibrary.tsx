@@ -1,5 +1,5 @@
 import { ReopenPhoto } from './OpenPhoto';
-import { externalEdit } from './recentEdits';
+import { externalEdit, LocalOriginals } from './recentEdits';
 import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, type useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import type { SelectionTools } from './SelectionTools';
@@ -10,7 +10,7 @@ import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
@@ -236,6 +236,14 @@ export default function LocalLibrary({
     () => localOriginals(currentImages ?? [], combinedChecksums, unavailable),
     [currentImages, combinedChecksums, unavailable],
   );
+  const sources = useContext(LocalOriginals);
+  useEffect(() => {
+    if (!sources) return;
+    sources.current = localOriginals(combined ?? [], combinedChecksums, unavailable);
+    return () => {
+      sources.current = new Map();
+    };
+  }, [sources, combined, combinedChecksums, unavailable]);
   const pending = scanning || device.scanning;
   const deferDownloads = useDeferDownloads(pending);
   useIdleThumbnails(timeline, combined, combinedChecksums, unavailable, pending);

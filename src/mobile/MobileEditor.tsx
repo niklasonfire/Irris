@@ -880,7 +880,18 @@ function Studio({
               resolution,
             }).catch(() => undefined)
           : frame?.blob;
-      await rememberEdit(path, remote, confirmed, devicePath, JSON.stringify([next.crop, next.rotation]));
+      // Render from the already open original. A later hold in the viewer
+      // must work offline and must preserve the confirmed crop and rotation.
+      const comparison = confirmed
+        ? await render({
+            analytics: false,
+            adjustments: next,
+            interactive: false,
+            original: true,
+            resolution: Math.min(640, resolution),
+          }).catch(() => undefined)
+        : undefined;
+      await rememberEdit(path, remote, confirmed, devicePath, JSON.stringify([next.crop, next.rotation]), comparison);
       const updated =
         target === undefined
           ? [...steps.slice(0, cursor + 1), { label, state: next }].slice(-MAX_HISTORY)

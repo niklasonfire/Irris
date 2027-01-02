@@ -13,6 +13,7 @@ interface RecentEdit {
   localPath?: string;
   trashed?: boolean;
   preview?: Blob;
+  before?: Blob;
   devicePath?: string;
   framing?: string;
 }
@@ -78,6 +79,7 @@ export async function rememberEdit(
   frame?: Blob,
   devicePath?: string,
   framing?: string,
+  before?: Blob,
 ) {
   const edit: RecentEdit = {
     scope: remote?.scope ?? '',
@@ -87,8 +89,32 @@ export async function rememberEdit(
     framing,
     edited: Date.now(),
   };
+  if (before) edit.before = await preview(before).catch(() => undefined);
   if (frame) edit.preview = await preview(frame).catch(() => undefined);
-  return change((records) => records.put(edit));
+  return change((records) => {
+    const previous = records.get([edit.scope, edit.key]);
+    previous.onsuccess = () =>
+      records.put({
+        ...edit,
+        devicePath: edit.devicePath ?? previous.result?.devicePath,
+        localPath: previous.result?.localPath,
+      });
+  });
+}
+
+// Only alias an unchanged device project after native checksum and sidecar
+// verification. Keep the local entry usable when the account is disconnected.
+export function shareDeviceEdit(project: RecentEdit, scope: string, photo: Photo) {
+  return change((records) => {
+    const current = records.get(['', project.key]);
+    current.onsuccess = () => {
+      if (current.result?.edited !== project.edited) return;
+      const remote = records.get([scope, photo.id]);
+      remote.onsuccess = () => {
+        if (!remote.result) records.put({ ...project, scope, photo, localPath: project.key, key: photo.id });
+      };
+    };
+  });
 }
 
 // A rendered output replaces its working entry. Future edits of the same
@@ -171,7 +197,7 @@ function combine(local: RecentEdit[], remote: RecentEdit[]) {
   return [...local, ...remote]
     .sort((a, b) => b.edited - a.edited)
     .filter((entry) => {
-      if (entry.trashed || published.get(entry.key) === entry.edited) return false;
+      if (entry.trashed || (published.get(entry.key) ?? -1) >= entry.edited) return false;
       const id = entry.photo?.id ?? entry.key;
       if (seen.has(id)) return false;
       seen.add(id);
@@ -179,6 +205,7 @@ function combine(local: RecentEdit[], remote: RecentEdit[]) {
     });
 }
 
+export const LocalOriginals = createContext<React.RefObject<ReadonlyMap<string, string>> | null>(null);
 export const EditPreviews = createContext<ReadonlyMap<string, RecentEdit>>(new Map());
 
 export function useRecentEdits(scope: string | undefined, active: boolean) {
@@ -227,7 +254,7 @@ export function useRecentEdits(scope: string | undefined, active: boolean) {
     for (const entry of entries ?? []) {
       if (!entry.preview) continue;
       map.set(entry.photo?.id ?? entry.key, entry);
-      if (entry.devicePath) map.set(entry.devicePath, entry);
+      if (entry.devicePath && !map.has(entry.devicePath)) map.set(entry.devicePath, entry);
     }
     return map;
   }, [entries]);

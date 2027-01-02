@@ -379,11 +379,15 @@ pub async fn mobile_open_document(
     args["file"] = json!(file);
     args["token"] = json!(token);
     args["valid"] = json!(valid);
+    let marker = device.as_ref().map(|path| format!("{path}\n{}", args["checksum"].as_str().unwrap_or_default()));
     let mut opened: serde_json::Value = documents
         .handle
         .run_mobile_plugin_async("openDocument", args)
         .await
         .map_err(|e| e.to_string())?;
+    if let Some(marker) = marker {
+        let _ = std::fs::write(destination.with_file_name(".device-original"), marker);
+    }
     opened["path"] = json!(destination);
     opened["token"] = json!(token);
     Ok(Some(opened))

@@ -20,7 +20,7 @@ pub enum Imported {
     Conflict { conflict: String },
 }
 
-fn cache_original(original: &Original, path: &Path, digest: [u8; 20]) -> Result<()> {
+pub(super) fn cache_original(original: &Original, path: &Path, digest: [u8; 20]) -> Result<()> {
     if original.path.is_file() {
         return if files::sha1_file(&original.path).map_err(|_| STORAGE)? == digest {
             Ok(())

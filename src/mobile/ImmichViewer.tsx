@@ -2,7 +2,7 @@ import { useOriginalDownload } from './originalDownload';
 import type { SelectionTools } from './SelectionTools';
 import type { ImageFile } from '@rapidraw/types/library';
 import { captureMoment } from '@rapidraw/utils/exif';
-import { EditPreviews, rememberVersion } from './recentEdits';
+import { LocalOriginals, EditPreviews, rememberVersion, shareDeviceEdit } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { isDevicePath, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { MatchInfo } from './MatchInfo';
@@ -711,6 +711,7 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
 }
 
 interface Original {
+  adopted?: boolean;
   path: string;
   assetId: string;
   offline: boolean;
@@ -755,7 +756,16 @@ function PhotoView({
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const projects = useContext(EditPreviews);
+  const sources = useContext(LocalOriginals);
+  const localSource =
+    target?.checksum && !stack && !onStack && !visit?.unavailable
+      ? ((item && displayLocal(item)?.path) ?? sources?.current.get(target.checksum))
+      : undefined;
+  const deviceEdit = localSource ? projects.get(localSource) : undefined;
   const project = projects.get(visit?.path ?? photo.id) ?? projects.get(photo.id);
+  const source = localSource
+    ? { path: localSource, project: deviceEdit?.scope === '' && deviceEdit.devicePath ? deviceEdit.key : undefined }
+    : undefined;
   const [confirmed, setConfirmed] = useState<{ url: string; frame: Blob }>();
   const frame = project?.preview;
   useLayoutEffect(() => {
@@ -931,6 +941,39 @@ function PhotoView({
   }
   const download = useOriginalDownload();
   const editorOpen = !!visit?.editor || !!original || operation?.action === 'edit';
+  const linkedEdit = useRef<string>('');
+  useEffect(() => {
+    // A match is allowed to join a project only after the open local editor
+    // has finished. linkOnly cannot download an uncached original.
+    if (
+      !deviceEdit ||
+      !source?.project ||
+      !target ||
+      offline ||
+      editorOpen ||
+      leaving ||
+      waiting ||
+      projects.has(target.id)
+    )
+      return;
+    const token = JSON.stringify([scope, target.id, deviceEdit.key, deviceEdit.edited]);
+    if (linkedEdit.current === token) return;
+    linkedEdit.current = token;
+    void invoke<Original>('mobile_immich_open', {
+      scope,
+      selection: { assetId: target.id, local: source, linkOnly: true },
+      requestId: uuid(),
+      progress: new Channel<OpenProgress>(),
+    })
+      .then(async (result) => {
+        if (!result.adopted || result.assetId !== target.id) return;
+        await shareDeviceEdit(deviceEdit, scope, target);
+        window.dispatchEvent(new Event('immich-resume'));
+      })
+      .catch(() => {
+        linkedEdit.current = '';
+      });
+  }, [deviceEdit, source, target, scope, offline, editorOpen, leaving, waiting, projects]);
   const downloading = !!operation || !!plan;
   const request = useRef<string | null>(null);
   function cancel() {
@@ -976,7 +1019,13 @@ function PhotoView({
       }
       const result = await download.open<Original | { choices: Choice[] }>(displayName, {
         scope,
-        selection: { assetId: photo.id, sourceId, restore, pin: action === 'pin' ? photo : undefined },
+        selection: {
+          assetId: photo.id,
+          local: action === 'edit' ? source : undefined,
+          sourceId,
+          restore,
+          pin: action === 'pin' ? photo : undefined,
+        },
         requestId,
         progress,
       });
@@ -988,6 +1037,7 @@ function PhotoView({
         refreshPin((n) => n + 1);
       } else {
         setPinStatus('loading');
+        if (result.adopted && deviceEdit) await shareDeviceEdit(deviceEdit, scope, photo);
         setOriginal({ ...result, restored: action === 'restore' });
         if (restore) void persist(result.assetId);
       }
@@ -1090,6 +1140,33 @@ function PhotoView({
       stop();
     };
   }, [scope, deviceId, path, remoteId, detailAllowed, photo.width, photo.height, photo.originalFileName]);
+  const hold = useRef<number | undefined>(undefined);
+  const origin = useRef<{ x: number; y: number } | undefined>(undefined);
+  const [comparing, setComparing] = useState(false);
+  const [before, setBefore] = useState<string>();
+  const edited = !!(local?.editUrl || item?.local?.is_edited);
+  useEffect(() => {
+    if (!comparing || !project?.before) return;
+    const url = URL.createObjectURL(project.before);
+    setBefore(url);
+    return () => {
+      URL.revokeObjectURL(url);
+      setBefore(undefined);
+    };
+  }, [comparing, project?.before]);
+  function release() {
+    clearTimeout(hold.current);
+    origin.current = undefined;
+    setComparing(false);
+  }
+  useEffect(() => {
+    const stop = () => release();
+    document.addEventListener('visibilitychange', stop);
+    return () => {
+      clearTimeout(hold.current);
+      document.removeEventListener('visibilitychange', stop);
+    };
+  }, []);
   function dismiss() {
     if (more) setMore(false);
     else if (loadingStack) {
@@ -1137,7 +1214,39 @@ function PhotoView({
       aria-label={displayName}
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
-      <div inert={editorOpen} className="viewer-area" {...handlers}>
+      <div
+        inert={editorOpen}
+        className="viewer-area"
+        {...handlers}
+        onContextMenu={edited ? (event) => event.preventDefault() : undefined}
+        onPointerDown={(event) => {
+          handlers.onPointerDown(event);
+          if (
+            !event.isPrimary ||
+            !ready ||
+            !edited ||
+            leaving ||
+            (event.target instanceof Element && event.target.closest('button'))
+          )
+            return release();
+          origin.current = { x: event.clientX, y: event.clientY };
+          hold.current = window.setTimeout(() => setComparing(true), 420);
+        }}
+        onPointerMove={(event) => {
+          if (origin.current && Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 10)
+            release();
+          handlers.onPointerMove(event);
+        }}
+        onPointerUp={(event) => {
+          release();
+          handlers.onPointerUp(event);
+        }}
+        onPointerCancel={(event) => {
+          release();
+          handlers.onPointerCancel(event);
+        }}
+        onLostPointerCapture={release}
+      >
         {fallbackImage && (!missing || savedFrame) && (
           <img
             className="viewer-image data-[ready=true]:opacity-0"
@@ -1192,6 +1301,22 @@ function PhotoView({
             onError={() => setDetail(undefined)}
           />
         )}
+        {comparing &&
+          (project?.before ? (
+            before && (
+              <img
+                className="viewer-image"
+                src={before}
+                style={imageStyle}
+                alt={t('modals.collage.original')}
+                onLoad={(event) => setPreviewAspect(event.currentTarget)}
+              />
+            )
+          ) : (
+            <p role="status" className="absolute inset-x-4 bottom-4 rounded-control bg-sheet/95 p-3 text-center">
+              {t('mobile.viewer.noOriginal')}
+            </p>
+          ))}
         {missing && (
           <div
             className={
@@ -1273,6 +1398,7 @@ function PhotoView({
         (editorOpen && (
           <MobileEditor
             path={original?.path}
+            devicePath={localSource || undefined}
             remote={original && { scope, sourceId: original.assetId, photo }}
             startup={original?.restored ? undefined : { filename: displayName, progress, choosing: !!choices }}
             preview={(previewState.ready && previewImage) || fallbackImage || undefined}

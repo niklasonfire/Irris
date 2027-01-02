@@ -4,6 +4,7 @@
       "login": "Sign in with OAuth"
     },
     "viewer": {
+      "noOriginal": "No original preview is available for this crop.",
       "edited": "Edited",
       "metered": "Download the original over mobile data?",
       "download": "Download original"

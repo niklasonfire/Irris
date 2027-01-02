@@ -23,6 +23,7 @@ function installBackend() {
         /import|upload/.test(command) ||
         (!command.startsWith('mobile_device_') &&
           !(command === 'mobile_open_document' && args.device) &&
+          !(command === 'mobile_immich_open' && args.selection.local?.path?.startsWith('device:')) &&
           JSON.stringify(args)?.includes('device:'))
       )
         window.unsafe.push(command);
@@ -942,4 +943,48 @@ test('a zoomed device photo survives rotation and only returns after Android rev
     1,
   );
   assert.equal(await page.evaluate(() => window.documents.length), 1);
+});
+
+test('confirmed device edits keep a shared preview, original comparison and Immich project across restart', async (t) => {
+  const page = await cameraPage(t,320);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', localStorage.getItem('irris-device-albums') ?? '["a"]');
+    window.addEventListener('DOMContentLoaded', () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = (command,args) => {
+        if (command === 'mobile_immich_open') window.opening = args.selection;
+        return invoke(command,args);
+      };
+    });
+  });
+  const button = (name) => page.getByRole('button',{name,exact:true});
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).click();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  assert.equal(await page.evaluate(() => window.opening.local?.path), 'device:1:1');
+  await button('Auto Adjust').click();
+  await button('Confirm').click();
+  await button('Export').waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.getByRole('img',{name:'Edited'}).first().waitFor();
+  await button('Zoom In').click();
+  const after = await page.getByAltText('camera.jpg').boundingBox();
+  await page.mouse.move(150,300);
+  await page.mouse.down();
+  const original = page.getByRole('img',{name:'Original',exact:true});
+  await original.waitFor();
+  assert.deepEqual(await original.boundingBox(), after);
+  await page.mouse.up();
+  await original.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.edits.length),1);
+  await page.evaluate(() => localStorage.setItem('irris-device-albums','[]'));
+  await page.reload();
+  await button('cloud.jpg').click();
+  await page.getByRole('img',{name:'Edited'}).first().waitFor();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Exposure').click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('/photos/one.jpg')).exposure),1);
+  assert.deepEqual(await page.evaluate(()=>window.edits), [['photos','one']]);
 });

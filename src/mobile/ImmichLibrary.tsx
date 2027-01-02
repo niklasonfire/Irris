@@ -1,5 +1,5 @@
 import { usePhotoMatches } from './usePhotoMatches';
-import { EditPreviews, reconcileVersions } from './recentEdits';
+import { EditPreviews, LocalOriginals, reconcileVersions } from './recentEdits';
 import { ActionNotices, ActionFeedback } from './ImmichActionUI';
 import { useFavoriteRejections } from './immichFavorites';
 import { useAlbumRevision } from './albumMembership';
@@ -95,6 +95,7 @@ function firstPage(timeline: Timeline | undefined, filtered: boolean) {
 const StackContext = createContext<{ stacks: Map<string, Saved>; applySaved: (saved: Saved) => void } | null>(null);
 
 export function ImmichStacks({ timeline, children }: { timeline?: Timeline; children: ReactNode }) {
+  const originals = useRef<ReadonlyMap<string, string>>(new Map());
   const [stacks, setStacks] = useState(new Map<string, Saved>());
   const [source, setSource] = useState(timeline);
   if (source !== timeline) {
@@ -125,7 +126,11 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
       return next;
     });
   }, []);
-  return <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>;
+  return (
+    <LocalOriginals.Provider value={originals}>
+      <StackContext.Provider value={{ stacks, applySaved }}>{children}</StackContext.Provider>
+    </LocalOriginals.Provider>
+  );
 }
 
 export { LibraryHeader } from './MobileNavigation';

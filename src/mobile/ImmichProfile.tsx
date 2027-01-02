@@ -1,3 +1,4 @@
+import { usePendingChanges } from './immichMutations';
 import { OAuthButton } from './OAuthButton';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { invoke } from '@tauri-apps/api/core';
@@ -63,6 +64,7 @@ export function ImmichProfile({
       window.removeEventListener('immich-indexed', update);
     };
   }, [timeline]);
+  const work = usePendingChanges(timeline?.scope ?? '');
   const expired = !!timeline?.connectionError;
   const [same, setSame] = useState(false);
   const [editing, setEditing] = useState(!timeline);
@@ -124,17 +126,6 @@ export function ImmichProfile({
                   <CloudOff className="shrink-0 text-marker" />
                   <p>{t('mobile.connection.expireHint')}</p>
                 </div>
-                <button
-                  className="primary-button"
-                  disabled={busy}
-                  onClick={() => {
-                    setSame(true);
-                    setEditing(true);
-                    void check();
-                  }}
-                >
-                  {t('mobile.connection.again')}
-                </button>
               </>
             ) : progress?.complete === false ? (
               <section className="flex flex-col gap-3">
@@ -146,9 +137,6 @@ export function ImmichProfile({
                   <progress className="h-2 w-full accent-marker" aria-label={t('mobile.connection.catalog')} />
                 )}
                 <p className="text-sm text-muted">{t('mobile.connection.syncHint')}</p>
-                <button className="primary-button" onClick={browse}>
-                  {t('mobile.connection.browse')}
-                </button>
               </section>
             ) : (
               <div className="flex items-center gap-3 rounded-lg bg-green-400/10 p-3">
@@ -176,14 +164,45 @@ export function ImmichProfile({
                 <small className="block text-muted">{t('mobile.connection.pending', { number: pending })}</small>
               </span>
             </button>
+            {work.length > 0 && (
+              <section>
+                <h3 className="my-3 font-semibold">{t('mobile.connection.openWork')}</h3>
+                {work.map((change) => (
+                  <div
+                    key={JSON.stringify([change.action, change.assetId, change.target])}
+                    className="flex min-h-touch items-center gap-3 py-2"
+                  >
+                    <CloudOff className="shrink-0" size={22} />
+                    <div className="min-w-0">
+                      {t(
+                        change.action === 'rating'
+                          ? 'mobile.connection.waitingRating'
+                          : change.action === 'favorite'
+                            ? 'mobile.connection.waitingFavorite'
+                            : change.action === 'archive'
+                              ? 'mobile.connection.waitingArchive'
+                              : 'mobile.connection.waitingAlbum',
+                      )}
+                      <small className="block truncate text-muted">
+                        {change.photo?.originalFileName ?? change.assetId}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
             <button
               type="button"
-              className="flex min-h-touch items-center gap-3 border-t border-line"
+              className="flex min-h-touch items-center gap-3 border-t border-line py-3 text-start"
               disabled={busy}
+              aria-label={t('settings.processing.ai.cloud.signedIn.logout')}
               onClick={onLogout}
             >
-              <LogOut />
-              {t('settings.processing.ai.cloud.signedIn.logout')}
+              <LogOut aria-hidden="true" />
+              <span>
+                {t('settings.processing.ai.cloud.signedIn.logout')}
+                <small className="block text-muted">{t('mobile.connection.signOutHint')}</small>
+              </span>
             </button>
             <button
               type="button"
@@ -289,6 +308,27 @@ export function ImmichProfile({
         {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
         <MobileDiagnostics />
       </div>
+      {timeline && !editing && (expired || progress?.complete === false) && (
+        <div className="sticky bottom-0 z-10 border-t border-line bg-panel p-gutter">
+          {expired ? (
+            <button
+              className="primary-button"
+              disabled={busy}
+              onClick={() => {
+                setSame(true);
+                setEditing(true);
+                void check();
+              }}
+            >
+              {t('mobile.connection.again')}
+            </button>
+          ) : (
+            <button className="primary-button" onClick={browse}>
+              {t('mobile.connection.browse')}
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

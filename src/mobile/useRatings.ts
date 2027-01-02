@@ -17,7 +17,8 @@ export function isRating(n: unknown): n is Rating {
 const ratings = createImmichMutation<Rating>({
   action: 'rating',
   valid: isRating,
-  request: (scope, assetId, rating) => invoke('mobile_immich_rating', { scope, assetId, rating }),
+  request: (scope, assetId, rating, _target, previous, checksum) =>
+    invoke('mobile_immich_rating', { scope, assetId, rating, previous, checksum }),
 });
 
 interface Change {
@@ -91,7 +92,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
         after,
       } = change;
       try {
-        const result = await ratings.write(scope, id, after, offline, { knownValue: before });
+        const result = await ratings.write(scope, id, after, offline, { knownValue: before, photo: change.photo });
         changed.set(id, result);
         if (mode !== 'undo') saved.push({ ...change, queuedAtRevision: result.pending ? revision : undefined });
       } catch (reason) {

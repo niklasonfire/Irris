@@ -113,7 +113,13 @@
       "chooseHint": "Welche Kopie soll Irris für dieses Foto bevorzugen?",
       "useCopy": "Kopie übernehmen",
       "ratingTarget": "Ziel für Bewertungen",
-      "recheck": "Das Ziel hat sich geändert. Prüfe die Auswahl erneut."
+      "recheck": "Das Ziel hat sich geändert. Prüfe die Auswahl erneut.",
+      "openWork": "Offene Änderungen",
+      "waitingFavorite": "Favorit wartet",
+      "waitingRating": "Bewertung wartet",
+      "waitingArchive": "Archivänderung wartet",
+      "waitingAlbum": "Albumzuordnung wartet",
+      "signOutHint": "Kontodaten auf dem Gerät behalten"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

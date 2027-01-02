@@ -1082,7 +1082,7 @@ test('a different account cannot see or replay pending changes for the same asse
   await page.reload();
   // Sync must run with the viewer closed too.
   await page.waitForFunction(() => window.favorites.has('b'));
-  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['photos', 'b', true]]);
+  assert.deepEqual(await page.evaluate(() => window.favoriteCalls), [['photos', 'b', null], ['photos', 'b', true]]);
   await button('b.jpg').click();
   await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
 });
@@ -1124,7 +1124,7 @@ test('removed photos and revoked permissions are reported once and do not block 
   ]);
 });
 
-test('a cached timeline cannot authorize a favorite after Immich rejected the key', async (t) => {
+test('a cached timeline cannot authorize a favorite after Immich denied access', async (t) => {
   const { page, dialog } = await openNarrowViewer(t, true, () => {
     window.cachedFavorite = true;
     window.connectionError = 'forbidden';
@@ -1416,6 +1416,7 @@ test('queued rating advances once, survives restart and syncs only on its Immich
     window.cachedRating = 2;
     window.testScope = sessionStorage.getItem('scope') ?? 'photos';
     window.reconnected = window.testScope !== 'photos';
+    if (!window.reconnected) window.ratings.b = 2;
   });
   const button = (name) => page.getByRole('button', { name, exact: true });
   const mark = (name) => dialog.getByRole('img', { name, exact: true });
@@ -1598,4 +1599,19 @@ test('declining a metered original keeps the zoomed preview and downloads no byt
   assert.deepEqual(await page.evaluate(() => window.actions), []);
   await dialog.getByRole('button', { name: 'Reset Zoom' }).waitFor();
   assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 128, 0]);
+});
+
+test('a queued rating already on the server is acknowledged without another write', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => { window.cachedRating = 3; });
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await dialog.getByRole('button', { name: '5 Stars' }).click();
+  const pending = dialog.getByRole('status').filter({ hasText: 'Pending sync' });
+  await pending.waitFor();
+  await page.evaluate(() => {
+    window.ratings.b = 5;
+    window.reconnected = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await pending.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
 });

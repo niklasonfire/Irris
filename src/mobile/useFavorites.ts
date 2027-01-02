@@ -62,7 +62,10 @@ export function useFavorites(scope: string, photos: Photo[], offline: boolean) {
       }
       if (current.value === desired) return;
       try {
-        next.set(id, { ...(await writeFavorite(scope, id, desired, offline, { photo })), changed: true });
+        next.set(id, {
+          ...(await writeFavorite(scope, id, desired, offline, { photo, knownValue: current.value })),
+          changed: true,
+        });
       } catch (reason) {
         const denied = reason === 'forbidden' || reason === 'unauthorized' || reason === 'not-owned';
         // A lost response may follow a successful write. Retry the intended value, never a toggle.

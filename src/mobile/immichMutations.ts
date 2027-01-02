@@ -93,7 +93,14 @@ interface Key {
   target: string;
 }
 
-type Pending<T> = Key & { status: 'pending'; value: T; previous?: T; photo?: Photo };
+export type Pending<T> = Key & {
+  status: 'pending';
+  value: T;
+  previous?: T;
+  photo?: Photo;
+  attempted?: boolean;
+  conflict?: T;
+};
 type Change<T> =
   | Pending<T>
   | (Key &
@@ -104,9 +111,57 @@ async function save<T>(change: Change<T>) {
   const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
   tx.objectStore(store).put(change);
   return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => {
+      window.dispatchEvent(new CustomEvent('immich-changes', { detail: change.scope }));
+      resolve();
+    };
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export async function pendingChanges(scope: string) {
+  const groups = await Promise.all(
+    ['favorite', 'rating', 'archive', 'album'].map((action) =>
+      lookup<Pending<number | boolean>[]>((changes) => changes.index('status').getAll([scope, action, 'pending'])),
+    ),
+  );
+  return groups.flat();
+}
+
+export async function discardChanges(scope: string) {
+  // Invalidate queued continuations before removal. Other accounts share the database.
+  if (connected === scope) connected = undefined;
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+  tx.objectStore(store).delete(IDBKeyRange.bound([scope], [scope, []]));
+  await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
   });
+  window.dispatchEvent(new CustomEvent('immich-changes', { detail: scope }));
+}
+
+export function usePendingChanges(scope: string) {
+  const [work, setWork] = useState<Pending<number | boolean>[]>([]);
+  useEffect(() => {
+    if (!scope) return;
+    let version = 0;
+    function refresh() {
+      const current = ++version;
+      void pendingChanges(scope)
+        .then((rows) => {
+          if (version === current) setWork(rows);
+        })
+        .catch(() => {});
+    }
+    refresh();
+    window.addEventListener('immich-changes', refresh);
+    return () => {
+      version++;
+      window.removeEventListener('immich-changes', refresh);
+    };
+  }, [scope]);
+  return work.filter((change) => change.scope === scope);
 }
 
 const syncActions = new Set<(scope: string) => Promise<void>>();
@@ -144,7 +199,14 @@ export interface MutationState<T> {
 
 interface Options<T> {
   action: string;
-  request: (scope: string, assetId: string, value?: T, target?: string) => Promise<T>;
+  request: (
+    scope: string,
+    assetId: string,
+    value?: T,
+    target?: string,
+    previous?: T,
+    checksum?: string | null,
+  ) => Promise<T>;
   valid: (value: unknown) => value is T;
   replayed?: (change: Pending<T>, error?: unknown) => void;
 }
@@ -178,7 +240,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
 
   function disconnected(scope: string, reason: unknown) {
     if (connected !== scope) return true;
-    if (reason !== 'offline') return false;
+    if (reason !== 'offline' && reason !== 'unauthorized') return false;
     window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
     return true;
   }
@@ -188,12 +250,33 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     // After an attempt, a lost response may hide a successful write. Undo must
     // then sync its target too, even if it matches the last confirmed state.
     const key = { scope, assetId, action, target };
-    if (change.previous !== undefined) await save({ ...change, previous: undefined });
+    const property = action === 'rating' || action === 'favorite';
+    if (!change.attempted) await save({ ...change, attempted: true });
     try {
-      const result = await request(scope, assetId, value, target);
+      if (background && property) {
+        const remote = await request(scope, assetId, undefined, target, undefined, change.photo?.checksum);
+        if (!valid(remote)) throw 'changed';
+        if (connected !== scope) return { value, pending: true };
+        if (remote === value) {
+          await save({ ...key, value, status: 'confirmed', synced: Date.now() });
+          return { value, changed: true };
+        }
+        if (change.previous !== undefined && remote !== change.previous) {
+          await save({ ...change, conflict: remote });
+          return { value, pending: true };
+        }
+      }
+      const result = await request(scope, assetId, value, target, change.previous, change.photo?.checksum);
       if (result !== value) throw 'changed';
     } catch (reason) {
       if (disconnected(scope, reason)) return { value, pending: true, changed: true };
+      if (reason === 'conflict' && property) {
+        const remote = await request(scope, assetId, undefined, target, undefined, change.photo?.checksum);
+        if (valid(remote)) {
+          await save({ ...change, conflict: remote });
+          return { value, pending: true, changed: true };
+        }
+      }
       await save({ ...key, status: 'rejected', error: String(reason), unseen: background });
       throw reason;
     }
@@ -249,9 +332,11 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
       if (denied) throw denied;
       if (!valid(value)) throw 'changed';
       const confirmed = knownValue ?? (current?.status === 'confirmed' ? current.value : undefined);
-      const previous = current?.status === 'pending' ? current.previous : confirmed;
-      const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending', photo };
-      if (current?.status === 'pending' && previous === value) {
+      if (current?.status === 'pending' && current.conflict !== undefined) throw 'conflict';
+      const previous =
+        current?.status === 'pending' ? (current.attempted ? current.value : current.previous) : confirmed;
+      const change: Pending<T> = { scope, assetId, action, target, value, status: 'pending', photo, previous };
+      if (current?.status === 'pending' && !current.attempted && previous === value) {
         await save({ scope, assetId, action, target, value, status: 'confirmed' });
         return { value, changed: true };
       }
@@ -287,7 +372,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     for (const { assetId, target } of queued) {
       if (scope !== connected) return;
       const result = await run(scope, assetId, target, async (change) => {
-        if (scope !== connected || change?.status !== 'pending') return;
+        if (scope !== connected || change?.status !== 'pending' || change.conflict !== undefined) return;
         // A denied or deleted asset must not block other changes.
         try {
           const result = await send(change, true);
@@ -297,7 +382,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
           replayed?.(change, reason);
         }
       });
-      if (result?.pending) break;
+      if (result?.pending && connected !== scope) break;
     }
     refresh(scope);
   }

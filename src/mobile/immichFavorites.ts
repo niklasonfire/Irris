@@ -15,7 +15,8 @@ export const {
     if (photo && error) window.dispatchEvent(new CustomEvent('immich-favorite-rejected', { detail: { scope, photo } }));
   },
   valid: (value): value is boolean => typeof value === 'boolean',
-  request: (scope, assetId, favorite) => invoke<boolean>('mobile_immich_favorite', { scope, assetId, favorite }),
+  request: (scope, assetId, favorite, _target, previous, checksum) =>
+    invoke<boolean>('mobile_immich_favorite', { scope, assetId, favorite, previous, checksum }),
 });
 
 // A rejected replay can refer to a photo that has already disappeared from Immich.

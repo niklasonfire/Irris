@@ -81,7 +81,7 @@
       "updated": "An edit changed. Compare both versions again."
     },
     "connection": {
-      "forbidden": "This account does not have permission.",
+      "forbidden": "This account lacks the required permissions.",
       "storage": "Android secure storage is unavailable.",
       "unauthorized": "Check your credentials and sign in again.",
       "version": "Requires Immich 2.5.0 or later.",
@@ -113,7 +113,13 @@
       "chooseHint": "Which copy should Irris use for this photo?",
       "useCopy": "Use this copy",
       "ratingTarget": "Rating target",
-      "recheck": "The target changed. Review the selection again."
+      "recheck": "The target changed. Review the selection again.",
+      "openWork": "Pending changes",
+      "waitingFavorite": "Favorite pending",
+      "waitingRating": "Rating pending",
+      "waitingArchive": "Archive change pending",
+      "waitingAlbum": "Album assignment pending",
+      "signOutHint": "Keep account data on this device"
     },
     "removable": {
       "detected": "SD card detected",

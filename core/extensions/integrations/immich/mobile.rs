@@ -497,6 +497,8 @@ async fn photo_property<T: Copy + Eq>(
     scope: &str,
     id: &str,
     value: Option<T>,
+    previous: Option<T>,
+    checksum: Option<String>,
     read: fn(&Asset) -> Option<T>,
     fields: fn(T, bool) -> Value,
 ) -> Result<(T, Photo), &'static str> {
@@ -506,12 +508,18 @@ async fn photo_property<T: Copy + Eq>(
     let online = connection(scope)?.ok_or("offline")?;
     let status = |asset: Asset| -> Result<_, &'static str> {
         online.check_asset(id, &asset)?;
+        if checksum.is_some() && gallery::checksum(&asset) != checksum {
+            return Err("changed");
+        }
         Ok((read(&asset).ok_or("changed")?, online.photo(asset)))
     };
     let current = status(online.client.asset(id).await.map_err(action_error)?)?;
     let Some(value) = value.filter(|value| *value != current.0) else {
         return Ok(current);
     };
+    if previous.is_some_and(|expected| expected != current.0) {
+        return Err("conflict");
+    }
     online.ensure_current(scope)?;
     let patch = online.patch_assets;
     status(
@@ -529,11 +537,15 @@ pub async fn mobile_immich_favorite(
     scope: String,
     asset_id: String,
     favorite: Option<bool>,
+    previous: Option<bool>,
+    checksum: Option<String>,
 ) -> Result<bool, &'static str> {
     let (value, photo) = photo_property(
         &scope,
         &asset_id,
         favorite,
+        previous,
+        checksum,
         |asset| asset.is_favorite,
         |value, _| json!({"isFavorite": value}),
     )
@@ -556,14 +568,24 @@ pub async fn mobile_immich_rating(
     scope: String,
     asset_id: String,
     rating: Option<i32>,
+    previous: Option<i32>,
+    checksum: Option<String>,
 ) -> Result<i32, &'static str> {
     if rating.is_some_and(|value| !(-1..=5).contains(&value)) {
         return Err("changed");
     }
-    photo_property(&scope, &asset_id, rating, asset_rating, |value, patch| {
-        // Immich 2.x accepts zero. Starting with v3 the reset value is null.
-        json!({"rating": (!patch || value != 0).then_some(value)})
-    })
+    photo_property(
+        &scope,
+        &asset_id,
+        rating,
+        previous,
+        checksum,
+        asset_rating,
+        |value, patch| {
+            // Immich 2.x accepts zero. Starting with v3 the reset value is null.
+            json!({"rating": (!patch || value != 0).then_some(value)})
+        },
+    )
     .await
     .map(|(rating, _)| rating)
 }

@@ -461,8 +461,10 @@ test('local Edit can be cancelled during the copy and cannot write to Immich or 
   await back();
   await button('Album').click();
   await button('Travel').click();
-  await page.getByRole('dialog', { name: 'Upload photos?' }).waitFor();
-  await button('Cancel').click();
+  const consent = page.getByRole('dialog', { name: 'Add to album', exact: true });
+  await consent.getByText('The photo will then be added to “Travel”.').waitFor();
+  await consent.getByRole('button', { name: 'Upload 1 · assign all 1' }).waitFor();
+  await consent.getByRole('button', { name: 'Cancel' }).click();
   await button('More').click();
   const more = page.getByRole('dialog', { name: 'More', exact: true });
   await more.getByRole('button', { name: 'Upload originals' }).waitFor();

@@ -110,6 +110,7 @@ export default function MobileApp() {
     try {
       const result = await uploads.accept(paths, options);
       if (navigation.current !== origin) return false;
+      setReceipt(undefined);
       if (page === 'upload') {
         navigation.current++;
         setTab('albums');

@@ -58,11 +58,39 @@ internal object TransferRunner {
     worker = null
     app.getSystemService(JobScheduler::class.java).cancel(ID)
     hide(app)
+    clearCards(app)
   }
 
   fun hide(app: Context) = app.getSystemService(NotificationManager::class.java).cancel(ID)
 
-  fun notify(app: Context, scope: String, job: JSONObject, percent: Int, status: String? = null) {
+  private val notices = mutableSetOf<String>()
+  @Synchronized fun clearCards(app: Context) {
+    val manager = app.getSystemService(NotificationManager::class.java)
+    notices.forEach { manager.cancel(it,ID) }
+    notices.clear()
+  }
+
+  @Synchronized fun cards(app: Context, scope: String, jobs: List<JSONObject>) {
+    val uses = jobs.filterNot { it.optBoolean("cancelled") }.flatMap { job ->
+      job.items().mapNotNull { item ->
+        val source = job.optJSONObject("files")?.optJSONObject(item.getString("path"))?.optJSONObject("origin") ?: job
+        if (!source.optBoolean("card")) return@mapNotNull null
+        CardUse(source.optString("volume", "card"), job.getString("id"),
+          item.confirmed() || (item.has("copy") && !item.optBoolean("verifying")))
+      }
+    }
+    val released = releasedCards(uses)
+    (notices - released.keys).forEach {
+      app.getSystemService(NotificationManager::class.java).cancel(it,ID)
+      notices.remove(it)
+    }
+    for ((volume,id) in released) if (notices.add(volume)) {
+      val job = jobs.first { it.optString("id") == id }
+      notify(app, scope, job, 0, app.getString(R.string.transfer_safe), volume)
+    }
+  }
+
+  fun notify(app: Context, scope: String, job: JSONObject, percent: Int, status: String? = null, release: String? = null) {
     if (Build.VERSION.SDK_INT >= 33 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
       != PackageManager.PERMISSION_GRANTED) return
     val manager = app.getSystemService(NotificationManager::class.java)
@@ -80,11 +108,11 @@ internal object TransferRunner {
       .setContentText(status ?: app.getString(R.string.transfer_progress, done, rows.size))
       .setSmallIcon(R.drawable.ic_irris_mono).setContentIntent(open).setOnlyAlertOnce(true)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setAutoCancel(status != null).setOngoing(status == null)
-    if (status == null) message
+      .setAutoCancel(release != null).setOngoing(release == null)
+    if (release == null) message
       .setProgress(rows.size * 100, done * 100 + percent, false)
       .addAction(android.R.drawable.ic_media_pause, app.getString(R.string.transfer_pause), pause)
-    manager.notify(ID, message.build())
+    manager.notify(release, ID, message.build())
   }
 }
 
@@ -175,12 +203,13 @@ internal class TransferWorker(private val app: Context) {
     current = id
     val transport = TransferClient(app, session, job) { !stopped }
     client = transport
-    if (!change(scope, job, path) { it.put("status","uploading").put("percent",0).remove("error") }) return
+    if (!change(scope, job, path) { it.put("status","uploading").put("verifyFirst",true).put("percent",0).remove("error") }) return
     TransferRunner.notify(app, scope, job, 0)
     var last = 0L
     try {
       transport.authenticate()
-      val (state, asset) = transport.upload(row, null) { percent ->
+      val staged = if (job.optBoolean("stage")) TransferCopies(app, scope).verifiedFile(job, path) else null
+      val (state, asset) = transport.upload(row, staged) { percent ->
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - last >= 1000) {
           last = now
@@ -191,6 +220,8 @@ internal class TransferWorker(private val app: Context) {
       if (job.optBoolean("stage")) TransferCopies(app, scope).confirm(job, path, asset)
       change(scope, job, path) {
         it.put("assetId", asset).put("status",state)
+        it.remove("verifyFirst")
+        it.remove("verifying")
         it.remove("retryAt")
         it.remove("attempts")
         it.remove("percent")
@@ -215,13 +246,59 @@ internal class TransferWorker(private val app: Context) {
             it.put("status","queued").put("attempts",attempts)
               .put("retryAt", System.currentTimeMillis() + (15000L shl attempts))
           }
-          else -> it.put("status","failed").put("error",reason)
+          else -> {
+            if (reason == "missing-copy") {
+              it.remove("copy")
+              it.remove("verifyFirst")
+            }
+            it.put("status","failed").put("error",reason)
+          }
         }
       }
     } finally {
       client = null
       current = null
     }
+  }
+
+  private fun toStage(row: JSONObject): Boolean = !row.confirmed() && !row.optBoolean("verifyFirst") &&
+    (row.optBoolean("verifying") || (!row.has("copy") && row.optString("status") in listOf("queued","copying")))
+
+  private fun stage(copies: TransferCopies, scope: String, job: JSONObject) {
+    val row = job.items().first(::toStage)
+    val path = row.getString("path")
+    val id = job.getString("id")
+    current = id
+    if (!change(scope, job, path) { it.put("status","copying") }) return
+    TransferRunner.notify(app,scope,job,0,app.getString(R.string.transfer_copy))
+    val result = runCatching { copies.stage(job,path) }
+    // A user pause may let this local operation finish. Do not lose the
+    // receipt or start any network I/O on behalf of a paused request.
+    TransferStore.update(app,scope,id) { live ->
+      if (live.optBoolean("cancelled") || stopped) return@update false
+      val item = live.items().find { it.optString("path") == path } ?: return@update false
+      if (item.confirmed()) return@update false
+      item.remove("verifying")
+      if (result.isSuccess) {
+        item.put("copy", job.digest(path)).put("epoch",TransferStore.epoch)
+        if (!item.has("error")) item.put("status","queued") else item.put("status","failed")
+      } else {
+        item.remove("copy")
+        item.put("status","failed").put("error",(result.exceptionOrNull() as? TransferError)?.reason ?: "source")
+      }
+      true
+    }
+    current = null
+  }
+
+  private fun album(session: JSONObject,job: JSONObject,album:JSONObject) {
+    current = job.getString("id")
+    val transport = TransferClient(app,session,job) { !stopped }
+    client = transport
+    TransferRunner.notify(app,session.getString("scope"),job,0)
+    try {
+      TransferAlbums(app,session,transport,job,album) { !stopped }.step()
+    } finally { client = null; current = null }
   }
 
   fun run(): Boolean {
@@ -232,7 +309,13 @@ internal class TransferWorker(private val app: Context) {
     try {
       while (!stopped) {
         wake = false
-        val jobs = TransferStore.read(app,scope).getJSONArray("jobs").records().filter { it.available() }
+        val all = TransferStore.snapshotForWork(app,scope)
+        val jobs = all.filter { it.available() }
+        val copying = jobs.firstOrNull { it.optBoolean("stage") && it.items().any(::toStage) }
+        if (copying != null) {
+          stage(copies,scope,copying)
+          continue
+        }
         val cleanup = jobs.firstOrNull(copies::ready)
         if (cleanup != null) {
           TransferStore.update(app, scope, cleanup.getString("id")) { live ->
@@ -243,13 +326,28 @@ internal class TransferWorker(private val app: Context) {
           }
           continue
         }
-        val pending = jobs.filter { job -> !job.optBoolean("stage") &&
-          job.items().any { !it.confirmed() && it.optString("status") != "failed" } }
-        val job = pending.firstOrNull { job ->
-          TransferClient.eligibleNetwork(connectivity,job.optBoolean("mobile")) != null &&
-            job.items().any { it.due() }
-        } ?: return pending.isNotEmpty()
-        upload(session,job,job.items().first { it.due() })
+        val eligible = jobs.filter {
+          TransferClient.eligibleNetwork(connectivity,it.optBoolean("mobile")) != null
+        }
+        val sending = eligible.firstOrNull { job -> job.items().any { it.due() } }
+        if (sending != null) {
+          upload(session,sending,sending.items().first { it.due() })
+          continue
+        }
+        // Album and cleanup outcomes do not gate delivery of other originals.
+        val next = eligible.firstNotNullOfOrNull { job ->
+          job.assignments().find {
+            it.optLong("retryAt") <= System.currentTimeMillis() && it.pending(job).isNotEmpty()
+          }?.let { job to it }
+        }
+        if (next != null) {
+          album(session, next.first, next.second)
+          continue
+        }
+        return jobs.any { job ->
+          job.items().any { !it.confirmed() && it.optString("status") != "failed" } ||
+            job.assignments().any { it.pending(job).isNotEmpty() }
+        }
       }
       return false
     } finally {

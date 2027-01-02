@@ -17,6 +17,7 @@ import org.json.JSONObject
 // All callers run in this process. A revision protects against stale updates
 // from an old Activity and from a queue reopened after a provider read.
 internal object TransferStore {
+  val epoch = UUID.randomUUID().toString()
   private const val KEY = "irris-transfer-session-v1"
   private val scopePattern = Regex("[0-9a-f]{64}")
   private fun key(): SecretKey {
@@ -72,8 +73,20 @@ internal object TransferStore {
 
   @Synchronized fun read(context: Context, scope: String): JSONObject {
     val file = queue(context, scope)
-    return if (file.baseFile.exists()) JSONObject(String(file.readFully()))
-    else JSONObject().put("revision", 0).put("jobs", JSONArray())
+    if (!file.baseFile.exists()) return JSONObject().put("revision", 0).put("jobs", JSONArray())
+    val snapshot = JSONObject(String(file.readFully()))
+    for (job in snapshot.getJSONArray("jobs").records()) {
+      if (!job.optBoolean("stage") || job.optBoolean("cancelled")) continue
+      for (item in job.items()) if (!item.confirmed() && item.has("copy") && item.optString("epoch") != epoch)
+        item.put("verifying",true)
+    }
+    return snapshot
+  }
+
+  @Synchronized fun snapshotForWork(context: Context, scope: String): List<JSONObject> {
+    val jobs = read(context,scope).getJSONArray("jobs").records()
+    TransferRunner.cards(context,scope,jobs)
+    return jobs
   }
 
   @Synchronized fun save(context: Context, scope: String, data: JSONObject) {
@@ -143,6 +156,7 @@ internal object TransferStore {
         jobs.put(index ?: jobs.length(), change)
       }
       save(context, scope, data)
+      TransferRunner.clearCards(context)
       TransferRunner.worker?.wake = true
       TransferRunner.schedule(context)
     }

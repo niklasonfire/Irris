@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { center, longPress } = require('./selectionGesture.cjs');
 
-function provider({ pairs, shoot } = {}) {
+function provider({ pairs, shoot, background } = {}) {
+  if (background) window.isTauri = true;
   const files = (
     shoot
       ? Array.from({ length: 15 }, (_, i) => 'DSC_' + (8147 + i) + '.JPG')
@@ -30,6 +31,30 @@ function provider({ pairs, shoot } = {}) {
     unregisterCallback() {},
     async invoke(command, args) {
       switch (command) {
+        case 'mobile_transfer_jobs': {
+          if (!background || args.scope !== 'owner') throw 'unauthorized';
+          const state = JSON.parse(localStorage.getItem('mock-native') ?? '{"revision":0,"jobs":[]}');
+          const op = args.operation;
+          const changed = () => {
+            state.revision++;
+            localStorage.setItem('mock-native', JSON.stringify(state));
+          };
+          if (op.changes) {
+            if (window.storageError) throw 'storage';
+            if (op.revision !== state.revision) return { conflict: true };
+            for (const change of op.changes) {
+              const index = state.jobs.findIndex((job) => job.id === change.id);
+              state.jobs[index < 0 ? state.jobs.length : index] = change;
+            }
+            changed();
+          } else if (op.id) {
+            const job = state.jobs.find((job) => job.id === op.id);
+            if (op.paused !== undefined) job.paused = op.paused;
+            changed();
+          }
+          const jobs = !op.changes && op.since !== state.revision ? JSON.stringify(state.jobs) : undefined;
+          return { revision: state.revision, jobs };
+        }
         case 'mobile_immich_profile':
           return { serverUrl: 'https://test.invalid', cached: null };
         case 'mobile_immich_connect':
@@ -716,7 +741,7 @@ test('switching library views preserves a staged selection, its destination and 
   await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
   await button('letzte.DNG').tap();
   await button('Weiter').tap();
-  const copy = page.getByRole('button', { name: "Kopieren",exact:true });
+  const copy = page.getByRole('button', { name: 'Kopieren', exact: true });
   await copy.tap();
   const target = page.getByRole('button', { name: /^Immich-Album/ });
   await target.tap();
@@ -742,4 +767,61 @@ test('switching library views preserves a staged selection, its destination and 
     'trip 0',
     'trip 2',
   ]);
+});
+
+test('Android owns copying and upload across a failed admission, pause, read failure and WebView restart', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { shoot: true, background: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.addStyleTag({ content: 'html{font-size:20px!important}' });
+  const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  const jobs = () => page.evaluate(() => JSON.parse(localStorage.getItem('mock-native'))?.jobs ?? []);
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await button('Weiter').tap();
+  await button('Kopieren').first().tap();
+  await page.evaluate(() => {
+    window.storageError = true;
+  });
+  await button('Kopieren und hochladen').tap();
+  await button(/Speichern fehlgeschlagen/).tap();
+  assert.deepEqual(await jobs(), []);
+  await page.evaluate(() => {
+    window.storageError = false;
+  });
+  await button('Kopieren und hochladen').tap();
+  await button('Pausieren').tap();
+  await button('Fortsetzen').waitFor();
+  const [before] = await jobs();
+  assert.equal(before.items.length, 15);
+  assert.ok(before.stage && before.paused);
+  await button('Fortsetzen').tap();
+  await button('Pausieren').waitFor();
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('mock-native'));
+    state.jobs[0].items.forEach((item, index) => {
+      if (index === 14) Object.assign(item, { status: 'failed', error: 'source' });
+      else Object.assign(item, { status: 'uploaded', assetId: String(index), copy: index.toString(16).repeat(40) });
+    });
+    state.revision++;
+    localStorage.setItem('mock-native', JSON.stringify(state));
+  });
+  const check = async () => {
+    await page.getByText('DSC_8161.JPG', { exact: false }).first().waitFor();
+    assert.equal(await page.getByText('SD-Karte kann entfernt werden').count(), 0);
+    const stored = await jobs();
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].id, before.id);
+    assert.equal(stored[0].items.filter((item) => item.status === 'uploaded').length, 14);
+    assert.deepEqual(await page.evaluate(() => window.calls), []);
+  };
+  await check();
+  await page.reload();
+  await button('Menü').tap();
+  await button('Übertragungen').tap();
+  await button(/DCIM/).first().tap();
+  await check();
 });

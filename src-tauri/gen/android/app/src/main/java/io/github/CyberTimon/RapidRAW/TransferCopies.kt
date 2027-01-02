@@ -17,8 +17,49 @@ internal class TransferCopies(private val app: Context, scope: String) {
   private fun directory(job: JSONObject) = File(owner, UUID.fromString(job.getString("id")).toString())
 
   private fun sync(folder: File) {
-    val fd = Os.open(folder.path, OsConstants.O_DIRECTORY or OsConstants.O_RDONLY, 0)
+    val fd = Os.open(folder.path, OsConstants.O_RDONLY, 0)
     try { Os.fsync(fd) } finally { Os.close(fd) }
+  }
+
+  fun verifiedFile(job: JSONObject, path: String): File? {
+    val checksum = job.digest(path)
+    return runCatching { verify(File(directory(job),checksum),checksum) }.getOrNull()
+  }
+
+  private fun verify(folder:File, checksum:String):File {
+    val receipt = JSONArray(File(folder,".receipt").readText())
+    val name = receipt.getString(0)
+    require(name == File(name).name && !name.startsWith('.') && receipt.getString(1) == checksum)
+    val file = File(folder,name)
+    check(file.isFile && file.digest() == checksum)
+    return file
+  }
+
+  fun stage(job:JSONObject, path:String) {
+    val checksum = job.digest(path)
+    // The directory rename can be durable before its queue acknowledgement.
+    if (verifiedFile(job,path) != null) return
+    val root = directory(job)
+    check(root.isDirectory || root.mkdirs())
+    val partial = File(root,".partial")
+    if (partial.exists()) check(partial.deleteRecursively())
+    check(partial.mkdir())
+    val required = job.items().filter { !it.has("copy") && !it.confirmed() }
+      .sumOf { job.getJSONObject("files").getJSONObject(it.getString("path")).optLong("size") }
+    try {
+      UploadSources(app.contentResolver).copy(path, partial, required)
+      verify(partial,checksum)
+      sync(partial)
+      val published = File(root,checksum)
+      // Only replace an invalid receipt after verifying its replacement.
+      if (published.exists()) check(published.deleteRecursively())
+      check(partial.renameTo(published))
+      sync(root)
+    } catch (e: Exception) {
+      val message=e.message.orEmpty()
+      if (message.contains("no-space") || message.contains("ENOSPC")) throw TransferError("no-space")
+      throw TransferError(if (e is SecurityException) "permission" else "source")
+    } finally { partial.deleteRecursively() }
   }
 
   fun confirm(job: JSONObject, path: String, asset: String) {

@@ -292,7 +292,8 @@ function SourceGrid({
   const viewport = useGalleryViewport(grid, rows, 3, pinch, false);
   // Drag over exclusions so newly discovered files remain selected. Only
   // visible shots change, even if a different filter hides earlier choices.
-  useSelectionGesture(grid, keys, omitted, setOmitted);
+  const aliases = useMemo(() => keys.map((key) => [key]), [keys]);
+  useSelectionGesture(grid, aliases, omitted, setOmitted);
   const all = keys.every((key) => !omitted.has(key));
   function toggle(targets: string[], exclude: boolean) {
     const next = new Set(omitted);

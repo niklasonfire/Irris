@@ -2,4 +2,6 @@
     <string name="transfer_channel">Übertragungen</string>
     <string name="transfer_progress">%1$d von %2$d Originalen bestätigt</string>
     <string name="transfer_pause">Pausieren</string>
+    <string name="transfer_copy">Originale werden aufs Handy kopiert</string>
+    <string name="transfer_safe">SD-Karte kann entfernt werden</string>
 </resources>

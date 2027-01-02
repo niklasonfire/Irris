@@ -168,6 +168,7 @@ internal class TransferClient(
     val checksum = job.digest(path)
     // The card might already be disconnected after a lost reply.
     lookup(checksum)?.let { return "existing" to it }
+    if (job.optBoolean("stage") && staged == null) throw TransferError("missing-copy")
     val scratch = File(app.cacheDir, "transfer-current")
     if (staged == null) {
       scratch.deleteRecursively()

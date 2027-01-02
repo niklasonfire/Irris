@@ -211,6 +211,20 @@ pub async fn mobile_immich_upload_original(
     let (cancel, canceled) = oneshot::channel();
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let transfer = async {
+        // Confirmation may be the only remaining work. Resolve by the committed
+        // fingerprint before attempting a read through a now unavailable grant.
+        if let Some(expected) = checksum.as_deref() {
+            if !mobile && !idle::wifi(&app_handle).await {
+                return Err("wifi");
+            }
+            let account = connection(&scope)?.ok_or("offline")?;
+            let digest = files::decode_sha1_checksum(expected).ok_or("invalid")?;
+            if let Some(id) = account.client.check_upload(expected, expected).await.map_err(action_error)? {
+                let asset = save::verified_asset(&account.client, &id, expected, &account.user_id).await?;
+                account.ensure_current(&scope)?;
+                return Ok((asset, digest, true));
+            }
+        }
         let staging;
         let mut staged_checksum = None;
         let source = if let Some(job) = &staged_job {

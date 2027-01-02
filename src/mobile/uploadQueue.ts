@@ -21,6 +21,7 @@ export type UploadItem = {
   path: string;
   copy?: string;
   verifying?: boolean;
+  verifyFirst?: boolean;
   status: 'queued' | 'copying' | 'uploading' | 'failed' | Result;
   percent?: number;
   error?: string;
@@ -378,7 +379,15 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         // Finish the local pass, including interrupted receipts. Failed reads
         // stay open but never prevent verified siblings from being sent.
         const job = jobs.find((job) => {
-          if (needsCard(job) && job.volume && (!cards || access(job)) && !job.stage && !readyAlbum(job)) return false;
+          if (
+            needsCard(job) &&
+            job.volume &&
+            (!cards || access(job)) &&
+            !job.stage &&
+            !readyAlbum(job) &&
+            !job.items.some((row) => row.verifyFirst && row.status === 'queued')
+          )
+            return false;
           return needsCopy(job)
             ? !job.paused && job.items.some(needsStaging)
             : allowed(job) && (job.items.some(({ status }) => status === 'queued') || readyAlbum(job));
@@ -393,7 +402,14 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           await assignAlbum(job, destination);
           continue;
         }
-        const { path, copy } = job.items.find(({ status }) => status === 'queued')!;
+        const verify = job.items.find((row) => row.status === 'queued' && row.verifyFirst);
+        const { path, copy } = verify ?? job.items.find(({ status }) => status === 'queued')!;
+        if (!verify && job.card && job.files?.[path]?.checksum && options.save) {
+          // A kill after sending is indistinguishable from a lost reply. Persist
+          // enough evidence to ask the server without a second source read.
+          update(job, { items: job.items.map((row) => (row.path === path ? { ...row, verifyFirst: true } : row)) });
+          continue;
+        }
         const mounted = mounts;
         const controller = new AbortController();
         active = { id: job.id, controller };
@@ -407,6 +423,13 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
             current.items[index].status === item.status
           )
             return;
+          if (
+            verify &&
+            (item.status === 'uploading' ||
+              item.status === 'queued' ||
+              ['offline', 'unconfirmed'].includes(item.error ?? ''))
+          )
+            item.verifyFirst = true;
           if (copy && item.error !== 'missing-copy') item.copy = copy;
           update(current, { items: current.items.with(index, item) }, item.status !== 'uploading');
         };

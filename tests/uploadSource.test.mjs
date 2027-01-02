@@ -39,3 +39,34 @@ test('switching folders stops the open directory scan and cancellation does not 
   assert.equal(scanning, false);
   assert.equal(await pickUploadSource(), null);
 });
+
+test('source preflight checks each RAW and JPEG against local account evidence independently', async () => {
+  const { checkSourceBatch } = await import('../src/mobile/uploadSource.ts');
+  const files = ['DSC.RAW', 'DSC.JPG', 'partner.JPG', 'trash.JPG', 'uncertain.JPG'].map((name, index) => ({
+    path: 'source:' + index,
+    name,
+    folder: 'DCIM',
+  }));
+  mockIPC((command, args) => {
+    assert.equal(args.scope, 'owner');
+    if (command === 'mobile_immich_check_source')
+      return { checksum: args.path.slice(-1).repeat(40), existing: null, size: 20 };
+    assert.equal(command, 'mobile_immich_matches');
+    assert.equal(args.checksums.length, 5);
+    return {
+      complete: false,
+      copies: [
+        { checksum: '1'.repeat(40), state: 'timeline', owned: true },
+        { checksum: '2'.repeat(40), state: 'shared', owned: false },
+        { checksum: '3'.repeat(40), state: 'trash', owned: true },
+      ],
+    };
+  });
+  const result = await checkSourceBatch(files, 'owner', false);
+  assert.deepEqual(
+    result.map((file) => file.existing),
+    [null, true, null, null, null],
+  );
+  assert.equal(result[3].blocked, true);
+  assert.equal(result[2].blocked, false);
+});

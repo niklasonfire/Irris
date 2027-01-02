@@ -28,7 +28,7 @@ import {
 import { SettingSwitch } from './SettingSwitch';
 import { confirmed, overlap, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
 import {
-  checkSourceFile,
+  checkSourceBatch,
   pickUploadSource,
   sourceFiles,
   sourcePairs,
@@ -207,14 +207,7 @@ function SourceGrid({
         // overlapping it with at most four remote checks.
         for (let i = 0; i < scanned.length; i += 4) {
           if (!active) return;
-          const batch = await Promise.all(
-            scanned.slice(i, i + 4).map((file) =>
-              checkSourceFile(file, uploads!.scope, uploads!.network !== 'offline').catch(() => ({
-                ...file,
-                unreadable: true,
-              })),
-            ),
-          );
+          const batch = await checkSourceBatch(scanned.slice(i, i + 4), uploads!.scope, uploads!.network !== 'offline');
           if (!active) return;
           scanned.splice(i, batch.length, ...batch);
           setFiles([...scanned]);
@@ -259,6 +252,11 @@ function SourceGrid({
       let unreadable = false;
       const available = shown.filter((file) => {
         total++;
+        if (file.blocked) {
+          unknown = true;
+          skipped++;
+          return false;
+        }
         if (file.unreadable) {
           unreadable = true;
           skipped++;

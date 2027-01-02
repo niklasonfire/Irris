@@ -10,6 +10,7 @@ export type SourceFile = {
   size?: number;
   checksum?: string;
   existing?: boolean | null;
+  blocked?: boolean;
   unreadable?: boolean;
 };
 
@@ -67,4 +68,26 @@ export async function checkSourceFile(file: SourceFile, scope: string, online: b
   );
   if (!/^[0-9a-f]{40}$/.test(result.checksum)) throw new Error('source');
   return { ...file, ...result };
+}
+
+// A server upload check is useful positive evidence only after native verification.
+// The account catalog can also supply evidence offline or block a trashed original.
+export async function checkSourceBatch(files: SourceFile[], scope: string, online: boolean) {
+  const checked: SourceFile[] = await Promise.all(
+    files.map((file) => checkSourceFile(file, scope, online).catch(() => ({ ...file, unreadable: true }))),
+  );
+  const checksums = checked.flatMap((file) => file.checksum ?? []);
+  if (!checksums.length) return checked;
+  const evidence = await invoke<import('./gallery').CatalogEvidence>('mobile_immich_matches', {
+    scope,
+    checksums,
+    names: [],
+  }).catch(() => undefined);
+  if (!Array.isArray(evidence?.copies)) return checked;
+  return checked.map((file) => {
+    if (!file.checksum) return file;
+    const matches = evidence.copies.filter((copy) => copy.checksum === file.checksum && copy.owned);
+    const verified = matches.some((copy) => !copy.edited && (copy.state === 'timeline' || copy.state === 'archive'));
+    return { ...file, existing: verified ? true : file.existing, blocked: !verified && matches.length > 0 };
+  });
 }

@@ -1039,3 +1039,34 @@ test('the Android executor owns delivery, UI state can pause the same job while 
   assert.equal(persisted.at(-1).paused, true);
   assert.deepEqual(sends, []);
 });
+
+test('after a lost reply a persisted checksum can recover the owned confirmation without reattaching the card', async () => {
+  const files = { card: { name: 'IMG.JPG', checksum: 'c'.repeat(40) } };
+  let saved;
+  const opts = {
+    save: async (job) => {
+      saved = structuredClone(job);
+    },
+  };
+  const mounted = { card: true, volume: 'SD', tree: 'folder', files };
+  const reached = Promise.withResolvers();
+  const first = createUploadQueue(async () => {
+    reached.resolve();
+    return new Promise(() => {});
+  }, opts);
+  await first.mount([{ volume: 'SD', sources: [mounted] }]);
+  void first.add(['card'], mounted);
+  await reached.promise;
+  first.clear();
+  const verified = [];
+  const resumed = createUploadQueue(
+    async (path, _, job) => {
+      verified.push(job.files[path].checksum);
+      return { status: 'existing', assetId: 'own' };
+    },
+    { ...opts, jobs: [saved] },
+  );
+  await resumed.mount([]);
+  assert.deepEqual(verified, ['c'.repeat(40)]);
+  assert.equal(saved.items[0].assetId, 'own');
+});

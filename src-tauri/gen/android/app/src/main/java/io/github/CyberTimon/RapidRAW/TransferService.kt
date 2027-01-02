@@ -188,6 +188,7 @@ internal class TransferWorker(private val app: Context) {
           TransferRunner.notify(app, scope, job, percent)
         }
       }
+      if (job.optBoolean("stage")) TransferCopies(app, scope).confirm(job, path, asset)
       change(scope, job, path) {
         it.put("assetId", asset).put("status",state)
         it.remove("retryAt")
@@ -226,11 +227,22 @@ internal class TransferWorker(private val app: Context) {
   fun run(): Boolean {
     val session = TransferStore.session(app) ?: return false
     val scope = session.getString("scope")
+    val copies = TransferCopies(app,scope)
     connectivity.registerDefaultNetworkCallback(callback)
     try {
       while (!stopped) {
         wake = false
         val jobs = TransferStore.read(app,scope).getJSONArray("jobs").records().filter { it.available() }
+        val cleanup = jobs.firstOrNull(copies::ready)
+        if (cleanup != null) {
+          TransferStore.update(app, scope, cleanup.getString("id")) { live ->
+            if (!copies.ready(live) || stopped) return@update false
+            val result = runCatching { copies.clean(live) }
+            live.put("cleanup", if (result.isSuccess) "done" else "failed")
+            true
+          }
+          continue
+        }
         val pending = jobs.filter { job -> !job.optBoolean("stage") &&
           job.items().any { !it.confirmed() && it.optString("status") != "failed" } }
         val job = pending.firstOrNull { job ->

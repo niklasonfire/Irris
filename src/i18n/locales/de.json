@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "photoInfo": {
+      "title": "Fotoinfos",
+      "device": "Vorschau auf dem Gerät",
+      "cloud": "Vorschau aus Immich"
+    },
     "libraryView": {
       "title": "Bibliotheksansicht",
       "photographic": "Fotografisch",

@@ -55,6 +55,8 @@ interface GroupActions {
   local?: SelectionTools;
   finish: () => void;
   localViewer?: {
+    more: boolean;
+    setMore: (open: boolean) => void;
     edit: () => void;
     info: () => void;
     exportPair?: () => void;
@@ -63,6 +65,7 @@ interface GroupActions {
 }
 
 interface ViewerActions {
+  info: () => void;
   review: Review;
   photo: Photo;
   onReady?: () => void;
@@ -134,9 +137,10 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const viewer = 'photo' in props ? props : undefined;
   const photo = viewer?.photo;
   const photos = useMemo(() => selection ?? [photo!], [selection, photo]);
+  const localViewer = 'items' in props ? props.localViewer : undefined;
   const [selectionMore, setSelectionMore] = useState(false);
-  const more = viewer?.more ?? selectionMore;
-  const setMore = viewer?.setMore ?? setSelectionMore;
+  const more = viewer?.more ?? localViewer?.more ?? selectionMore;
+  const setMore = viewer?.setMore ?? localViewer?.setMore ?? setSelectionMore;
   const favorite = useFavorites(props.scope, photos, !!props.offline);
   const albums = useAlbumActions(props.scope, photos, !!props.offline, !!selection, props.albumId);
   const { rating } = props;
@@ -179,7 +183,6 @@ function ActionBar(props: Props & { rating: Ratings }) {
   };
   const [confirm, setConfirm] = useState<'favorite' | 'reject' | 'archive' | 'trash' | 'album' | 'local'>();
   const group = 'items' in props ? props : undefined;
-  const localViewer = group?.localViewer;
   const remoteDisabled = viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy));
   const items = group?.items;
   const tools = useSelectionTools(items, group?.local, group?.finish, !!localViewer);
@@ -288,8 +291,12 @@ function ActionBar(props: Props & { rating: Ratings }) {
     run: () => setConfirm('trash'),
   };
   if (photos.length) actions.push(trash);
-  if (single || localViewer)
-    actions.push({ icon: Info, label: t('editor.metadata.title'), run: localViewer?.info ?? (() => setInfo(true)) });
+  if (single || localViewer || viewer)
+    actions.push({
+      icon: Info,
+      label: t('editor.metadata.title'),
+      run: viewer?.info ?? localViewer?.info ?? (() => setInfo(true)),
+    });
   const menu = actions.filter((action) => !action.slot);
   if (menu.length || selection)
     actions.push({

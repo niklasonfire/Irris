@@ -9,7 +9,7 @@ import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
-import { ImmichViewer, type Saved, type LocalPreview } from './ImmichViewer';
+import { ImmichViewer, type Saved, type LocalPreview, type LocalVisit } from './ImmichViewer';
 import { acquireThumbnail, outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
 import { hashScreens, preparePlaceholders } from './thumbHashes';
@@ -156,12 +156,7 @@ export function ImmichLibrary({
     failed: () => void;
     toolbar: ReactNode;
     tile: (image: ImageFile) => ReactNode;
-    viewer: (
-      navigate: (step: number) => void,
-      open: (photo?: Photo) => void,
-      tools: SelectionTools,
-      item?: GalleryItem,
-    ) => ReactNode;
+    viewer?: LocalVisit;
   };
   albumId?: string;
   collection?: Collection;
@@ -540,7 +535,8 @@ export function ImmichLibrary({
         series={selection.available}
         reveal={viewport.reveal}
         adjacent={adjacent}
-        selectedPath={local?.selected}
+        visit={local?.viewer}
+        tools={local}
         albumId={albumId}
         offline={offline}
         localPreview={local?.preview}
@@ -552,12 +548,6 @@ export function ImmichLibrary({
       >
         {(open, viewing) => (
           <>
-            {local?.viewer(
-              (step) => navigate(local.selected!, step, open),
-              open,
-              local,
-              local.selected ? items.find((item) => displayLocal(item)?.path === local.selected) : undefined,
-            )}
             <div inert={local?.inert} className="relative flex h-full flex-col">
               {selection.header}
               <div

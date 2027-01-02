@@ -4,22 +4,17 @@ import { useIdleThumbnails } from './useIdleThumbnails';
 import { DeviceTile, isDevicePath, type useDeviceAlbums, type DevicePhoto } from './DeviceAlbums';
 import type { SelectionTools } from './SelectionTools';
 import { ActionMenu } from './ImmichActionUI';
-import { ImmichActions } from './ImmichActions';
 import { localOriginals, type GalleryItem } from './gallery';
 import type { Photo } from './ImmichThumbnail';
 import { useDeferDownloads, useGalleryChecksums } from './useGalleryChecksums';
 import { ImmichLibrary, LibraryHeader, type Timeline } from './ImmichLibrary';
 import { closeMergeModal, closeTopModal, openMergeModal, useUIStore } from '@rapidraw/store/useUIStore';
 import { useProductivityActions } from '@rapidraw/hooks/useProductivityActions';
-import { setPreviewAspect } from './editorPreview';
-import { PhotoInfo, usePhotoGestures, useDevicePreview } from './ImmichViewer';
-import { captureMoment } from '@rapidraw/utils/exif';
-import { Info, ZoomIn, ZoomOut } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ImageOff, LoaderCircle } from 'lucide-react';
+import { ImageOff, LoaderCircle } from 'lucide-react';
 import { Invokes } from '@rapidraw/types/invokes';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { OutputActions } from './MobileExport';
@@ -27,7 +22,6 @@ import MobileEditor from './MobileEditor';
 
 const MergeModal = lazy(() => import('@rapidraw/components/modals/MergeModal'));
 const CollageModal = lazy(() => import('@rapidraw/components/modals/CollageModal'));
-const noRemoteTargets: Photo[] = [];
 interface DeviceSources {
   token: string;
   paths: string[];
@@ -348,62 +342,57 @@ export default function LocalLibrary({
                 </button>
               );
             },
-            viewer: (navigate, openRemote, tools, item) =>
-              active &&
-              selected &&
-              !editing && (
-                <LocalViewer
-                  key={selected}
-                  path={selected}
-                  image={images?.find((item) => item.path === selected)}
-                  photo={photo}
-                  editPreview={view?.editPreviews?.get(selected)}
-                  device={camera}
-                  offline={!!timeline?.offline}
-                  remote={provisional || item?.uncertainMatch ? undefined : item?.remote}
-                  unavailable={!external && (unavailable.has(selected) || !selectedFile || !!missingEdit)}
-                  openRemote={(item) => {
-                    onSelect(null);
-                    openRemote(item);
-                  }}
-                  failed={() => markBroken(selected)}
-                  close={() => onSelect(null)}
-                  navigate={(direction) => {
-                    if (!exporting) navigate(direction);
-                  }}
-                  notice={
-                    exported !== undefined ? (
-                      <p role={exported ? 'status' : 'alert'}>
-                        {t(exported ? 'export.status.success' : 'export.status.failed')}
-                      </p>
-                    ) : linked === false ? (
-                      <div role="status" className="text-xs">
-                        {t('mobile.storage.localCopy')}
-                        <div dir="ltr" className="break-all">
-                          {selected}
+            viewer:
+              active && selected
+                ? {
+                    path: selected,
+                    device: camera,
+                    file: selectedFile || undefined,
+                    unavailable: !external && (unavailable.has(selected) || !selectedFile || !!missingEdit),
+                    provisional: !!provisional,
+                    notice:
+                      exported !== undefined ? (
+                        <p role={exported ? 'status' : 'alert'}>
+                          {t(exported ? 'export.status.success' : 'export.status.failed')}
+                        </p>
+                      ) : linked === false ? (
+                        <div role="status" className="text-xs">
+                          {t('mobile.storage.localCopy')}
+                          <div dir="ltr" className="break-all">
+                            {selected}
+                          </div>
                         </div>
-                      </div>
-                    ) : undefined
+                      ) : undefined,
+                    edit: () => setEditing({ device: camera }),
+                    exportPair: virtual || external || camera ? undefined : exportPair,
+                    busy: exporting,
+                    close: () => onSelect(null),
+                    editor:
+                      editing && (external || editing.device) ? (
+                        <ReopenPhoto
+                          key={selected}
+                          path={selected}
+                          device={editing.device}
+                          close={() => setEditing(undefined)}
+                        />
+                      ) : editing ? (
+                        <MobileEditor
+                          key={selected}
+                          path={selected}
+                          preview={photo ? convertFileSrc(photo.previewPath) : undefined}
+                          onPersist={virtual ? undefined : onPersist}
+                          onCopyCreated={(path) => {
+                            setRevision((n) => n + 1);
+                            setLinked(undefined);
+                            setExported(undefined);
+                            onSelect(path);
+                          }}
+                          localTarget={virtual ? undefined : localTarget}
+                          onClose={() => setEditing(undefined)}
+                        />
+                      ) : null,
                   }
-                >
-                  {(showInfo) => (
-                    <ImmichActions
-                      scope={timeline?.scope ?? ''}
-                      offline={timeline?.offline}
-                      photos={noRemoteTargets}
-                      items={item ? [item] : []}
-                      local={tools}
-                      finish={() => onSelect(null)}
-                      localViewer={{
-                        edit: () => setEditing({ device: camera }),
-                        info: showInfo,
-                        exportPair: virtual || external || camera ? undefined : exportPair,
-                        busy: exporting,
-                      }}
-                    />
-                  )}
-                </LocalViewer>
-              ),
+                : undefined,
           }}
         />
       </div>
@@ -459,167 +448,6 @@ export default function LocalLibrary({
           )}
         </Suspense>
       </div>
-      {selected && editing && (external || editing.device) && (
-        <ReopenPhoto key={selected} path={selected} device={editing.device} close={() => setEditing(undefined)} />
-      )}
-      {selected && editing && !external && !editing.device && (
-        <MobileEditor
-          key={selected}
-          path={selected}
-          preview={photo ? convertFileSrc(photo.previewPath) : undefined}
-          onPersist={virtual ? undefined : onPersist}
-          onCopyCreated={(path) => {
-            setRevision((n) => n + 1);
-            setLinked(undefined);
-            setExported(undefined);
-            onSelect(path);
-          }}
-          localTarget={virtual ? undefined : localTarget}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
     </>
-  );
-}
-
-function LocalViewer({
-  path,
-  image,
-  photo,
-  editPreview,
-  device,
-  remote,
-  offline,
-  unavailable,
-  openRemote,
-  close,
-  navigate,
-  failed,
-  notice,
-  children,
-}: {
-  path: string;
-  image?: ImageFile;
-  photo?: Thumbnail | null;
-  editPreview?: string;
-  device?: DevicePhoto;
-  remote?: Photo;
-  offline: boolean;
-  unavailable: boolean;
-  openRemote: (item: Photo) => void;
-  close: () => void;
-  navigate: (direction: number) => void;
-  failed: () => void;
-  notice?: ReactNode;
-  children: (showInfo: () => void) => ReactNode;
-}) {
-  const { t } = useTranslation();
-  const [info, setInfo] = useState(false);
-  const [loaded, setLoaded] = useState<string>();
-  const [previewFailed, setPreviewFailed] = useState(false);
-  const retain = offline && !!loaded && loaded === photo?.previewPath && !previewFailed;
-  const [fallback, setFallback] = useState(remote);
-  if (remote && remote !== fallback) setFallback(remote);
-  useEffect(() => {
-    if (!unavailable || retain) return;
-    if (fallback) openRemote(fallback);
-    else if (isDevicePath(path) && !device) close();
-  }, [unavailable, fallback, retain, openRemote, close, path, device]);
-  useEffect(() => {
-    if (!isDevicePath(path) && !externalEdit(path) && photo === undefined)
-      void invoke('update_thumbnail_queue', { paths: [path] }).catch(failed);
-  }, [path, photo]);
-  // A camera match can arrive after opening the photo, when the checksum scan completes.
-  const matched = device && remote;
-  useLayoutEffect(() => {
-    if (matched) openRemote(matched);
-  }, [matched, openRemote]);
-  const preview = useDevicePreview(matched ? undefined : device);
-  useEffect(() => {
-    if (preview === null && !unavailable) failed();
-  }, [preview, unavailable, failed]);
-  const { date, time } = captureMoment(image?.exif);
-  const facts = {
-    originalFileName: device?.name ?? nameOf(path),
-    width: device?.width || Number(image?.exif?.ExifImageWidth || image?.exif?.PixelXDimension) || null,
-    height: device?.height || Number(image?.exif?.ExifImageHeight || image?.exif?.PixelYDimension) || null,
-    fileCreatedAt: device ? new Date(device.modified * 1000).toISOString() : date && time ? date + 'T' + time : null,
-  };
-  const { handlers, imageRatio, imageStyle, zoomed, toggleZoom } = usePhotoGestures(facts, (x, y) => {
-    if (info) setInfo(false);
-    else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
-    else if (y < 0) setInfo(true);
-    else close();
-  });
-  useEffect(() => {
-    if (!info) return;
-    function back(event: Event) {
-      event.preventDefault();
-      setInfo(false);
-    }
-    window.addEventListener('mobile-back', back);
-    return () => window.removeEventListener('mobile-back', back);
-  }, [info]);
-  const button = 'icon-button';
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={facts.originalFileName}
-      className="photo-screen z-20 flex overflow-hidden"
-    >
-      <div className="viewer-area grid place-items-center" {...handlers}>
-        {editPreview || photo || preview ? (
-          <img
-            className="viewer-image"
-            style={imageStyle}
-            src={editPreview ?? preview ?? convertFileSrc(previewFailed ? photo!.thumbnailPath : photo!.previewPath)}
-            alt={facts.originalFileName}
-            onLoad={({ currentTarget }) => {
-              setLoaded(photo?.previewPath);
-              imageRatio.current = setPreviewAspect(currentTarget);
-            }}
-            onError={() => {
-              setPreviewFailed(true);
-              failed();
-            }}
-          />
-        ) : photo === null || preview === null || externalEdit(path) ? (
-          <p role="alert">{t('mobile.openFailed')}</p>
-        ) : (
-          <LoaderCircle className="animate-spin" />
-        )}
-      </div>
-      <div className="viewer-header" onPointerDown={handlers.onPointerDown}>
-        <button className={button} aria-label={t('modals.culling.close')} onClick={info ? () => setInfo(false) : close}>
-          <ArrowLeft className="rtl:rotate-180" />
-        </button>
-        <span className="truncate font-medium">{facts.originalFileName}</span>
-        <button
-          className={button + ' ms-auto'}
-          onClick={toggleZoom}
-          aria-label={t(zoomed ? 'ui.bottomBar.zoomLabelReset' : 'modals.transform.zoomInTooltip')}
-        >
-          {zoomed ? <ZoomOut /> : <ZoomIn />}
-        </button>
-        <button
-          className={button}
-          aria-expanded={info}
-          onClick={() => setInfo(!info)}
-          aria-label={t('editor.metadata.title')}
-        >
-          <Info />
-        </button>
-      </div>
-      {!unavailable && (
-        <div className={'viewer-actions items-center' + (info ? ' invisible' : '')} inert={info}>
-          <div className="w-full shrink-0 touch-pan-y text-sm text-muted" onPointerDown={handlers.onPointerDown}>
-            <div className="grid min-h-touch place-items-center">{notice ?? t('mobile.deviceAlbums.title')}</div>
-          </div>
-          {children(() => setInfo(true))}
-        </div>
-      )}
-      {info && <PhotoInfo photo={facts} close={() => setInfo(false)} />}
-    </div>
   );
 }

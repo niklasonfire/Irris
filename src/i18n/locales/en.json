@@ -1,5 +1,10 @@
 {
   "mobile": {
+    "photoInfo": {
+      "title": "Photo info",
+      "device": "Preview on this device",
+      "cloud": "Preview from Immich"
+    },
     "libraryView": {
       "title": "Library view",
       "photographic": "Photographic",

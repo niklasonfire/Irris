@@ -870,3 +870,35 @@ test('opening a hidden Downloads album isolates its viewer from Camera and prese
   assert.deepEqual(await anchor.boundingBox(), before);
   assert.equal(await button('download.jpg').count(), 0);
 });
+
+test('a late match preserves the viewer framing and open More sheet at phone width', async (t) => {
+  const page = await cameraPage(t, 320);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.holdScan = true;
+  });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.getByRole('button', { name: 'camera.jpg' }).click();
+  const image = page.getByAltText('camera.jpg', { exact: true });
+  await image.evaluate((img) => img.decode());
+  const fit = await image.boundingBox();
+  await page.mouse.dblclick(160, 300);
+  const zoom = await image.boundingBox();
+  assert.equal(zoom.width, fit.width * 2);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.waitForFunction(() => !!window.finishScan);
+  await page.evaluate(() => window.finishScan());
+  await page.locator('[data-remote="one"] [aria-label="camera.jpg"]').waitFor({ state: 'attached' });
+  assert.equal(await page.getByRole('dialog', { name: /More/ }).count(), 1);
+  await page.evaluate(() => window.__handleAndroidBack());
+  assert.deepEqual(await image.boundingBox(), zoom);
+  await page.mouse.dblclick(160, 300);
+  assert.deepEqual(await image.boundingBox(), fit);
+  await page.mouse.move(160, 300);
+  await page.mouse.down();
+  await page.mouse.move(160, 200);
+  await page.mouse.up();
+  await page.getByRole('heading', { name: 'Photo info' }).waitFor();
+  await page.evaluate(() => window.__handleAndroidBack());
+  assert.deepEqual(await image.boundingBox(), fit);
+});

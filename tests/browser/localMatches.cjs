@@ -112,7 +112,7 @@ test('offline stack keeps the matching local thumbnail when its preview is corru
   await tile.getByRole('button', { name: 'local.jpg' }).waitFor();
   await tile.getByRole('button', { name: 'Stack' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'cloud.jpg' }).waitFor();
+  await dialog.getByRole('button', { name: 'cloud.jpg' }).click();
   await dialog.getByRole('status').filter({ hasText: 'Offline' }).waitFor();
   await dialog.getByAltText('cloud.jpg').evaluate((img) => img.decode());
   assert.equal(await dialog.getByRole('alert').count(), 0);

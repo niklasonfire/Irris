@@ -471,7 +471,7 @@ test('opening a stack warms only the immediate neighbors in stack order', async 
   });
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   await page.locator('[data-remote="b"] button').nth(1).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'y.jpg' }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'b.jpg', pressed:true }).click();
   const bar = page.getByRole('dialog').locator('.bottom-bar');
   assert.equal(await bar.locator('button').count(), 4);
   const album = await bar.getByRole('button', { name: 'Album', exact: true }).boundingBox();
@@ -953,8 +953,10 @@ test('favorite writes stay on their version, including during a rapid reopen', a
   await button('Favorite').click();
   await page.waitForFunction(() => window.finishFavorite);
   assert(await button('Favorite').isDisabled());
+  await button('Stack').click();
   await button('x.jpg').click();
   await dialog.getByRole('button', { name: 'Favorite', pressed: false }).waitFor();
+  await button('Stack').click();
   await button('y.jpg').click();
   assert(await button('Favorite').isDisabled());
   await page.evaluate(() => window.finishFavorite());
@@ -1649,4 +1651,22 @@ test('divergent ratings survive cancelling the comparison while independent favo
   await open.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>window.ratingWrites),[['photos','b',5]]);
   assert.deepEqual(await page.evaluate(()=>[...window.favorites]),['b']);
+});
+
+test('the two-column versions picker marks the current member and restores outer review', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t,false,()=>{window.stacked=true;});
+  const button = name => dialog.getByRole('button',{name,exact:true});
+  await button('Review').click();
+  await button('Stack').click();
+  await dialog.getByRole('heading',{name:'Versions'}).waitFor();
+  const current = button('b.jpg');
+  assert.equal(await current.getAttribute('aria-pressed'),'true');
+  assert.ok((await current.boundingBox()).x>(await button('x.jpg').boundingBox()).x);
+  await button('y.jpg').click();
+  await button('Done').click();
+  await button('Leave stack').click();
+  await page.getByRole('dialog',{name:'b.jpg'}).waitFor();
+  await button('Done').waitFor();
+  await swipePhoto(page,-120);
+  await page.getByRole('dialog',{name:'c.jpg'}).waitFor();
 });

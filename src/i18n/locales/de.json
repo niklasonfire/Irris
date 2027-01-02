@@ -319,6 +319,16 @@
       "installer": "Android konnte dieses Update nicht installieren."
     },
     "versions": {
+      "title": "Versionen",
+      "count": "{{number}} im Stapel",
+      "leave": "Stapel verlassen",
+      "original": "Original",
+      "project": "Aktuelle Bearbeitung",
+      "virtual": "Virtuelle Kopie",
+      "independent": "Separates Projekt",
+      "member": "Immich-Version",
+      "output": "Export · Immich",
+      "scope": "Bewertung und Favorit gelten für die gewählte Kopie. Bearbeitung und Original teilen dieselbe Immich-Kopie.",
       "edit": "Diese Version bearbeiten",
       "stack": "Stapel",
       "unlinked": "Kein verknüpfter Schnappschuss"

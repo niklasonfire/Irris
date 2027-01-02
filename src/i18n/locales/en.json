@@ -319,6 +319,16 @@
       "installer": "Android could not install this update."
     },
     "versions": {
+      "title": "Versions",
+      "count": "{{number}} in stack",
+      "leave": "Leave stack",
+      "original": "Original",
+      "project": "Current edit",
+      "virtual": "Virtual copy",
+      "independent": "Separate project",
+      "member": "Immich version",
+      "output": "Export · Immich",
+      "scope": "Ratings and favorites apply to the selected copy. An edit and its original share the same Immich copy.",
       "edit": "Edit this version",
       "stack": "Stack",
       "unlinked": "No linked snapshot"

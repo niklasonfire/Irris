@@ -5,6 +5,15 @@ import { captureMoment } from '@rapidraw/utils/exif';
 import { LocalOriginals, EditPreviews, rememberVersion, shareDeviceEdit } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { isDevicePath, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
+import {
+  VersionPicker,
+  PreviewFrame,
+  relatedFiles,
+  type Version,
+  type VersionStack,
+  type Snapshot,
+  type Stack,
+} from './Versions';
 import { MatchInfo } from './MatchInfo';
 import { browse, type Series } from './viewerSeries';
 import { actionTarget, displayLocal, type GalleryItem } from './gallery';
@@ -50,18 +59,6 @@ export interface Saved {
   members: string[];
 }
 
-interface Snapshot {
-  sourceId: string;
-  snapshotId: string;
-  outputId: string | null;
-  fingerprint: string;
-  link: string | null;
-  name: string;
-}
-interface Stack {
-  photos: Photo[];
-  snapshots: Snapshot[];
-}
 export interface LocalPreview {
   editUrl?: string;
   path: string;
@@ -142,14 +139,16 @@ export function ImmichViewer({
   const [savedFrame, setSavedFrame] = useState<{ photo: Photo; blob: Blob }>();
   const [autoStack, setAutoStack] = useState(false);
   const [selected, setSelected] = useState<Photo>();
-  const [stack, setStack] = useState<Stack>();
-  const [member, setMember] = useState<Photo>();
+  const projects = useContext(EditPreviews);
+  const [stack, setStack] = useState<VersionStack>();
+  const [member, setMember] = useState<Version>();
   const path = visit?.path;
-  const current = path ?? (selected && (stacks.get(selected.id)?.cover.id ?? selected.id));
+  const current = stack?.outer ?? path ?? (selected && (stacks.get(selected.id)?.cover.id ?? selected.id));
   const history = useRef<{ series: Series; page?: Photo[]; top: number; browsed: boolean; id: string }>(undefined);
   const old = history.current;
   const order = current ? browse(old?.series, items, current, page !== old?.page ? page : undefined) : undefined;
-  const item = !stack && order ? order.items[order.index] : undefined;
+  const outer = order?.items[order.index];
+  const item = stack ? member?.local : outer;
   function adjacent(step: number) {
     return order && order.index >= 0 ? order.items[order.index + step] : undefined;
   }
@@ -161,15 +160,84 @@ export function ImmichViewer({
   const [last, setLast] = useState<{ path: string; photo: Photo }>();
   if (last && last.path !== path) setLast(undefined);
   else if (path && match && last?.photo !== match) setLast({ path, photo: match });
-  const target =
-    member ??
-    match ??
-    (!item && selected ? selected : undefined) ??
-    (!item && visit?.unavailable && last?.path === path ? last?.photo : undefined);
-  const photo = target ?? selected ?? local;
+  const target = member
+    ? member.target
+    : (match ??
+      (!item && selected ? selected : undefined) ??
+      (!item && visit?.unavailable && last?.path === path ? last?.photo : undefined));
+  const photo = member?.source ?? target ?? selected ?? local;
   if (savedFrame && savedFrame.photo !== photo) setSavedFrame(undefined);
   const cover = (selected ?? target) && stacks.get((selected ?? target)!.id)?.cover;
-  const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
+  const memberIndex = stack?.photos.findIndex((item) => item.id === member?.id) ?? -1;
+  const file = outer && displayLocal(outer);
+  const hash = (file && tools?.checksums?.[file.path.split('?vc=')[0]]) || target?.checksum;
+  const related = current && !stack ? relatedFiles(items, file, hash, tools?.checksums) : [];
+  const hasVersions = !!(
+    stack ||
+    cover ||
+    related.length > 1 ||
+    file?.is_edited ||
+    file?.is_virtual_copy ||
+    (current && projects.get(current)?.preview) ||
+    (photo && projects.get(photo.id)?.preview)
+  );
+  function versions(result: Stack): VersionStack {
+    if (stack) return stack;
+    const versions: Version[] = [];
+    const append = (source: Photo, remote?: Photo, local?: GalleryItem) => {
+      const file = local && displayLocal(local);
+      const project = projects.get(file?.path ?? source.id) ?? projects.get(source.id);
+      const output = result.snapshots.some((s) => s.outputId === source.id);
+      const adjusted = !!project?.preview || file?.is_edited;
+      const base = { ...source, source, target: remote, local };
+      if (adjusted || file?.is_virtual_copy) {
+        versions.push({
+          ...base,
+          id: 'edit:' + source.id,
+          kind: file?.is_virtual_copy ? 'virtual' : file?.is_edited ? 'independent' : 'project',
+          frame: project?.preview,
+        });
+      }
+      if (!file?.is_virtual_copy && !(file?.is_edited && versions.some((v) => v.kind === 'original'))) {
+        versions.push({
+          ...base,
+          kind: output
+            ? 'output'
+            : adjusted || !result.photos.length || result.snapshots.some((s) => s.sourceId === source.id)
+              ? 'original'
+              : 'member',
+        });
+      }
+    };
+    for (const asset of result.photos) append(asset, asset);
+    if (!result.photos.length && photo) append(photo, target, outer);
+    for (const entry of related) {
+      const file = displayLocal(entry);
+      if (!file || entry === outer || (entry.remote && result.photos.some((p) => p.id === entry.remote?.id))) continue;
+      append(localPhoto(file.path, tools?.devices?.get(file.path), file), actionTarget(entry), entry);
+    }
+    const shown = versions.find((version) => version.source.id === photo?.id);
+    return {
+      photos: versions,
+      snapshots: result.snapshots,
+      outer: current!,
+      outerPath: path,
+      initial: shown?.id ?? versions[0]?.id,
+    };
+  }
+  function chooseVersion(group: VersionStack, version: Version) {
+    const local = version.local && displayLocal(version.local);
+    if (path !== local?.path) openLocal?.(local?.path ?? null);
+    setAutoStack(false);
+    setStack(group);
+    setMember(version);
+  }
+  function leaveStack() {
+    if (stack && path !== stack.outerPath) openLocal?.(stack.outerPath ?? null);
+    setMember(undefined);
+    setStack(undefined);
+    setAutoStack(false);
+  }
   function previewFor(item: GalleryItem | undefined, remote?: Photo) {
     const editUrl = item && editPreviews?.get(item.key);
     if (editUrl) return { path: item.key, editUrl };
@@ -216,6 +284,14 @@ export function ImmichViewer({
   }, [nearEnd, loadNext]);
   useRemovedPhoto(target, () => {
     if (!stack && item && displayLocal(item)) return;
+    if (stack && member && target) {
+      const remaining = stack.photos.filter((version) => version.target?.id !== target.id);
+      if (remaining.length) {
+        const following = stack.photos.slice(memberIndex + 1).find((version) => remaining.includes(version));
+        chooseVersion({ ...stack, photos: remaining }, following ?? remaining[remaining.length - 1]);
+        return;
+      }
+    }
     choose(adjacent(1) ?? adjacent(-1));
   });
   const strip = order?.items.slice(Math.max(0, order.index - 8), order.index + 9) ?? [];
@@ -234,13 +310,28 @@ export function ImmichViewer({
           series={stack?.photos ?? series}
           current={stack ? member?.id : item && (displayLocal(item)?.path ?? item.remote?.id)}
           thumbnail={(photo) => {
+            const version = stack?.photos.find((p) => p.id === photo.id);
+            if (version?.frame) return <PreviewFrame frame={version.frame} />;
+            if (version)
+              return (
+                <MemberThumbnail
+                  scope={scope}
+                  photo={version.source}
+                  local={previewFor(version.local, version.source)}
+                  offline={offline}
+                />
+              );
             const entry = stack
               ? undefined
               : strip.find((item) => displayLocal(item)?.path === photo.id || item.remote?.id === photo.id);
             return <MemberThumbnail scope={scope} photo={photo} local={previewFor(entry, photo)} offline={offline} />;
           }}
           choose={(item) => {
-            if (stack) return setMember(item);
+            if (stack) {
+              const version = stack.photos.find((v) => v.id === item.id);
+              if (version) chooseVersion(stack, version);
+              return;
+            }
             const next = strip.find((i) => displayLocal(i)?.path === item.id || i.remote?.id === item.id);
             if (next) choose(next);
           }}
@@ -250,28 +341,24 @@ export function ImmichViewer({
           photo={photo}
           identity={member?.id ?? path ?? selected?.id}
           target={target}
-          visit={stack ? undefined : visit}
+          visit={visit}
           item={item}
           tools={tools}
           savedFrame={savedFrame?.blob}
           releaseFrame={() => setSavedFrame(undefined)}
           candidate={
-            visit && !stack
+            visit
               ? { path: visit.path, ...localPreview?.(visit.path), editUrl: editPreviews?.get(visit.path) }
               : previewFor(item, photo)
           }
           localPreview={localPreview}
           autoStack={autoStack && !stack}
           stack={stack}
-          onStack={
-            cover
-              ? (next) => {
-                  setStack(next);
-                  setMember(next.photos.find((p) => p.id === cover.id) ?? next.photos[0]);
-                }
-              : undefined
-          }
-          selectMember={setMember}
+          version={member}
+          remoteStack={!!cover}
+          versions={hasVersions ? versions : undefined}
+          selectMember={chooseVersion}
+          position={order && order.index >= 0 ? [order.index + 1, order.items.length] : undefined}
           onSaved={(saved, blob) => {
             setSavedFrame({ photo: saved.cover, blob });
             onSaved(saved);
@@ -284,11 +371,12 @@ export function ImmichViewer({
               return;
             }
             const next = stack && memberIndex >= 0 && stack.photos[memberIndex + step];
-            if (next) setMember(next);
+            if (next && stack) chooseVersion(stack, next);
           }}
           close={() => {
-            if (!stack) visit?.close();
-            select(stack && !visit ? cover : undefined);
+            if (stack) return leaveStack();
+            visit?.close();
+            select();
           }}
         />
       )}
@@ -296,8 +384,10 @@ export function ImmichViewer({
         (!autoStack || stack) &&
         [-1, 1].map((step) => {
           const item = !stack ? adjacent(step) : undefined;
-          const neighbor = stack ? stack.photos[memberIndex + step] : item?.remote;
-          const local = previewFor(item, neighbor);
+          const version = stack?.photos[memberIndex + step];
+          if (version?.frame) return null;
+          const neighbor = version?.source ?? item?.remote;
+          const local = previewFor(version?.local ?? item, neighbor);
           if (!local && !neighbor) return null;
           return <WarmPreview key={step} photo={neighbor} local={local} scope={scope} offline={offline} />;
         })}
@@ -434,9 +524,12 @@ interface PhotoViewProps {
   candidate?: LocalPreview;
   localPreview?: ViewerProps['localPreview'];
   autoStack: boolean;
-  stack?: Stack;
-  onStack?: (stack: Stack) => void;
-  selectMember: (photo: Photo) => void;
+  stack?: VersionStack;
+  remoteStack: boolean;
+  versions?: (members: Stack) => VersionStack;
+  version?: Version;
+  selectMember: (stack: VersionStack, member: Version) => void;
+  position?: [number, number];
   savedFrame?: Blob;
   releaseFrame: () => void;
   onSaved: (saved: Saved, frame: Blob) => void;
@@ -461,6 +554,12 @@ function ViewerSession({
   thumbnail: (photo: Photo) => ReactNode;
 }) {
   const [active, setActive] = useState(false);
+  const [outerReview, setOuterReview] = useState<boolean>();
+  if (props.stack && outerReview === undefined) setOuterReview(active);
+  else if (!props.stack && outerReview !== undefined) {
+    setActive(outerReview);
+    setOuterReview(undefined);
+  }
   const [auto, setAuto] = useState(true);
   const { photo, offline, scope } = props;
   const photos = useMemo(() => (props.target ? [props.target] : noTargets), [props.target]);
@@ -767,7 +866,10 @@ function PhotoView({
   localPreview,
   autoStack,
   stack,
-  onStack,
+  versions,
+  remoteStack,
+  version,
+  position,
   selectMember,
   scope,
   photo,
@@ -782,11 +884,33 @@ function PhotoView({
   const projects = useContext(EditPreviews);
   const sources = useContext(LocalOriginals);
   const localSource =
-    target?.checksum && !stack && !onStack && !visit?.unavailable
+    target?.checksum && !stack && !remoteStack && !visit?.unavailable
       ? ((item && displayLocal(item)?.path) ?? sources?.current.get(target.checksum))
       : undefined;
   const deviceEdit = localSource ? projects.get(localSource) : undefined;
-  const project = projects.get(visit?.path ?? photo.id) ?? projects.get(photo.id);
+  const project =
+    version?.kind === 'original' ? undefined : (projects.get(visit?.path ?? photo.id) ?? projects.get(photo.id));
+  const [uncropped, setUncropped] = useState<string | null>();
+  const uncroppedPath =
+    version?.kind === 'original' && item?.local?.is_edited && !visit?.device ? visit?.path : undefined;
+  useEffect(() => {
+    if (!uncroppedPath) return;
+    let active = true;
+    let url: string | undefined;
+    void invoke<ArrayBuffer>('generate_preview_for_path', { path: uncroppedPath, jsAdjustments: {} })
+      .then((bytes) => {
+        if (!active) return;
+        url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        setUncropped(url);
+      })
+      .catch(() => {
+        if (active) setUncropped(null);
+      });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [uncroppedPath]);
   const source = localSource
     ? { path: localSource, project: deviceEdit?.scope === '' && deviceEdit.devicePath ? deviceEdit.key : undefined }
     : undefined;
@@ -850,9 +974,14 @@ function PhotoView({
     openedWithSavedFrame ? 'saved' : 'cloud',
     retry,
   );
-  const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : (deviceThumbnail ?? cloudThumbnail);
-  const preview =
-    local?.editUrl ?? (local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview));
+  const thumbnail = uncroppedPath
+    ? undefined
+    : localThumbnail
+      ? convertFileSrc(localThumbnail)
+      : (deviceThumbnail ?? cloudThumbnail);
+  const preview = uncroppedPath
+    ? uncropped
+    : (local?.editUrl ?? (local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview)));
   const displayName =
     !stack && local && !remote && visit
       ? (visit.device?.name ?? visit.path.slice(visit.path.lastIndexOf('/') + 1))
@@ -870,6 +999,7 @@ function PhotoView({
   const previewImage = previewState.failed ? undefined : preview;
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
   const missing =
+    (!!uncroppedPath && previewState.failed) ||
     (previewState.failed && (openedWithSavedFrame || thumbnailState.failed)) ||
     (!remote && (!local || devicePreview === null) && (!thumbnail || thumbnailState.failed));
   // Give fast metadata reads a chance to join the same paint as a cached
@@ -897,6 +1027,7 @@ function PhotoView({
   const [info, setInfo] = useState(false);
   const [conflict, setConflict] = useState<string>();
   const [loadingStack, setLoadingStack] = useState(false);
+  const [picker, setPicker] = useState<VersionStack>();
   const links = stack?.snapshots.filter((s) => s.outputId === photo.id);
   const linked = links?.length === 1 ? links[0] : undefined;
   async function showStack() {
@@ -905,9 +1036,12 @@ function PhotoView({
     const requestId = uuid();
     request.current = requestId;
     try {
-      const result = await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id });
+      const result =
+        remoteStack && !stack
+          ? await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id })
+          : { photos: [], snapshots: [] };
       if (request.current !== requestId) return;
-      if (result.photos.length) onStack?.(result);
+      if (versions && (stack || result.photos.length || !remoteStack)) setPicker(versions(result));
       else setMessage(t('mobile.openFailed'));
     } catch (reason) {
       if (request.current === requestId) setMessage(error(reason));
@@ -1192,7 +1326,8 @@ function PhotoView({
     };
   }, []);
   function dismiss() {
-    if (more) setMore(false);
+    if (picker) setPicker(undefined);
+    else if (more) setMore(false);
     else if (loadingStack) {
       request.current = null;
       setLoadingStack(false);
@@ -1202,6 +1337,7 @@ function PhotoView({
     } else if (choices) setOperation(undefined);
     else if (plan) setPlan(undefined);
     else if (info) setInfo(false);
+    else if (stack) close();
     else if (review.active) review.toggle();
     else close();
   }
@@ -1239,7 +1375,7 @@ function PhotoView({
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
     >
       <div
-        inert={editorOpen}
+        inert={editorOpen || !!picker}
         className="viewer-area"
         {...handlers}
         onContextMenu={edited ? (event) => event.preventDefault() : undefined}
@@ -1371,7 +1507,11 @@ function PhotoView({
           </div>
         )}
       </div>
-      <div inert={editorOpen || downloading || info} className="viewer-header" onPointerDown={handlers.onPointerDown}>
+      <div
+        inert={editorOpen || downloading || info || !!picker}
+        className="viewer-header"
+        onPointerDown={handlers.onPointerDown}
+      >
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
@@ -1382,6 +1522,19 @@ function PhotoView({
             )}
             <span className="truncate">{displayName}</span>
           </div>
+          {stack ? (
+            <div className="truncate text-sm text-muted">
+              <span className="max-[380px]:sr-only">{t('mobile.versions.stack')} · </span>
+              {stack.photos.findIndex((p) => p.id === version?.id) + 1} / {stack.photos.length}
+            </div>
+          ) : (
+            position &&
+            position[1] > 1 && (
+              <div className="text-sm text-muted">
+                {position[0]} / {position[1]}
+              </div>
+            )
+          )}
           {offline && ready && (
             <span role="status" className="block text-xs text-muted [overflow-wrap:anywhere]">
               {t('immich.sync.offline')}
@@ -1397,7 +1550,7 @@ function PhotoView({
         >
           {zoomed ? <ZoomOut /> : <ZoomIn />}
         </button>
-        {onStack && !stack && (
+        {versions && (
           <button
             className={button}
             inert={leaving}
@@ -1533,50 +1686,19 @@ function PhotoView({
         )}
       {!editorOpen && (!visit?.unavailable || target || visit.path.includes('/external-edits/')) && (
         <div
-          className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
-          inert={downloading || info || leaving || !ready}
+          className={'viewer-actions items-center' + (downloading || info || picker ? ' invisible' : '')}
+          inert={downloading || info || !!picker || leaving || !ready}
           aria-disabled={leaving || !ready}
         >
-          {stack && !review.active && (
-            <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">
-              <div className="flex w-full shrink-0 gap-1 overflow-x-auto">
-                {stack.photos.map((item) => (
-                  <button
-                    key={item.id}
-                    ref={(node) => {
-                      if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
-                    }}
-                    aria-label={item.originalFileName}
-                    aria-pressed={item.id === photo.id}
-                    className="size-16 shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-pressed:border-accent"
-                    onClick={() => selectMember(item)}
-                  >
-                    <MemberThumbnail scope={scope} photo={item} local={localPreview?.(item)} />
-                  </button>
-                ))}
-              </div>
-              {!linked && (
-                <>
-                  <p className="py-2 text-sm text-muted">{t('mobile.versions.unlinked')}</p>
-                  {!!stack.snapshots.length && (
-                    <details className="w-full px-3">
-                      <summary className="min-h-touch py-3 text-center text-accent">
-                        {t('editor.snapshots.title')}
-                      </summary>
-                      {stack.snapshots.map((snapshot) => (
-                        <button
-                          key={snapshot.sourceId + snapshot.snapshotId}
-                          className="block min-h-touch w-full text-start break-all"
-                          onClick={() => void edit(snapshot.sourceId, 'restore', snapshot)}
-                        >
-                          {stack.photos.find((p) => p.id === snapshot.sourceId)?.originalFileName} · {snapshot.name}
-                        </button>
-                      ))}
-                    </details>
-                  )}
-                </>
-              )}
-            </div>
+          {stack && (
+            <button
+              className="flex min-h-touch w-full shrink-0 items-center gap-2 border-b border-line text-start text-sm [@media(max-height:550px)]:hidden"
+              onClick={close}
+            >
+              <Layers size={20} className="shrink-0" />
+              {t('mobile.versions.leave')}
+              <ChevronRight size={18} className="ms-auto shrink-0" />
+            </button>
           )}
           {!!pinned?.length && (
             <p role="alert" className="max-w-xs overflow-y-auto px-4 py-2 text-sm [overflow-wrap:anywhere]">
@@ -1618,8 +1740,13 @@ function PhotoView({
               readOnly={!target}
               offline={offline}
               stack={!!stack}
+              edited={!!(remoteStack || project || local?.editUrl || item?.local?.is_edited)}
               loadingStack={loadingStack || downloading || info}
-              edit={!target || (stack && !linked) ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
+              edit={
+                !target || (stack && !linked && version?.kind !== 'project' && version?.kind !== 'original')
+                  ? undefined
+                  : () => void edit(linked?.sourceId, 'edit', linked)
+              }
               pinStatus={pinStatus}
               changePin={(action) => void edit(undefined, action)}
               more={more}
@@ -1627,6 +1754,30 @@ function PhotoView({
             />
           )}
         </div>
+      )}
+      {picker && (
+        <VersionPicker
+          stack={picker}
+          current={version?.id ?? picker.initial}
+          name={displayName}
+          close={() => setPicker(undefined)}
+          choose={(next) => {
+            setPicker(undefined);
+            selectMember(picker, next);
+          }}
+          thumbnail={(v) => (
+            <MemberThumbnail
+              scope={scope}
+              photo={v.source}
+              local={localPreview?.(v.local?.local?.path ?? v.source)}
+              offline={offline}
+            />
+          )}
+          restore={(snapshot) => {
+            setPicker(undefined);
+            void edit(snapshot.sourceId, 'restore', snapshot);
+          }}
+        />
       )}
       {info && (
         <PhotoInfo
@@ -1638,7 +1789,7 @@ function PhotoView({
           preview={previewState.ready ? previewImage : fallbackImage}
           close={() => setInfo(false)}
           versions={
-            onStack && !stack
+            versions
               ? () => {
                   setInfo(false);
                   void showStack();

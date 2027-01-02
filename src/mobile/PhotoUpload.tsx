@@ -26,7 +26,7 @@ import {
   useTransfers,
 } from './OriginalUploads';
 import { SettingSwitch } from './SettingSwitch';
-import { confirmed, overlap, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
+import { overlap, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
 import {
   checkSourceBatch,
   pickUploadSource,
@@ -263,7 +263,7 @@ function SourceGrid({
           return false;
         }
         const item = reserved(file.path, file.checksum);
-        if (file.existing || (item && confirmed(item))) {
+        if (file.existing) {
           existing++;
           return false;
         }

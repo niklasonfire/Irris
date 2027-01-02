@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUploadQueue } from '../src/mobile/uploadQueue.ts';
+import { createUploadQueue, overlap, reservedUploads } from '../src/mobile/uploadQueue.ts';
 
 test('originals upload one at a time in selection order, including additions during a transfer', async () => {
   const calls = [];
@@ -1234,4 +1234,43 @@ test('a paused MediaStore original prevents releasing a copied folder on the sam
   assert.equal(safe(undefined), false);
   camera.items[0].status = 'uploaded';
   assert.equal(safe(undefined), true);
+});
+
+test('after permanent deletion an eligible original is free even while a sibling and album remain blocked', async () => {
+  const files = {
+    a: { name: 'A.jpg', checksum: 'a'.repeat(40) },
+    b: { name: 'B.jpg', checksum: 'b'.repeat(40) },
+    other: { name: 'A.jpg', checksum: 'a'.repeat(40) },
+  };
+  const upload = async (path) => {
+    if (path === 'b') throw 'source';
+    return { status: 'uploaded', assetId: 'deleted' };
+  };
+  const first = createUploadQueue(upload, {
+    album: {
+      add: async () => {
+        throw 'forbidden';
+      },
+    },
+  });
+  await first.add(['a', 'b'], { files, album: { name: 'Past', id: 'past' } });
+  const old = first.jobs()[0];
+  assert.equal(old.album.error, 'forbidden');
+  const current = createUploadQueue(upload, { jobs: [old], network: 'offline' });
+  // The catalog has admitted A again. Its historical receipt isn't a live claim.
+  const selected = [
+    { path: 'other', ...files.other },
+    { path: 'b', ...files.b },
+  ];
+  assert.equal(reservedUploads(current.jobs())('other', files.other.checksum), undefined);
+  assert.equal(overlap(current.jobs(), selected).queued, 1);
+  const accepted = await current.accept(['other', 'b'], { files, album: { id: 'next', name: 'Next' } });
+  assert.equal(accepted.added, 1);
+  assert.equal(accepted.queued, 1);
+  assert.deepEqual(current.jobs()[0].items, old.items);
+  assert.deepEqual(current.jobs()[0].further[0].paths, ['b']);
+  assert.deepEqual(
+    current.jobs()[1].items.map((item) => item.path),
+    ['other'],
+  );
 });

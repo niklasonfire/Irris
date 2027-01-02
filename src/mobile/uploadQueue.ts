@@ -91,8 +91,12 @@ export interface Acceptance {
 function reservations(jobs: UploadJob[]) {
   const reserved = new Map<string, { job: UploadJob; item: UploadItem }>();
   for (const job of jobs) {
-    if (jobDone(job)) continue;
+    if (job.cancelled) continue;
     for (const item of job.items) {
+      // Only a live original transfer holds a reservation. Current catalog
+      // evidence determines eligibility after a receipt, independent of any
+      // outstanding assignment or other original in this job.
+      if (confirmed(item)) continue;
       reserved.set(job.files?.[item.path]?.checksum ?? item.copy ?? item.path, { job, item });
     }
   }
@@ -551,7 +555,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         const paths = owner.items
           .filter(({ path }) => {
             const key = owner.files?.[path]?.checksum ?? path;
-            return originals.has(key) && !existing.some((a) => !a.paths || a.paths.includes(path));
+            return originals.get(key)?.id === owner.id && !existing.some((a) => !a.paths || a.paths.includes(path));
           })
           .map((row) => row.path);
         const assets = !additions.length && !changes.length ? destination.assets : undefined;

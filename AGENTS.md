@@ -22,6 +22,13 @@ See `docs/agents/domain.md`.
 
 ### Visual approval for UI changes
 
+The user approved the [combined design for #55](docs/adr/0010-approved-photo-and-transfer-views.md).
+It is binding for everyone working on the twelve scenes, across all tickets
+and entry points. Open the linked offline reference before starting. Include
+the applicable scenes and the reference in each affected ticket and agent
+brief. The per-scene choices take precedence over earlier alternatives.
+Reuse this approval while the design stays the same.
+
 Before implementing a substantial UI change, get explicit visual approval
 from the user. This includes new screens, changes to navigation or primary
 actions, and significant changes to layout, hierarchy or interaction.

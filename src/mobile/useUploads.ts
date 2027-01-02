@@ -1,5 +1,5 @@
 import { v4 as uuid } from 'uuid';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createUploadQueue, type UploadJob } from './uploadQueue';
 import type { UploadCard } from './uploadSource';
@@ -33,8 +33,96 @@ async function history(scope: string) {
   return { jobs, saveMany, save: (job: UploadJob) => saveMany([job]), close: () => db.close() };
 }
 
+interface NativeJobs {
+  revision: number;
+  jobs?: string;
+  conflict?: boolean;
+  notice?: string;
+  expired?: boolean;
+}
+
+function request(scope: string, operation: object) {
+  return invoke<NativeJobs>('mobile_transfer_jobs', { scope, operation });
+}
+
+async function nativeHistory(scope: string) {
+  const snapshot = await request(scope, {});
+  let revision = snapshot.revision;
+  let closed = false;
+  let pending = Promise.resolve();
+  let restore: (jobs: UploadJob[]) => void;
+  let polling = false;
+  async function poll(force = false) {
+    if (closed || (polling && !force)) return;
+    polling = true;
+    try {
+      const result = await request(scope, { since: force ? -1 : revision, notice: true });
+      if (closed || result.revision < revision) return;
+      if (result.jobs) {
+        revision = result.revision;
+        restore(JSON.parse(result.jobs));
+        window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: false } }));
+      }
+      if (result.notice)
+        window.dispatchEvent(new CustomEvent('irris-transfer', { detail: { id: result.notice, scope } }));
+      if (result.expired) window.dispatchEvent(new CustomEvent('immich-offline', { detail: scope }));
+    } finally {
+      polling = false;
+    }
+  }
+  function saveMany(changes: UploadJob[]) {
+    const expected = revision;
+    const write = pending.then(async () => {
+      if (closed) throw Error('closed');
+      const result = await request(scope, { changes, revision: expected });
+      if (result.conflict) {
+        await poll(true);
+        throw Error('storage');
+      }
+      revision = Math.max(revision, result.revision);
+    });
+    pending = write.catch(() => {});
+    return write;
+  }
+  const control = async (id: string, patch: { paused?: boolean; mobile?: boolean }) => {
+    if (closed) return;
+    await request(scope, { id, ...patch });
+    await poll(true);
+  };
+  let timer: number | undefined;
+  const refresh = () => {
+    if (!document.hidden && !closed) void pending.then(() => poll()).catch(() => {});
+  };
+  const resume = () => {
+    if (!closed) void request(scope,{resume:true}).catch(()=>{});
+  };
+  return {
+    jobs: JSON.parse(snapshot.jobs!) as UploadJob[],
+    external: true,
+    saveMany,
+    save: (job: UploadJob) => saveMany([job]),
+    start(update: typeof restore) {
+      restore = update;
+      timer = window.setInterval(refresh, 1250);
+      document.addEventListener('visibilitychange', refresh);
+      window.addEventListener('irris-transfer-notice', refresh);
+      window.addEventListener('irris-network',resume);
+    },
+    pause: (id: string, paused: boolean) => control(id, { paused }),
+    allowMobile: (id: string, mobile: boolean) => control(id, { mobile }),
+    close() {
+      closed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('irris-transfer-notice', refresh);
+      window.removeEventListener('irris-network',resume);
+    },
+  };
+}
+
 export async function openUploads(scope: string, published: (saved: Saved) => void) {
-  const storage = await history(scope);
+  const native = isTauri() ? await nativeHistory(scope) : undefined;
+  const storage = native ?? (await history(scope));
   const preference = 'irris-mobile-data:' + scope;
   const reconnecting = new Set<string>();
   const queue = createUploadQueue(
@@ -98,8 +186,11 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
       },
     },
   );
+  native?.start(queue.restore);
   let revision = 0;
   return Object.assign(queue, {
+    pause: native?.pause ?? queue.pause,
+    allowMobile: native?.allowMobile ?? queue.allowMobile,
     scope,
     async refreshCards() {
       const current = ++revision;

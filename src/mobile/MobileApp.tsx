@@ -88,6 +88,18 @@ export default function MobileApp() {
     });
   }
 
+  useEffect(()=>{
+    function show(event: Event) {
+      const {scope,id}=(event as CustomEvent).detail;
+      if (!uploads || uploads.scope !== scope || !uploads.jobs().some(job=>job.id===id)) return;
+      navigation.current++;
+      setTab('albums');
+      setJobId(id);
+      setPages(['transfers','transfer']);
+    }
+    window.addEventListener('irris-transfer',show);
+    return ()=>window.removeEventListener('irris-transfer',show);
+  },[uploads]);
   const [receipt, setReceipt] = useState<Receipt>();
   const accepting = useRef(false);
   const dismissTransfer = useCallback(() => setReceipt(undefined), []);

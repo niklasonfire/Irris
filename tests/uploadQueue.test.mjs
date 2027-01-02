@@ -1016,3 +1016,26 @@ test('album recovery retains original confirmations, retries only missing member
     true,
   );
 });
+
+test('the Android executor owns delivery, UI state can pause the same job while progress comes from native snapshots', async () => {
+  const sends = [];
+  const persisted = [];
+  const queue = createUploadQueue(
+    async (path) => {
+      sends.push(path);
+      return 'uploaded';
+    },
+    { external: true, save: async (job) => persisted.push(structuredClone(job)) },
+  );
+  const result = await queue.accept(['a'], { files: { a: { name: 'IMG.JPG', checksum: '1'.repeat(40) } } });
+  await queue.connection('wifi');
+  assert.deepEqual(sends, []);
+  const native = structuredClone(persisted.at(-1));
+  native.items[0].status = 'uploading';
+  native.items[0].percent = 63;
+  queue.restore([native]);
+  assert.equal(queue.items()[0].percent, 63);
+  await queue.pause(result.ids[0], true);
+  assert.equal(persisted.at(-1).paused, true);
+  assert.deepEqual(sends, []);
+});

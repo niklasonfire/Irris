@@ -54,6 +54,7 @@ type Upload = (
 ) => Promise<Result | { status: Result; assetId: string }>;
 
 interface Options {
+  external?: boolean;
   jobs?: UploadJob[];
   album?: {
     create: (name: string) => Promise<string>;
@@ -182,6 +183,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   }
 
   let jobs = (options.jobs ?? []).map((job) => {
+    if (options.external) return job;
     // Reopen local copies without consulting the card. Completed jobs may already be cleaned up.
     const recheck = job.stage && !job.items.every(confirmed);
     // Copies are serial. The next row can already have an atomic receipt on disk
@@ -347,7 +349,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   }
 
   async function drain() {
-    if (running) return writing;
+    if (running || options.external) return writing;
     running = true;
     try {
       while (!closed && !storageError) {
@@ -540,6 +542,12 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
 
   return {
     jobs: () => jobs,
+    restore(snapshot: UploadJob[]) {
+      if (!options.external || closed) return;
+      jobs = snapshot;
+      storageError = false;
+      notify();
+    },
     access,
     cardSafe(volume?: string) {
       return !storageError && !jobs.some((job) => job.volume === volume && needsCard(job));
@@ -550,6 +558,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     mount(next: UploadCard[]) {
       cards = next;
       mounts++;
+      if (options.external) return notify();
       // Android can miss the unmount while stopped. A fresh match for the
       // original tree may retry provider errors, never unrelated failures.
       for (const job of jobs) {

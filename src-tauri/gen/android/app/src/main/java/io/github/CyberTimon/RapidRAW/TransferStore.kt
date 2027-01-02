@@ -81,13 +81,56 @@ internal object TransferStore {
     queue(context, scope).commit(data.toString().toByteArray())
   }
 
+  @Synchronized fun update(context: Context, scope: String, id: String, modify: (JSONObject) -> Boolean): Boolean {
+    val data = read(context,scope)
+    val job = data.getJSONArray("jobs").records().find { it.getString("id") == id } ?: return false
+    if (!modify(job)) return false
+    save(context, scope, data)
+    return true
+  }
+
+  @Synchronized fun control(context: Context, scope: String, id: String, paused: Boolean?, mobile: Boolean?) {
+    if (update(context, scope, id) { job ->
+      if (paused != null) job.put("paused", paused)
+      if (mobile != null) job.put("mobile", mobile)
+      for (item in job.items()) if (item.optString("status") == "uploading") {
+        item.put("status","queued")
+        item.remove("percent")
+      }
+      true
+    }) {
+      TransferRunner.worker?.changed(id)
+      TransferRunner.schedule(context)
+    }
+  }
+
+  @Synchronized fun expire(context: Context, failed: JSONObject) {
+    if (session(context)?.getString("token") != failed.getString("token")) return
+    bind(context, null)
+    TransferRunner.expired = failed.getString("scope")
+  }
+
   @Synchronized fun request(context: Context, args: JSONObject): Map<String, Any> {
     if (args.has("session")) {
-      bind(context, args.optJSONObject("session"))
+      val credentials = args.optJSONObject("session")
+      val prior = runCatching { session(context) }.getOrNull()
+      if (credentials == null || prior?.optString("token") != credentials.optString("token") ||
+          prior?.optString("scope") != credentials.optString("scope")) {
+        TransferRunner.stop(context)
+        bind(context, credentials)
+      }
+      TransferRunner.expired = null
+      if (credentials != null) TransferRunner.schedule(context)
       return emptyMap()
     }
     val scope = args.getString("scope")
     val operation = args.getJSONObject("operation")
+    if (operation.optBoolean("resume")) TransferRunner.schedule(context)
+    if (operation.has("id")) {
+      val paused = if (operation.has("paused")) operation.getBoolean("paused") else null
+      val mobile = if (operation.has("mobile")) operation.getBoolean("mobile") else null
+      control(context,scope,operation.getString("id"),paused,mobile)
+    }
     val data = read(context, scope)
     val jobs = data.getJSONArray("jobs")
     val changes = operation.optJSONArray("changes")
@@ -100,10 +143,23 @@ internal object TransferStore {
         jobs.put(index ?: jobs.length(), change)
       }
       save(context, scope, data)
+      TransferRunner.worker?.wake = true
+      TransferRunner.schedule(context)
     }
     val response = mutableMapOf<String, Any>("revision" to data.getLong("revision"))
     if (changes == null && operation.optLong("since", -1) != data.getLong("revision"))
       response["jobs"] = jobs.toString()
+    if (operation.optBoolean("notice")) {
+      val notice = TransferRunner.notice
+      if (notice != null && notice.first == scope) {
+        TransferRunner.notice = null
+        response["notice"] = notice.second
+      }
+      if (TransferRunner.expired == scope) {
+        TransferRunner.expired = null
+        response["expired"] = true
+      }
+    }
     return response
   }
 }

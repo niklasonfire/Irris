@@ -1,0 +1,5 @@
+<resources>
+    <string name="transfer_channel">Photo transfers</string>
+    <string name="transfer_progress">%1$d of %2$d originals confirmed</string>
+    <string name="transfer_pause">Pause</string>
+</resources>

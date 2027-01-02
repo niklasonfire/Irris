@@ -51,8 +51,26 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun transfer(invoke: Invoke) = run(invoke) {
-    TransferStore.request(host.applicationContext, invoke.getArgs())
+  fun transfer(invoke: Invoke) {
+    val args = invoke.getArgs()
+    TransferRunner.controls.execute {
+      try {
+        val result = TransferStore.request(host.applicationContext, args)
+        if (Build.VERSION.SDK_INT >= 33 && args.optJSONObject("operation")?.has("changes") == true &&
+          host.checkSelfPermission(permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          val preferences = host.getSharedPreferences("transfer-notifications", Activity.MODE_PRIVATE)
+          if (!preferences.getBoolean("asked", false)) host.runOnUiThread {
+            if (!host.isFinishing && !host.isDestroyed) {
+              preferences.edit().putBoolean("asked", true).apply()
+              host.requestPermissions(arrayOf(permission.POST_NOTIFICATIONS), 5101)
+            }
+          }
+        }
+        invoke.resolveObject(result)
+      } catch (_: Exception) {
+        invoke.reject("storage")
+      }
+    }
   }
 
   @Command

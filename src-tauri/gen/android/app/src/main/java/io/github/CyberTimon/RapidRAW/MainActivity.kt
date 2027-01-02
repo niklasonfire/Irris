@@ -53,6 +53,7 @@ class MainActivity : TauriActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    transferNotice(intent)
     OAuthBrowser.receive(intent)
   }
 
@@ -84,10 +85,19 @@ class MainActivity : TauriActivity() {
     super.onStop()
   }
 
+  private fun transferNotice(intent: Intent) {
+    val scope = intent.getStringExtra(TRANSFER_SCOPE) ?: return
+    val job = intent.getStringExtra(TRANSFER_KEY) ?: return
+    TransferRunner.notice = scope to job
+    intent.removeExtra(TRANSFER_KEY)
+    webView?.evaluateJavascript("window.dispatchEvent(new Event('irris-transfer-notice'))", null)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     val darkPanel = SystemBarStyle.dark(Color.TRANSPARENT)
     enableEdgeToEdge(statusBarStyle = darkPanel, navigationBarStyle = darkPanel)
     super.onCreate(savedInstanceState)
+    if (savedInstanceState == null) transferNotice(intent)
 
     val rootView: View = findViewById(android.R.id.content)
     rootView.setBackgroundColor(safeMarginBackgroundColor)

@@ -2,7 +2,7 @@ import { MAX_BURST_FRAMES, type ImageFile, type MergeKind } from '@rapidraw/type
 import { CloudUpload, Combine, Grid2X2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DevicePhoto } from './DeviceAlbums';
+import { isDevicePath, type DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
 import type { FileOrigin, TransferOptions } from './uploadQueue';
 import { ActionMenu } from './ImmichActionUI';
@@ -26,6 +26,12 @@ export function selectionName(item: GalleryItem, local?: SelectionTools) {
 }
 
 export type SelectionOriginal = { path: string; name: string; checksum?: string; origin?: FileOrigin };
+
+export function needsOriginalAccess(path: string, device?: DevicePhoto) {
+  // The MediaStore version captures location access at hash time. Never
+  // accept redacted bytes just because an updated grant is now available.
+  return isDevicePath(path) && (!device || device.original === false || device.version.startsWith('false:'));
+}
 
 export function originalFiles(originals: SelectionOriginal[]) {
   return Object.fromEntries(originals.map(({ path, name, checksum, origin }) => [path, { name, checksum, origin }]));
@@ -67,7 +73,7 @@ export function useSelectionTools(
         checksum: local.checksums?.[path],
         origin,
         original,
-        redacted: device?.original === false,
+        redacted: needsOriginalAccess(path, device),
       },
     ];
   });
@@ -114,6 +120,7 @@ export function useSelectionTools(
   }
   return {
     actions,
+    needsAccess,
     originals: upload && !needsAccess ? originals : [],
     dialog: dialog && (
       <ActionMenu

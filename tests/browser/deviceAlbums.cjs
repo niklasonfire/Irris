@@ -1252,3 +1252,67 @@ test('one offline edit, two upload entries and a native receipt keep one project
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
   assert.deepEqual(await page.evaluate(() => window.ratings), [['photos', 'one', 4]]);
 });
+
+for (const scenario of ['already redacted', 'revoked after opening confirmation', 'cancelled during recheck']) {
+  test('album selection keeps the original unqueued when access is ' + scenario, async (t) => {
+    const redacted = scenario === 'already redacted';
+    const page = await cameraPage(t, 320);
+    await page.addInitScript((redacted) => {
+      localStorage.setItem('irris-device-albums', '["a"]');
+      window.online = true;
+      window.cameraChecksum = 'c'.repeat(40);
+      window.albums = [{ id: 'travel', albumName: 'Travel', editable: true, assetCount: 2 }];
+      window.checks = [];
+      window.submitted = [];
+      document.addEventListener('readystatechange', () => {
+        Object.assign(window.photos[0], {
+          version: String(!redacted) + ':3:1760000000:42',
+          original: !redacted,
+        });
+        const backend = window.__TAURI_INTERNALS__;
+        const invoke = backend.invoke;
+        backend.invoke = (command, args) => {
+          if (command === 'mobile_device_checksums') {
+            window.checks.push(args.versions);
+            if (window.revoked) return Promise.resolve({});
+            if (window.delayCheck) return new Promise((resolve) => {
+              window.finishCheck = () => resolve({ 1: window.cameraChecksum });
+            });
+          }
+          if (['mobile_immich_upload_original', 'mobile_immich_membership', 'mobile_transfer_jobs'].includes(command))
+            window.submitted.push(command);
+          return invoke(command, args);
+        };
+      }, { once: true });
+    }, redacted);
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+    await page.waitForFunction(() => window.checks.length);
+    await button('camera.jpg').press('Shift+Space');
+    await button('Album').click();
+    if (redacted) {
+      await page.getByRole('dialog').getByText(/Allow originals with location metadata/).waitFor();
+      assert.equal(await button('Travel').count(), 0);
+      await page.evaluate(() => window.__handleAndroidBack());
+    } else {
+      await button('Travel').click();
+      const confirm = button('Upload 1 · assign all 1');
+      await confirm.waitFor();
+      const cancel = scenario === 'cancelled during recheck';
+      await page.evaluate((cancel) => { window.delayCheck = cancel; window.revoked = !cancel; }, cancel);
+      await confirm.click();
+      if (cancel) await page.waitForFunction(() => window.finishCheck);
+      else await page.getByRole('dialog').getByRole('alert').filter({ hasText: /Allow originals/ }).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.checks.at(-1)), ['true:3:1760000000:42']);
+      assert.equal(await page.evaluate(() => window.checks.length), 2);
+      await button('Cancel').click();
+      if (cancel) await page.evaluate(async () => {
+        window.finishCheck();
+        await new Promise(requestAnimationFrame);
+      });
+    }
+    await button('camera.jpg').and(page.locator('[aria-pressed=true]')).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.submitted), []);
+    assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+  });
+}

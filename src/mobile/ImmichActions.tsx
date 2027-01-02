@@ -464,6 +464,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
           close={closeConfirm}
         >
           <p className="my-3 text-sm">{t('mobile.selection.immichOnly')}</p>
+          {tools.needsAccess && <p className="mb-3 text-sm text-muted">{t('mobile.device.original')}</p>}
           <button
             className="primary-button bg-marker font-semibold text-canvas"
             onClick={() => {

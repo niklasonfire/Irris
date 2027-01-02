@@ -3,14 +3,40 @@ import { Album, Check, ChevronRight, CloudUpload, Minus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlbumTargetPicker } from './AlbumPicker';
+import { isDevicePath } from './DeviceAlbums';
 import type { Album as AlbumEntry } from './albumMembership';
 import { actionTarget, displayLocal, matchOriginal, type CatalogEvidence, type GalleryItem } from './gallery';
 import { Thumbnail, type Photo } from './ImmichThumbnail';
 import { forEachPhoto } from './immichMutations';
 import { CopyChoice, eligibleCopies, MatchScreen } from './MatchInfo';
 import { OverlapSummary, TransferSummary, useTransfers } from './OriginalUploads';
-import { originalFiles, type SelectionOriginal, selectionName, type SelectionTools } from './SelectionTools';
+import {
+  needsOriginalAccess,
+  originalFiles,
+  type SelectionOriginal,
+  selectionName,
+  type SelectionTools,
+} from './SelectionTools';
 import { overlap, type AlbumTarget } from './uploadQueue';
+
+// Access may change while the confirmation sheet is open. The Android
+// bridge verifies both the grant and the MediaStore version before and
+// after hashing. A missing result is not permission to queue an upload.
+async function verifyOriginals(originals: SelectionOriginal[], current: () => boolean, local?: SelectionTools) {
+  const sources = originals.filter((file) => isDevicePath(file.path));
+  for (let i = 0; i < sources.length; i += 32) {
+    if (!current()) return false;
+    const batch = sources.slice(i, i + 32);
+    const devices = batch.map(({ path }) => local?.devices?.get(path));
+    if (batch.some(({ path, checksum }, index) => !checksum || needsOriginalAccess(path, devices[index]))) return false;
+    const hashes = await invoke<Record<string, string>>('mobile_device_checksums', {
+      ids: devices.map((device) => device!.id),
+      versions: devices.map((device) => device!.version),
+    });
+    if (batch.some(({ checksum }, index) => hashes[devices[index]!.id] !== checksum)) return false;
+  }
+  return true;
+}
 
 async function recheck(scope: string, offline: boolean, target: AlbumTarget, photos: Photo[], items: GalleryItem[]) {
   if (target.id) {
@@ -82,17 +108,17 @@ export function MixedAlbum({
   const [choosing, setChoosing] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [accessLost, setAccessLost] = useState(false);
   const selection = JSON.stringify([scope, offline, assets, originals, plan.owners.map((job) => job.id), number]);
   const reviewed = useRef(selection);
-  const live = useRef(selection);
+  const revision = useRef(0);
   useLayoutEffect(() => {
-    live.current = selection;
     if (target === 'pick') {
       reviewed.current = selection;
       setChanged(false);
     }
     return () => {
-      live.current = '';
+      revision.current++;
     };
   }, [selection, target]);
 
@@ -103,13 +129,22 @@ export function MixedAlbum({
       setChanged(true);
       return;
     }
+    const consent = revision.current;
+    const current = () => consent === revision.current;
     setSaving(true);
+    setAccessLost(false);
+    setChanged(false);
     try {
-      if (!(await recheck(scope, offline, album, photos, items)) || live.current !== selection) {
+      if (!(await recheck(scope, offline, album, photos, items)) || !current()) {
         window.dispatchEvent(new CustomEvent('immich-preference', { detail: scope }));
         setChanged(true);
         return;
       }
+      if (!(await verifyOriginals(originals, current, local).catch(() => false))) {
+        if (current()) setAccessLost(true);
+        return;
+      }
+      if (!current()) return;
       const accepted = await enqueue(paths, { album: { ...album, assets }, files: originalFiles(originals) });
       if (accepted) {
         close();
@@ -143,6 +178,11 @@ export function MixedAlbum({
       close={close}
       footer={
         <>
+          {accessLost && (
+            <p role="alert" className="text-error">
+              {t('mobile.device.original')}
+            </p>
+          )}
           {changed && (
             <p role="alert" className="text-error">
               {t('mobile.connection.recheck')}

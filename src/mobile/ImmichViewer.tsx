@@ -2,7 +2,7 @@ import { useOriginalDownload } from './originalDownload';
 import type { SelectionTools } from './SelectionTools';
 import type { ImageFile } from '@rapidraw/types/library';
 import { captureMoment } from '@rapidraw/utils/exif';
-import { LocalOriginals, EditPreviews, rememberVersion, shareDeviceEdit } from './recentEdits';
+import { type Publication, LocalOriginals, EditPreviews, rememberVersion, shareDeviceEdit } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { isDevicePath, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import {
@@ -54,6 +54,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 export interface Saved {
+  jobId?: string;
   checksums?: string[];
   cover: Photo;
   members: string[];
@@ -146,7 +147,12 @@ export function ImmichViewer({
   const current = stack?.outer ?? path ?? (selected && (stacks.get(selected.id)?.cover.id ?? selected.id));
   const history = useRef<{ series: Series; page?: Photo[]; top: number; browsed: boolean; id: string }>(undefined);
   const old = history.current;
-  const order = current ? browse(old?.series, items, current, page !== old?.page ? page : undefined) : undefined;
+  const previous = old?.series;
+  const aligned =
+    previous && stacks.size
+      ? { ...previous, copies: previous.copies.map((id) => stacks.get(id)?.cover.id ?? id) }
+      : previous;
+  const order = current ? browse(aligned, items, current, page !== old?.page ? page : undefined) : undefined;
   const outer = order?.items[order.index];
   const item = stack ? member?.local : outer;
   function adjacent(step: number) {
@@ -160,9 +166,12 @@ export function ImmichViewer({
   const [last, setLast] = useState<{ path: string; photo: Photo }>();
   if (last && last.path !== path) setLast(undefined);
   else if (path && match && last?.photo !== match) setLast({ path, photo: match });
+  const priorMember =
+    selected && stacks.has(selected.id) && selected.id !== stacks.get(selected.id)?.cover.id ? selected : undefined;
   const target = member
     ? member.target
-    : (match ??
+    : (priorMember ??
+      match ??
       (!item && selected ? selected : undefined) ??
       (!item && visit?.unavailable && last?.path === path ? last?.photo : undefined));
   const photo = member?.source ?? target ?? selected ?? local;
@@ -360,6 +369,11 @@ export function ImmichViewer({
           selectMember={chooseVersion}
           position={order && order.index >= 0 ? [order.index + 1, order.items.length] : undefined}
           onSaved={(saved, blob) => {
+            if (visit) openLocal?.(null);
+            const state = history.current;
+            if (state && state.series.index >= 0) {
+              state.series.copies[state.series.index] = saved.cover.id;
+            }
             setSavedFrame({ photo: saved.cover, blob });
             onSaved(saved);
             select(saved.cover);
@@ -1135,6 +1149,39 @@ function PhotoView({
   const downloading = !!operation || !!plan;
   const request = useRef<string | null>(null);
   function cancel() {
+  const queued = useRef<{ jobId?: string; sourceId: string; frame: Blob }>(undefined);
+  const completed = useEffectEvent((detail: Publication) => {
+    const pending = queued.current;
+    if (
+      !pending ||
+      detail.scope !== scope ||
+      pending.sourceId !== detail.sourceId ||
+      pending.jobId !== detail.jobId ||
+      leaving ||
+      waiting ||
+      editorOpen
+    )
+      return;
+    queued.current = undefined;
+    onSaved(detail.saved, pending.frame);
+  });
+  const publishedLocal = useEffectEvent((detail: { path: string; scope: string; saved: Saved; preview: Blob }) => {
+    if (detail.scope === scope && visit?.editor && visit.path === detail.path && !leaving && !waiting)
+      onSaved(detail.saved, detail.preview);
+  });
+  useLayoutEffect(() => {
+    if (leaving || editorOpen) queued.current = undefined;
+  }, [leaving, editorOpen]);
+  useEffect(() => {
+    const ready = (event: Event) => completed((event as CustomEvent).detail);
+    const local = (event: Event) => publishedLocal((event as CustomEvent).detail);
+    window.addEventListener('irris-export-ready', ready);
+    window.addEventListener('irris-local-published', local);
+    return () => {
+      window.removeEventListener('irris-export-ready', ready);
+      window.removeEventListener('irris-local-published', local);
+    };
+  }, []);
     const requestId = request.current;
     request.current = null;
     if (requestId) void invoke('mobile_immich_cancel', { requestId });
@@ -1587,19 +1634,27 @@ function PhotoView({
               if (!original) return;
               setMessage('');
               try {
-                const saved = await invoke<Saved>('mobile_immich_save', {
+                const saved = await invoke<Saved | { queued: string }>('mobile_immich_save', {
                   scope,
                   assetId: original.assetId,
                   adjustments,
                 });
                 await rememberVersion({ scope, sourceId: original.assetId, photo }, saved.cover);
                 setOriginal(undefined);
+                if ('queued' in saved) {
+                  await rememberVersion({ scope, sourceId: original.assetId, photo }, undefined, saved.queued);
+                  queued.current = { jobId: saved.queued, sourceId: original.assetId, frame };
+                  setOriginal(undefined);
+                  setMessage(t('mobile.queue.saved'), 'status');
+                  return;
+                }
                 if (dialog.current) onSaved(saved, frame);
               } catch (reason) {
                 if (reason === 'queued') {
                   await rememberVersion({ scope, sourceId: original.assetId, photo });
                   setOriginal(undefined);
                   setMessage(t('mobile.queue.saved'), 'status');
+                  queued.current = { sourceId: original.assetId, frame };
                   return;
                 }
                 if (reason === 'conflict' || reason === 'changed') {

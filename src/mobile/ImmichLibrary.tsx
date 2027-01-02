@@ -121,6 +121,9 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
   }, [timeline]);
   const applySaved = useCallback((saved: Saved) => {
     setStacks((current) => {
+      // A repeated acknowledgement must not demote a later cover.
+      const known = current.get(saved.cover.id);
+      if (saved.jobId && known && saved.members.every((id) => known.members.includes(id))) return current;
       const next = new Map(current);
       for (const id of saved.members) next.set(id, saved);
       return next;

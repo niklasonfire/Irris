@@ -52,6 +52,12 @@ export default function MobileExport({
         }
         await linkLocalEdit(path, localTarget.scope, result.cover);
         localTarget.published(result);
+        if (preview)
+          window.dispatchEvent(
+            new CustomEvent('irris-local-published', {
+              detail: { scope: localTarget.scope, path, saved: result, preview },
+            }),
+          );
         return true;
       } finally {
         window.dispatchEvent(new Event('immich-pending'));

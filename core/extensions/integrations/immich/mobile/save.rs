@@ -26,6 +26,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 
 #[derive(Serialize, Deserialize)]
 pub struct Saved {
+    #[serde(default, rename = "jobId", skip_serializing_if = "Option::is_none")]
+    job_id: Option<String>,
     pub(super) cover: Photo,
     pub(super) members: Vec<String>,
     #[serde(default)]
@@ -281,6 +283,7 @@ impl Saved {
             asset.id == stack.primary_asset_id && asset.kind == "IMAGE" && !asset.is_trashed
         })?;
         Some(Self {
+            job_id: None,
             checksums,
             cover: online.photo(cover),
             members,
@@ -459,12 +462,13 @@ async fn publish(app: &AppHandle, scope: &str, original: &Original, mut job: Job
             .map_err(request_error)?;
         stacks = client.stacks().await.map_err(request_error)?;
     }
-    let saved = confirmed(scope, stacks, cover, &job.members)?;
+    let mut saved = confirmed(scope, stacks, cover, &job.members)?;
     active_session(scope)?;
     original.remember(app, scope, cover)?;
     timeline::remember(app, scope, std::slice::from_ref(&saved.cover), Some(&saved))?;
     job.store(app, scope, original, true)?;
     let _ = fs::remove_file(jpeg);
+    saved.job_id = Some(job.id);
     Ok(saved)
 }
 
@@ -530,10 +534,20 @@ pub async fn mobile_immich_save(
     scope: String,
     asset_id: String,
     adjustments: Value,
-) -> Result<Saved> {
+) -> Result<Value> {
     let original = edits::lookup(&app_handle, &scope, &asset_id)?.ok_or("invalid")?;
     let _guard = original.lock().await;
-    save(&app_handle, &scope, &original, adjustments).await
+    match save(&app_handle, &scope, &original, adjustments).await {
+        Ok(saved) => serde_json::to_value(saved).map_err(|_| STORAGE),
+        Err("queued") => {
+            // Use the durable native job identity. The same source can have
+            // multiple exports in flight and can be reopened in a new visit.
+            let jobs = pending(&app_handle, &scope, &original, &metadata(&original)?)?;
+            let job = jobs.last().ok_or("changed")?;
+            Ok(json!({"queued":job.id}))
+        }
+        Err(reason) => Err(reason),
+    }
 }
 
 pub(super) async fn save(

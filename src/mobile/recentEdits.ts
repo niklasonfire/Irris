@@ -10,6 +10,8 @@ interface RecentEdit {
   edited: number;
   photo?: Photo;
   queued?: string;
+  jobId?: string;
+  project?: RecentEdit;
   localPath?: string;
   trashed?: boolean;
   preview?: Blob;
@@ -117,26 +119,25 @@ export function shareDeviceEdit(project: RecentEdit, scope: string, photo: Photo
   });
 }
 
-// A rendered output replaces its working entry. Future edits of the same
-// original must not overwrite previously published versions.
-export function rememberVersion({ scope, sourceId, photo }: EditSource, cover?: Photo) {
+// Keep the confirmed project available inside its stack, while the
+// publication takes its place in Recently edited.
+export async function rememberVersion({ scope, sourceId, photo }: EditSource, cover?: Photo, jobId?: string) {
   const now = Date.now();
-  return change((records) => {
+  await change((records) => {
     const request = records.get([scope, sourceId]);
     request.onsuccess = () => {
       const current: RecentEdit | undefined = request.result;
       const edited = current?.edited ?? now;
       records.delete([scope, sourceId]);
-      if (cover) records.put({ scope, edited, key: 'version:' + cover.id, photo: cover });
-      else
-        records.put({
-          scope,
-          edited,
-          key: 'queued:' + sourceId + ':' + edited,
-          photo,
-          queued: sourceId,
-          preview: current?.preview,
-        });
+      if (cover) records.put({ scope, edited, key: 'version:' + cover.id, photo: cover, project: current });
+      else {
+        const key = 'queued:' + sourceId + ':' + (jobId ?? edited);
+        const previous = records.get([scope, key]);
+        previous.onsuccess = () => {
+          if (!previous.result || current)
+            records.put({ ...current, scope, edited, key, photo, queued: sourceId, jobId });
+        };
+      }
     };
   });
 }
@@ -166,17 +167,41 @@ function updateAccount(scope: string, apply: (entries: RecentEdit[], records: ID
   });
 }
 
-export function reconcileVersions(scope: string, outputs: Saved[]) {
-  return updateAccount(scope, (entries, records) => {
+export interface Publication {
+  scope: string;
+  saved: Saved;
+  jobId?: string;
+  sourceId: string;
+}
+
+export async function reconcileVersions(scope: string, outputs: Saved[]) {
+  const completed: Publication[] = [];
+  await updateAccount(scope, (entries, records) => {
     const pending = entries.filter((entry) => entry.queued).sort((a, b) => a.edited - b.edited);
-    for (const { cover, members } of outputs) {
-      const index = pending.findIndex(({ queued }) => members.includes(queued!));
+    const seen = new Set(entries.filter((e) => e.key.startsWith('version:')).map((e) => e.photo?.id));
+    for (const saved of outputs) {
+      const { cover, members, jobId } = saved;
+      if (seen.has(cover.id)) continue;
+      const index = pending.findIndex(
+        (entry) => members.includes(entry.queued!) && (!entry.jobId || entry.jobId === jobId),
+      );
       if (index < 0) continue;
+      seen.add(cover.id);
       const [edit] = pending.splice(index, 1);
+      const sourceId = edit.queued!;
+      const newer = entries.some((e) => (e.key === sourceId || e.queued === sourceId) && e.edited > edit.edited);
       records.delete([scope, edit.key]);
-      records.put({ scope, edited: edit.edited, key: 'version:' + cover.id, photo: cover });
+      records.put({
+        scope,
+        edited: edit.edited,
+        key: 'version:' + cover.id,
+        photo: cover,
+        project: { ...edit, key: sourceId, queued: undefined },
+      });
+      if (!newer) completed.push({ scope, saved, jobId: edit.jobId, sourceId });
     }
   });
+  for (const detail of completed) window.dispatchEvent(new CustomEvent('irris-export-ready', { detail }));
 }
 
 async function edits(scope: string) {
@@ -252,8 +277,10 @@ export function useRecentEdits(scope: string | undefined, active: boolean) {
   const projects = useMemo(() => {
     const map = new Map<string, RecentEdit>();
     for (const entry of entries ?? []) {
+      if (entry.project?.preview && !map.has(entry.project.key)) map.set(entry.project.key, entry.project);
       if (!entry.preview) continue;
-      map.set(entry.photo?.id ?? entry.key, entry);
+      const id = entry.photo?.id ?? entry.key;
+      if (!map.has(id)) map.set(id, entry);
       if (entry.devicePath && !map.has(entry.devicePath)) map.set(entry.devicePath, entry);
     }
     return map;

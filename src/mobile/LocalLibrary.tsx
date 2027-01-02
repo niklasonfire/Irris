@@ -254,6 +254,7 @@ export default function LocalLibrary({
   }
 
   function openLocal(path: string | null) {
+    if (!path) setEditing(undefined);
     setLinked(undefined);
     setExported(undefined);
     onSelect(path);

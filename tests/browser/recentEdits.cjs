@@ -61,14 +61,14 @@ function backend() {
             };
           if (localStorage.offline) {
             localStorage.queued = 'yes';
-            throw 'queued';
+            return {queued:'job-a'};
           }
           return rendered;
         case 'mobile_immich_resume':
           if (args.publish && localStorage.queued) {
             delete localStorage.queued;
             localStorage.rendered = 'yes';
-            return { outputs: [rendered], pending: 0 };
+            return { outputs: [{...rendered,jobId:'job-a'}], pending: 0 };
           }
           return { outputs: [], pending: Number(!!localStorage.queued) };
         case 'mobile_immich_stacks':
@@ -269,7 +269,7 @@ test('publishing a device edit changes its location and an independent stack ver
   await button('Export').tap();
   await page.getByRole('button', { name: /Save to Immich/ }).tap();
   await page.getByRole('button', { name: /Save to Immich/ }).waitFor({ state: 'hidden' });
-  await back();
+  await page.getByRole('dialog',{name:'rendered.jpg'}).waitFor();
   await button('Edit Image').waitFor();
   await back();
   await recent(2);
@@ -347,3 +347,44 @@ test('Back waits for a confirmed save, keeps a failure open and returns to a mar
   await preview.evaluate((img) => img.decode());
   assert.equal(await preview.evaluate((img) => img.naturalWidth), 120);
 });
+
+for(const after of ['unchanged','swipe','newer edit']) {
+  test('a delayed export switches only its originating viewer after '+after, async t=>{
+    const {page,button,back}=await start(t);
+    await page.evaluate(()=>{localStorage.scope='home';localStorage.offline='yes';});
+    await page.reload();
+    await button('cloud.jpg').tap();
+    const editor=page.getByRole('dialog',{name:'Edit Image'});
+    async function commit() {
+      await button('Edit Image').tap();
+      await editor.getByRole('button',{name:'Export',disabled:false}).waitFor();
+      for(const name of ['Tools','Auto Adjust','Confirm'])await button(name).tap();
+      await editor.getByRole('button',{name:'Export',disabled:false}).waitFor();
+    }
+    await commit();
+    await button('Export').tap();
+    await button('Save').tap();
+    await editor.waitFor({state:'hidden'});
+    if (after==='swipe'){
+      await page.mouse.move(70,270);
+      await page.mouse.down();
+      await page.mouse.move(240,270);
+      await page.mouse.up();
+      await page.getByRole('dialog',{name:'local.jpg'}).waitFor();
+    }
+    if(after==='newer edit'){
+      await page.evaluate(()=>window.exposure=2);
+      await commit();
+      await back();
+      await editor.waitFor({state:'hidden'});
+    }
+    await page.evaluate(()=>{ delete localStorage.offline; window.dispatchEvent(new Event('immich-resume')); });
+    await page.locator('[data-remote="rendered"]').first().waitFor({state:'attached'});
+    const expected=after==='swipe'?'local.jpg':after==='newer edit'?'cloud.jpg':'rendered.jpg';
+    await page.getByRole('dialog',{name:expected}).waitFor();
+    await page.evaluate(()=>window.dispatchEvent(new Event('immich-resume')));
+    await back();
+    await button('rendered.jpg').waitFor();
+    assert.equal(await button('rendered.jpg').count(),1);
+  });
+}

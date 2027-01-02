@@ -430,9 +430,17 @@ test('favorite only writes confirmed Immich targets after a mixed selection is c
   await button('Favorite', true).waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'cover', true]]);
   await button('Rate').tap();
-  await page.getByText('2 in Immich · 2 unchanged').waitFor();
+  const rating = page.getByRole('dialog', { name: 'Rate', exact: true });
+  await rating.getByText('2 of 4 photos', { exact: true }).waitFor();
+  await rating.getByRole('heading', { name: 'Selected · 2' }).waitFor();
+  await rating.getByRole('heading', { name: 'Skipped · 2' }).waitFor();
+  assert.ok(await button('Rate 2 photos').isDisabled());
   await button('3 Stars').tap();
+  await button('3 Stars', true).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  await button('Rate 2 photos').tap();
   await button('Rate', true).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.uploads), []);
   assert.deepEqual(await page.evaluate(() => window.ratingWrites.sort()), [
     ['photos', 'a', 3],
     ['photos', 'cover', 3],

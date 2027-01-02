@@ -14,6 +14,16 @@ pub struct Documents {
 }
 
 impl Documents {
+    pub(crate) async fn oauth(
+        &self,
+        args: serde_json::Value,
+    ) -> Result<Option<String>, &'static str> {
+        self.handle
+            .run_mobile_plugin_async("oauthBrowser", args)
+            .await
+            .map_err(|_| "offline")
+    }
+
     pub(crate) async fn transfer(&self, args: serde_json::Value) -> Result<serde_json::Value, String> {
         self.handle
             .run_mobile_plugin_async("transfer", args)

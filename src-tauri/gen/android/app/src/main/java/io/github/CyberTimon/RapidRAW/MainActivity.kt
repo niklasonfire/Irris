@@ -51,6 +51,18 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    OAuthBrowser.receive(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    // A redirect reaches onNewIntent first. Otherwise Back from the
+    // browser ends this attempt and leaves the existing account intact.
+    OAuthBrowser.cancel()
+  }
+
   override fun onStart() {
     super.onStart()
     connectivity.registerDefaultNetworkCallback(changes)

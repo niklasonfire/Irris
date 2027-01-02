@@ -1,5 +1,8 @@
 {
   "mobile": {
+    "oauth": {
+      "login": "Sign in with OAuth"
+    },
     "viewer": {
       "edited": "Edited",
       "metered": "Download the original over mobile data?",

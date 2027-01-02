@@ -36,6 +36,12 @@
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
           android:exported="false"
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.cybertimon.rapidraw" android:host="oauth" android:path="/callback" />
+            </intent-filter>
           android:grantUriPermissions="true">
           <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"

@@ -1,3 +1,4 @@
+import { OAuthButton } from './OAuthButton';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowUpDown, CloudCheck, CloudOff, LoaderCircle, LogOut } from 'lucide-react';
@@ -10,8 +11,9 @@ import { MobileNavigation } from './MobileNavigation';
 
 export interface SignIn {
   expectedScope?: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
+  oauthAttempt?: string;
 }
 interface Features {
   passwordLogin: boolean;
@@ -67,6 +69,7 @@ export function ImmichProfile({
   const [methods, setMethods] = useState<Features>();
   const [failed, setFailed] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const request = useRef(0);
   const inputStyle =
     'mt-2 block min-h-touch w-full rounded-control border border-line bg-panel px-3 text-base text-ink focus:border-ink';
@@ -197,6 +200,7 @@ export function ImmichProfile({
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              if (waiting || busy) return;
               if (!methods) return void check();
               if (!methods.passwordLogin) return;
               const data = new FormData(event.currentTarget);
@@ -213,7 +217,7 @@ export function ImmichProfile({
               {t('immich.settings.serverUrl')}
               <input
                 required
-                disabled={busy || same}
+                disabled={busy || same || waiting}
                 type="url"
                 dir="ltr"
                 autoCapitalize="none"
@@ -258,13 +262,22 @@ export function ImmichProfile({
               </>
             )}
             {(!methods || methods.passwordLogin) && (
-              <button disabled={busy || checking} className="primary-button">
+              <button disabled={busy || checking || waiting} className="primary-button">
                 {busy || checking ? (
                   <LoaderCircle className="animate-spin" />
                 ) : (
                   t(methods ? 'mobile.connection.login' : 'mobile.connection.next')
                 )}
               </button>
+            )}
+            {methods?.oauth && (
+              <OAuthButton
+                address={address.trim()}
+                expectedScope={same ? timeline?.scope : undefined}
+                busy={busy}
+                onConnect={onConnect}
+                setWaiting={setWaiting}
+              />
             )}
           </form>
         )}

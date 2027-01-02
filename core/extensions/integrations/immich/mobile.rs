@@ -21,6 +21,7 @@ pub mod archive;
 pub mod edits;
 pub mod gallery;
 pub mod idle;
+pub mod oauth;
 pub mod offline;
 pub mod save;
 pub mod timeline;
@@ -259,6 +260,7 @@ pub async fn mobile_immich_connect(
     expected_scope: Option<String>,
     email: Option<String>,
     password: Option<String>,
+    oauth_attempt: Option<String>,
     restoring: bool,
 ) -> Result<Timeline, &'static str> {
     let _guard = CONNECT.lock().await;
@@ -267,6 +269,8 @@ pub async fn mobile_immich_connect(
         Credentials::load()?
             .filter(|c| c.server_url == server_url)
             .ok_or("unauthorized")?
+    } else if let Some(attempt) = oauth_attempt {
+        oauth::finish(server_url, attempt, &expected_scope).await?
     } else {
         if !mobile_immich_features(server_url.clone())
             .await?

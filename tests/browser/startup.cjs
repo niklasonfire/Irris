@@ -511,3 +511,50 @@ test('expiry keeps offline photos and offers sign-in for the same account', asyn
   await page.evaluate(() => window.__handleAndroidBack());
   await buttons(page)('cached-0.jpg').waitFor();
 });
+
+test('OAuth-only and mixed servers allow cancelling and retrying an account switch', async (t) => {
+  const page = await start(t, 'offline');
+  const button = buttons(page);
+  await page.evaluate(() => {
+    window.finishConnect();
+    const bridge = window.__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    window.oauthSessions = [];
+    bridge.invoke = async (command,args) => {
+      if(command==='mobile_immich_features')return {oauth:true,passwordLogin:!!window.mixed};
+      if(command==='mobile_immich_oauth_start'){
+        if(args.cancel)return;
+        return new Promise(resolve=>window.returnToApp=resolve);
+      }
+      if(command==='mobile_immich_connect'&&args.oauthAttempt){
+        window.oauthSessions.push(args);
+        return invoke(command,{email:'other@example.org',password:' other-account '});
+      }
+      return invoke(command,args);
+    };
+  });
+  await button('cached-0.jpg').waitFor();
+  await openMenuPage(page,'Settings');
+  await page.getByLabel('Immich',{exact:true}).filter({visible:true}).tap();
+  await button('Switch account').click();
+  await button('Continue').click();
+  const signIn = button('Sign in with OAuth');
+  await signIn.click();
+  assert.equal(await page.getByLabel('Email').count(),0);
+  await page.waitForFunction(()=>!!window.returnToApp);
+  await button('Cancel').click();
+  await page.evaluate(()=>{window.returnToApp(true);window.returnToApp=undefined;window.mixed=true;});
+  await signIn.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.oauthSessions),[]);
+  await page.locator('input[type=url]').fill('https://second.example.org');
+  await button('Continue').click();
+  await page.getByLabel('Email').waitFor();
+  await signIn.click();
+  await page.waitForFunction(()=>!!window.returnToApp);
+  await page.evaluate(()=>{window.returnToApp(true);window.returnToApp(true)});
+  await button('second.jpg').waitFor();
+  const sessions=await page.evaluate(()=>window.oauthSessions);
+  assert.equal(sessions.length,1);
+  assert.equal(sessions[0].serverUrl,'https://second.example.org');
+  assert.equal(sessions[0].password,undefined);
+});

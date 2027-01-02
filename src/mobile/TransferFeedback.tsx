@@ -32,10 +32,11 @@ export function TransferFeedback({ receipt, dismiss }: { receipt: Receipt; dismi
   }, [receipt, id, dismiss]);
   useLayoutEffect(() => {
     if (!id) return;
-    const node = dialog.current!;
+    const node = dialog.current;
+    if (!node) return dismiss();
     node.showModal();
     function close(e: Event) {
-      if (node.querySelector('dialog[open]')) return;
+      if (node?.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       dismiss();
@@ -47,7 +48,7 @@ export function TransferFeedback({ receipt, dismiss }: { receipt: Receipt; dismi
     };
   }, [id, dismiss]);
   if (job)
-    return (
+    return createPortal(
       <dialog
         ref={dialog}
         onCancel={dismiss}
@@ -56,7 +57,8 @@ export function TransferFeedback({ receipt, dismiss }: { receipt: Receipt; dismi
         <MenuScreen page="transfer" hidden={false} back={dismiss}>
           <UploadDetails job={job} queue={queue} close={dismiss} photos={dismiss} />
         </MenuScreen>
-      </dialog>
+      </dialog>,
+      host?.isConnected ? host : document.body,
     );
   if (!host) return null;
   return createPortal(

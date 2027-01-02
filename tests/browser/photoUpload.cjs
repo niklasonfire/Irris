@@ -23,6 +23,7 @@ function provider({ pairs, shoot, background } = {}) {
   const bytes = new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
   let handler = 0;
   window.calls = [];
+  window.scans = [];
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -58,6 +59,9 @@ function provider({ pairs, shoot, background } = {}) {
           const jobs = !op.changes && op.since !== state.revision ? JSON.stringify(state.jobs) : undefined;
           return { revision: state.revision, jobs };
         }
+        case 'mobile_immich_scan':
+          window.scans.push(args.scope);
+          return [];
         case 'mobile_immich_profile':
           return { serverUrl: 'https://test.invalid', cached: null };
         case 'mobile_immich_connect':
@@ -801,6 +805,7 @@ test('Android owns copying and upload across a failed admission, pause, read fai
   await button('Fortsetzen').waitFor();
   const [before] = await jobs();
   assert.equal(before.items.length, 15);
+  assert.deepEqual(await page.evaluate(() => window.scans), ['owner']);
   assert.ok(before.stage && before.paused);
   await button('Fortsetzen').tap();
   await button('Pausieren').waitFor();
@@ -823,6 +828,9 @@ test('Android owns copying and upload across a failed admission, pause, read fai
     assert.deepEqual(await page.evaluate(() => window.calls), []);
   };
   await check();
+  // Fourteen native confirmations coalesce into one scoped catalog refresh.
+  await page.waitForFunction(() => window.scans.length > 1);
+  assert.deepEqual(await page.evaluate(() => window.scans), ['owner', 'owner']);
   await page.reload();
   await button('Menü').tap();
   await button('Übertragungen').tap();

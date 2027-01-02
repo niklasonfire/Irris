@@ -281,10 +281,15 @@ export default function MobileApp() {
         if (active && pending) void scan();
       }
     }
+    function confirmed(event: Event) {
+      if ((event as CustomEvent).detail === connectedScope) void scan();
+    }
     void scan();
+    window.addEventListener('irris-transfer-confirmed', confirmed);
     window.addEventListener('immich-resume', scan);
     return () => {
       active = false;
+      window.removeEventListener('irris-transfer-confirmed', confirmed);
       window.removeEventListener('immich-resume', scan);
     };
   }, [connectedScope, sessionId]);

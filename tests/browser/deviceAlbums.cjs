@@ -1035,3 +1035,172 @@ test('reviewing a mixed device album keeps the unrated next photo visible and ed
   assert.deepEqual(await page.evaluate(()=>window.documents),[{device:'device:2:1', name:'redacted.jpg'}]);
   assert.deepEqual(await page.evaluate(()=>window.unsafe),[]);
 });
+
+test('one offline edit, two upload entries and a native receipt keep one project and rate only its confirmed owner copy', async (t) => {
+  const page = await cameraPage(t, 320);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: 48 } });
+  await page.addInitScript(() => {
+    window.isTauri = true;
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.addEventListener('DOMContentLoaded', () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d').fillRect(5, 5, 50, 80);
+      const original = Uint8Array.from(atob(canvas.toDataURL('image/jpeg').split(',')[1]), (c) => c.charCodeAt(0));
+      const digest = async () =>
+        Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', original)), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join('');
+      window.readOriginal = () => Array.from(original);
+      window.online = false;
+      window.jobs = [];
+      window.scans = [];
+      window.opens = [];
+      window.ratings = [];
+      window.sends = [];
+      let revision = 0;
+      let uploaded;
+      let visible = [];
+      window.complete = async () => {
+        if (!window.online || window.jobs.length !== 1) throw Error('unexpected network or job');
+        const job = window.jobs[0];
+        const [item] = job.items;
+        if (job.items.length !== 1 || item.path !== 'device:1:1' || job.files[item.path].checksum !== (await digest()))
+          throw Error('wrong source bytes');
+        window.sends.push(window.readOriginal());
+        uploaded = {
+          id: 'one',
+          owned: true,
+          version: '1',
+          originalFileName: 'camera.jpg',
+          checksum: await digest(),
+          state: 'timeline',
+          fileCreatedAt: '2026-01-01T10:00:00Z',
+        };
+        Object.assign(item, { status: 'uploaded', assetId: uploaded.id });
+        revision++;
+        window.dispatchEvent(new Event('irris-transfer-notice'));
+      };
+      window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+        switch (command) {
+          case 'list_images_recursive':
+            return [];
+          case 'mobile_device_checksums':
+            return { 1: await digest() };
+          case 'mobile_device_image':
+            return btoa(String.fromCharCode(...original));
+          case 'mobile_immich_transfer_wifi':
+            return true;
+          case 'mobile_immich_connect':
+            return { scope: 'photos', sessionId: 'session', offline: !window.online, items: visible, more: false };
+          case 'mobile_immich_matches':
+            return { complete: true, copies: visible };
+          case 'mobile_immich_page':
+            return { items: visible, more: false };
+          case 'mobile_immich_scan':
+            window.scans.push(args.scope);
+            if (uploaded) visible = [uploaded];
+            return false;
+          case 'mobile_transfer_jobs': {
+            if (args.scope !== 'photos') throw Error('unexpected account');
+            const op = args.operation;
+            if (op.changes) {
+              if (op.revision !== revision) return { conflict: true };
+              window.jobs = structuredClone(op.changes);
+              revision++;
+            }
+            return { revision, jobs: op.changes || op.since === revision ? undefined : JSON.stringify(window.jobs) };
+          }
+          case 'mobile_immich_open': {
+            window.opens.push(args.selection);
+            const { local, assetId } = args.selection;
+            if (assetId !== 'one' || !visible.length || local?.path !== 'device:1:1') throw Error('wrong project');
+            const path = '/photos/one.jpg';
+            if (local.project) localStorage.setItem(path, localStorage.getItem(local.project));
+            return { path, assetId, adopted: !!local.project };
+          }
+          case 'mobile_immich_rating':
+            if (args.rating !== undefined) window.ratings.push([args.scope, args.assetId, args.rating]);
+            return args.rating ?? 0;
+        }
+        return invoke(command, args);
+      };
+    });
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  const proof = async (label) => {
+    if (process.env.ALBUM_SCREENSHOTS)
+      await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/upload-' + label + '.png' });
+  };
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await page.addStyleTag({ content: 'html{font-size:20px!important}' });
+  const before = await page.evaluate(() => window.readOriginal());
+  await button('camera.jpg').click();
+  await button('Zoom In').click();
+  await page.getByAltText('camera.jpg').evaluate((image) => image.decode());
+  const frame = await page.getByAltText('camera.jpg').evaluate((image) => image.style.transform);
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Auto Adjust').click();
+  await button('Confirm').click();
+  await button('Export').waitFor();
+  await back();
+  await page.getByRole('img', { name: 'Edited' }).first().waitFor();
+  assert.equal(await page.getByAltText('camera.jpg').evaluate((image) => image.style.transform), frame);
+  await button('More').click();
+  await button('Upload originals').click();
+  await back();
+  assert.deepEqual(await page.evaluate(() => window.jobs), []);
+  assert.deepEqual(await page.evaluate(() => window.readOriginal()), before);
+  await button('More').click();
+  await button('Upload originals').click();
+  await button('Upload originals').click();
+  await page.getByText('1 new · 0 already queued').waitFor();
+  await proof('viewer');
+  const first = await page.evaluate(() => window.jobs[0].id);
+  await back();
+  await button('Library').click();
+  await button('Camera').click();
+  await button('camera.jpg').click();
+  await button('More').click();
+  await button('Upload originals').click();
+  await button('Upload originals').click();
+  await page.getByText('0 new · 1 already queued').waitFor();
+  await page.getByRole('button', { name: /Transfer · This device · 1/ }).click();
+  await button('All transfers').waitFor();
+  await proof('existing');
+  assert.deepEqual(await page.evaluate(() => window.jobs.map((job) => job.id)), [first]);
+  await back();
+  await page.evaluate(() => {
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.scans.length > 0);
+  await button('Edit Image').waitFor();
+  await page.evaluate(() => window.complete());
+  await page.waitForFunction(() => window.opens.some((s) => s.linkOnly && s.local?.project));
+  assert.deepEqual(await page.evaluate(() => window.sends), [before]);
+  assert.equal(await page.evaluate(() => window.opens[0].local.project), '/data/external-edits/key/camera.jpg');
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Exposure').click();
+  assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '1');
+  await button('Confirm').click();
+  await button('Export').waitFor();
+  await back();
+  await button('Rate').click();
+  await proof('rating');
+  await button('4 Stars').click();
+  await page.waitForFunction(() => window.ratings.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.ratings), [['photos', 'one', 4]]);
+  await back();
+  await back();
+  await button('Photos').click();
+  await page.locator('[data-remote="one"]').getByRole('button', { name: 'camera.jpg' }).waitFor();
+  assert.equal(await button('camera.jpg').count(), 1);
+  assert.deepEqual(await page.evaluate(() => window.readOriginal()), before);
+  assert.deepEqual(await page.evaluate(() => window.unsafe), []);
+  assert.deepEqual(await page.evaluate(() => window.ratings), [['photos', 'one', 4]]);
+});

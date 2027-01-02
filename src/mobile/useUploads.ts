@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { createUploadQueue, jobDone, ownsCopies, type UploadJob } from './uploadQueue';
+import { assignments, createUploadQueue, jobDone, ownsCopies, type UploadJob } from './uploadQueue';
 import type { UploadCard } from './uploadSource';
 import { transferAlbums } from './albumMembership';
 import type { Timeline } from './ImmichLibrary';
@@ -84,8 +84,25 @@ export async function discardTransfers(scope: string) {
   localStorage.removeItem('irris-mobile-data:' + scope);
 }
 
+// The account catalog owns photo identity, permission checks and stack membership.
+// Trigger its normal delta stream only for new confirmations. Progress ticks,
+// pauses and previously deleted history must never republish an asset.
+function confirmations(jobs: UploadJob[]) {
+  const values = new Set<string>();
+  for (const job of jobs) {
+    for (const item of job.items) if (item.assetId) values.add(job.id + '/' + item.assetId);
+    for (const album of assignments(job))
+      for (const asset of album.assigned ?? []) values.add(job.id + '/' + album.id + '/' + asset);
+  }
+  return values;
+}
+
 async function nativeHistory(scope: string) {
   const snapshot = await request(scope, {});
+  const jobs = JSON.parse(snapshot.jobs!) as UploadJob[];
+  let seen = confirmations(jobs);
+  let refreshTimer: number | undefined;
+  let changedAt = 0;
   let revision = snapshot.revision;
   let closed = false;
   let pending = Promise.resolve();
@@ -99,8 +116,25 @@ async function nativeHistory(scope: string) {
       if (closed || result.revision < revision) return;
       if (result.jobs) {
         revision = result.revision;
-        restore(JSON.parse(result.jobs));
-        window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: false } }));
+        const jobs: UploadJob[] = JSON.parse(result.jobs);
+        restore(jobs);
+        const next = confirmations(jobs);
+        if (Array.from(next).some((receipt) => !seen.has(receipt))) {
+          // Coalesce bursts across polls. Long transfers still update Photos
+          // at least every fifteen seconds while the app remains visible.
+          if (refreshTimer === undefined) changedAt = performance.now();
+          window.clearTimeout(refreshTimer);
+          refreshTimer = window.setTimeout(
+            () => {
+              refreshTimer = undefined;
+              if (closed || document.hidden) return;
+              window.dispatchEvent(new CustomEvent('irris-transfer-confirmed', { detail: scope }));
+              window.dispatchEvent(new CustomEvent('immich-albums-changed', { detail: { scope } }));
+            },
+            Math.min(1750, Math.max(0, changedAt + 15000 - performance.now())),
+          );
+        }
+        seen = next;
       }
       if (result.notice)
         window.dispatchEvent(new CustomEvent('irris-transfer', { detail: { id: result.notice, scope } }));
@@ -136,7 +170,7 @@ async function nativeHistory(scope: string) {
     if (!closed) void request(scope, { resume: true }).catch(() => {});
   };
   return {
-    jobs: JSON.parse(snapshot.jobs!) as UploadJob[],
+    jobs,
     external: true,
     async remove(id: string) {
       await pending;
@@ -161,6 +195,7 @@ async function nativeHistory(scope: string) {
     close() {
       closed = true;
       window.clearInterval(timer);
+      window.clearTimeout(refreshTimer);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('irris-transfer-notice', refresh);
       window.removeEventListener('irris-network', resume);

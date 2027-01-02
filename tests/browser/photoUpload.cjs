@@ -85,6 +85,12 @@ function provider({ pairs, shoot, background } = {}) {
           return args.member;
         case 'mobile_immich_transfer_wifi':
           return true;
+        case 'mobile_immich_matches':
+          if (!window.catalogCopies || args.scope !== 'owner') return [];
+          return {
+            complete: true,
+            copies: window.catalogCopies.filter((copy) => args.checksums.includes(copy.checksum)),
+          };
         case 'mobile_removable_cards':
           return window.cards ?? [];
         case 'mobile_pick_upload_source':
@@ -158,6 +164,7 @@ function provider({ pairs, shoot, background } = {}) {
             version: '1',
             fileCreatedAt: '2026-03-01T10:00:00Z',
           };
+          window.catalogCopies?.push({ ...photo, checksum: args.checksum, owned: true, state: 'timeline' });
           return { photo, existing: index === 1 };
         }
         case 'mobile_immich_thumbnail':
@@ -428,6 +435,7 @@ test('one pair with two new originals gets two confirmations, a partial pair get
   const page = await browser.newPage({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
   page.setDefaultTimeout(5000);
   await page.addInitScript(provider, { pairs: true });
+  await page.addInitScript(() => (window.catalogCopies = []));
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Menü').tap();
@@ -439,11 +447,25 @@ test('one pair with two new originals gets two confirmations, a partial pair get
   assert.deepEqual(await page.evaluate(() => window.calls), ['source:1', 'source:3', 'source:2', 'source:4']);
   await button('In Fotos ansehen').tap();
   for (const name of ['IMG.JPG', 'IMG.NEF', 'IMG.jpeg', 'solo.dng']) assert.equal(await button(name).count(), 1);
-  // Even a stale server response must not queue these confirmed files a second time.
+  // The online upload check is still stale, but the account catalog now
+  // confirms the uploaded files by checksum.
   await button('Menü').tap();
   await button('Foto Upload').tap();
+  await page.getByText('6 Dateien · 6 bereits in Immich').waitFor();
   await page.getByText('Keine neuen Dateien').waitFor();
   assert.ok(await button('Weiter').isDisabled());
+
+  // Trash blocks a repeat upload. Only permanent deletion releases the
+  // JPEG, even while the job remains in history and its RAW stays backed up.
+  await page.evaluate(() => (window.catalogCopies.find((copy) => copy.id === '1').state = 'trash'));
+  await page.getByRole('button', { name: /DCIM/ }).tap();
+  await page.getByText('6 Dateien · Immich-Status unbekannt').waitFor();
+  assert.ok(await button('Weiter').isDisabled());
+  await page.evaluate(() => (window.catalogCopies = window.catalogCopies.filter((copy) => copy.id !== '1')));
+  await page.getByRole('button', { name: /DCIM/ }).tap();
+  await page.getByText('1 Datei ausgewählt · 2 MB').waitFor();
+  assert.equal(await button('IMG.JPG').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await page.evaluate(() => window.calls), ['source:1', 'source:3', 'source:2', 'source:4']);
 });
 
 for (const stage of [false, true]) {

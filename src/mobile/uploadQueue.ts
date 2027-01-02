@@ -26,8 +26,16 @@ export type UploadItem = {
   error?: string;
   assetId?: string;
 };
+export type Assignment = AlbumTarget & {
+  intent?: string;
+  paths?: string[];
+  remaining?: string[];
+  error?: string;
+  creating?: boolean;
+};
 export type UploadJob = TransferOptions & {
-  album?: AlbumTarget & { remaining?: string[]; error?: string; creating?: boolean };
+  album?: Assignment;
+  further?: Assignment[];
   cleanup?: 'requested' | 'failed' | 'done';
   id: string;
   created: number;
@@ -52,6 +60,7 @@ interface Options {
   };
   stage?: (path: string, job: UploadJob, checksum?: string) => Promise<string>;
   removeCopies?: (job: UploadJob) => Promise<void>;
+  saveMany?: (jobs: UploadJob[]) => Promise<void>;
   save?: (job: UploadJob) => Promise<void>;
   network?: Network;
   mobile?: boolean;
@@ -79,13 +88,43 @@ function reservations(jobs: UploadJob[]) {
   return reserved;
 }
 
+export function overlap(jobs: UploadJob[], files: { path: string; checksum?: string }[]) {
+  const reserved = reservations(jobs);
+  const owners = new Map<string, UploadJob>();
+  const unique = new Set<string>();
+  let queued = 0;
+  for (const file of files) {
+    const key = file.checksum ?? file.path;
+    if (unique.has(key)) continue;
+    unique.add(key);
+    const owner = reserved.get(key);
+    if (!owner) continue;
+    owners.set(owner.job.id, owner.job);
+    queued++;
+  }
+  return { owners: [...owners.values()], queued, added: unique.size - queued };
+}
+
 export function reservedUploads(jobs: UploadJob[]) {
   const reserved = reservations(jobs);
   return (path: string, checksum?: string) => reserved.get(checksum ?? path)?.item;
 }
 
+export function assignments(job: UploadJob): Assignment[] {
+  return [...(job.album ? [job.album] : []), ...(job.further ?? [])];
+}
+
+function readyAlbum(job: UploadJob) {
+  return assignments(job).find(
+    (album) =>
+      !album.error &&
+      album.remaining?.length !== 0 &&
+      job.items.every((row) => (album.paths && !album.paths.includes(row.path)) || confirmed(row)),
+  );
+}
+
 export function jobDone(job: UploadJob) {
-  return job.items.every(confirmed) && (!job.album || job.album.remaining?.length === 0);
+  return job.items.every(confirmed) && assignments(job).every((album) => album.remaining?.length === 0);
 }
 
 export function copied(item: UploadItem) {
@@ -156,10 +195,17 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     listeners.forEach((listener) => listener());
   }
 
+  let committing: Promise<void> | undefined;
   function persist(job: UploadJob) {
     // IDB transactions on this store commit in creation order. Wait for them before the next request.
     if (!options.save) return;
-    writing = options.save(job).catch(() => {
+    const saving = committing
+      ? committing.then(() => {
+          const current = jobs.find((row) => row.id === job.id);
+          if (current) return options.save!(current);
+        })
+      : options.save(job);
+    writing = saving.catch(() => {
       storageError = true;
       active?.controller.abort();
       notify();
@@ -219,21 +265,35 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     }
   }
 
-  async function assignAlbum(job: UploadJob) {
+  function patchAlbum(job: UploadJob, before: Assignment, after: Assignment) {
+    const current = jobs.find((entry) => entry.id === job.id);
+    if (!current) return;
+    if (before === current.album) update(current, { album: after });
+    else if (current.further?.includes(before))
+      update(current, { further: current.further.map((a) => (a === before ? after : a)) });
+  }
+
+  async function assignAlbum(job: UploadJob, album: Assignment) {
     const controller = new AbortController();
     const { signal } = controller;
     active = { id: job.id, controller };
-    let album = job.album!;
+
     const save = async (patch: Partial<typeof album>) => {
+      const before = album;
       album = { ...album, ...patch };
-      update(job, { album });
+      patchAlbum(job, before, album);
       await writing;
     };
     try {
-      if (!options.album || job.items.some((row) => !row.assetId)) throw 'changed';
-      const assets = album.remaining ?? [
-        ...new Set([...(album.assets ?? []), ...job.items.map((row) => row.assetId!)]),
-      ];
+      const items = job.items.filter((row) => !album.paths || album.paths.includes(row.path));
+      if (!options.album || items.some((row) => !row.assetId)) throw 'changed';
+      const assets = album.remaining ?? [...new Set([...(album.assets ?? []), ...items.map((row) => row.assetId!)])];
+      if (!album.id && album.intent) {
+        const shared = jobs
+          .flatMap(assignments)
+          .find((other) => other.intent === album.intent && (other.id || other.creating));
+        if (shared) await save({ id: shared.id, creating: shared.creating });
+      }
       if (!album.id) {
         // A missing response cannot prove that a create failed. Persist intent first
         // and let the user pick the server album if its ID was never received.
@@ -299,17 +359,16 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
           if (needsCard(job) && job.volume && (!cards || access(job))) return false;
           return needsCopy(job)
             ? !job.paused && job.items.some(needsStaging)
-            : allowed(job) &&
-                (job.items.some(({ status }) => status === 'queued') ||
-                  (job.album && !job.album.error && job.items.every(confirmed) && !jobDone(job)));
+            : allowed(job) && (job.items.some(({ status }) => status === 'queued') || readyAlbum(job));
         });
         if (!job) break;
         if (needsCopy(job)) {
           await stage(job, job.items.find(needsStaging)!);
           continue;
         }
-        if (job.album && job.items.every(confirmed)) {
-          await assignAlbum(job);
+        const destination = readyAlbum(job);
+        if (destination) {
+          await assignAlbum(job, destination);
           continue;
         }
         const { path, copy } = job.items.find(({ status }) => status === 'queued')!;
@@ -384,9 +443,30 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       added: additions.length,
       queued: originals.size - additions.length,
     };
-    if (!additions.length) return { result, done: undefined };
+    const changes: UploadJob[] = [];
+    const destination = settings.album && { ...settings.album, intent: id };
+    if (destination) {
+      // Attach only the intersecting subset to each existing job. An album
+      // request shares its creation intent, never a pause or network choice.
+      for (const owner of jobs.filter((job) => result.ids.includes(job.id))) {
+        const existing = assignments(owner).filter((a) => destination.id && a.id === destination.id);
+        const paths = owner.items
+          .filter(({ path }) => {
+            const key = owner.files?.[path]?.checksum ?? path;
+            return originals.has(key) && !existing.some((a) => !a.paths || a.paths.includes(path));
+          })
+          .map((row) => row.path);
+        const assets = !additions.length && !changes.length ? destination.assets : undefined;
+        if (paths.length || assets?.length)
+          changes.push({
+            ...owner,
+            further: [...(owner.further ?? []), { ...destination, assets, paths }],
+          });
+      }
+    }
     const job: UploadJob = {
       ...settings,
+      album: destination,
       files: settings.files && Object.fromEntries(additions.map(({ path }) => [path, settings.files![path]])),
       autoRemove: settings.stage && (settings.autoRemove ?? true),
       id,
@@ -395,21 +475,41 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       mobile: settings.mobile ?? mobile,
       items: additions,
     };
+    if (additions.length) changes.push(job);
+    if (!changes.length) return { result, done: undefined };
     function commit() {
       if (closed) throw Error('closed');
-      jobs = [...jobs, job];
+      for (const change of changes) {
+        if (change.id === id) jobs = [...jobs, change];
+        else {
+          const index = jobs.findIndex((current) => current.id === change.id);
+          const current = jobs[index];
+          jobs = jobs.with(index, { ...current, further: [...(current.further ?? []), change.further!.at(-1)!] });
+        }
+      }
       notify();
       return { result, done: drain() };
     }
-    return options.save
-      ? options.save(job).then(commit, () => {
-          throw Error('storage');
-        })
-      : commit();
+    const transaction = options.saveMany?.(changes) ?? (options.save && Promise.all(changes.map(options.save)));
+    if (!transaction) return commit();
+    const admission = transaction.then(commit, () => {
+      throw Error('storage');
+    });
+    // Preserve a progress update that raced the transaction without letting
+    // a later save overwrite the newly attached destinations.
+    committing = admission
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => {
+        committing = undefined;
+      });
+    return admission;
   }
 
   function submit(paths: string[], settings: TransferOptions) {
-    if (!options.save) return Promise.resolve(admit(paths, settings));
+    if (!options.save && !options.saveMany) return Promise.resolve(admit(paths, settings));
     const request = accepting.then(() => admit(paths, settings));
     accepting = request.then(
       () => {},

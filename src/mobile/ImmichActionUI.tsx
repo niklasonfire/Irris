@@ -63,12 +63,14 @@ export function ActionFeedback({ message, error, failed, undo, retry }: ActionNo
 export function ActionMenu({
   name,
   remote = true,
+  full = false,
   title,
   close,
   children,
 }: {
   name?: string;
   remote?: boolean;
+  full?: boolean;
   title?: string;
   close: () => void;
   children: React.ReactNode;
@@ -104,8 +106,14 @@ export function ActionMenu({
         close();
       }}
     >
-      <div className={'sheet-panel overflow-y-auto text-start' + (remote ? '' : ' max-h-[94%] rounded-t-2xl pt-2.5')}>
-        {!remote && <span aria-hidden className="mx-auto h-1 w-9 shrink-0 rounded-full bg-white/25" />}
+      <div
+        className={
+          full
+            ? 'flex size-full flex-col overflow-y-auto bg-canvas p-4 text-start'
+            : 'sheet-panel overflow-y-auto text-start' + (remote ? '' : ' max-h-[94%] rounded-t-2xl pt-2.5')
+        }
+      >
+        {!remote && !full && <span aria-hidden className="mx-auto h-1 w-9 shrink-0 rounded-full bg-white/25" />}
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{title ?? t('mobile.actions.title')}</h2>
           <button className="icon-button" aria-label={t('modals.culling.close')} onClick={close}>

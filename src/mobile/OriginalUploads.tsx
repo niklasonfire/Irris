@@ -545,3 +545,40 @@ export function UploadDetails({
     </div>
   );
 }
+
+export function OverlapSummary({
+  plan,
+  name,
+}: {
+  plan: { owners: UploadJob[]; added: number; queued: number };
+  name?: string;
+}) {
+  const { t } = useTranslation();
+  const prior = [...new Set(plan.owners.map((owner) => owner.album?.name ?? t('video.timelapse.photos')))].join(', ');
+  return (
+    <section className="my-4 space-y-4 text-[0.94rem] [overflow-wrap:anywhere]">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg border border-line bg-panel p-3">
+          {plan.owners.some((job) => job.paused) ? <Pause /> : <ArrowUpDown />}
+          <b className="my-2 block">{t('mobile.transfers.inProgress', { number: plan.queued, name: prior })}</b>
+          <span className="text-sm text-muted">
+            {t(plan.owners.some((job) => job.paused) ? 'library.aiJobs.pausedItem' : 'mobile.transfers.uploading')}
+          </span>
+        </div>
+        <div className="rounded-lg border border-marker bg-panel p-3 text-marker">
+          <CloudCheck />
+          <b className="my-2 block">{t('mobile.transfers.additional', { number: plan.added })}</b>
+          <span className="text-sm text-muted">{name ?? t('video.timelapse.photos')}</span>
+        </div>
+      </div>
+      <p className="text-muted">{t('mobile.transfers.preserved')}</p>
+      {name && (
+        <TransferNote
+          Icon={SdCard}
+          title={t('mobile.albumTarget.title', { name })}
+          detail={t('mobile.transfers.onlyOnce')}
+        />
+      )}
+    </section>
+  );
+}

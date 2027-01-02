@@ -1,6 +1,6 @@
 import { useSelectionPins } from './OfflineAlbum';
-import { confirmed, reservedUploads, type AlbumTarget } from './uploadQueue';
-import { TransferNote, useTransfers } from './OriginalUploads';
+import { overlap, type AlbumTarget } from './uploadQueue';
+import { OverlapSummary, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
 import { AlbumTargetPicker, useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import { RatingControls, RatingFeedback, Stars, type Review } from './ImmichRating';
@@ -558,13 +558,11 @@ function MixedAlbum({
   const { uploads, enqueue } = useTransfers();
   const close = () => choose();
   const paths = originals.map((file) => file.path);
-  const known = reservedUploads(uploads?.jobs() ?? []);
-  const prior = originals.flatMap(({ path, checksum }) => known(path, checksum) ?? []);
-  const reserved = prior.filter((item) => !confirmed(item) || !item.assetId).length;
-  const number = paths.length - prior.length + reserved;
-  const total = assets.length + paths.length;
+  const plan = overlap(uploads?.jobs() ?? [], originals);
+  const number = plan.added;
+  const total = new Set(assets).size + plan.added + plan.queued;
   const start = (album: AlbumTarget) => {
-    if (uploads?.scope !== scope || reserved) return;
+    if (uploads?.scope !== scope) return;
     void enqueue(paths, { album: { ...album, assets }, files: originalFiles(originals) }).then((accepted) => {
       if (accepted) {
         close();
@@ -572,26 +570,38 @@ function MixedAlbum({
       }
     });
   };
-  if (target === 'pick')
-    return <AlbumTargetPicker scope={scope} offline={offline} choose={number ? choose : start} close={close} />;
+  if (target === 'pick') return <AlbumTargetPicker scope={scope} offline={offline} choose={choose} close={close} />;
   return (
-    <ActionMenu remote={false} title={t('mobile.albumTarget.confirm')} close={close}>
+    <ActionMenu
+      remote={false}
+      title={t(plan.queued ? 'mobile.transfers.destination' : 'mobile.albumTarget.confirm')}
+      close={close}
+      full={!!plan.queued}
+    >
       <div className="mt-2 flex flex-col gap-3 text-[0.9375rem] [overflow-wrap:anywhere]">
-        <TransferNote
-          Icon={CloudUpload}
-          title={t('mobile.albumTarget.local', { number, total })}
-          detail={t(number === 1 ? 'mobile.albumTarget.original' : 'mobile.albumTarget.originals')}
-        />
+        {plan.queued ? (
+          <>
+            <TransferSummary paths={paths} options={{ source: target.name, cover: plan.owners[0].cover }} />
+            <OverlapSummary plan={plan} name={target.name} />
+          </>
+        ) : (
+          <TransferNote
+            Icon={CloudUpload}
+            title={t('mobile.albumTarget.local', { number, total })}
+            detail={t(number === 1 ? 'mobile.albumTarget.original' : 'mobile.albumTarget.originals')}
+          />
+        )}
         <p className="mb-2 text-muted">
           {t(total === 1 ? 'mobile.albumTarget.one' : 'mobile.albumTarget.all', { total, name: target.name })}
         </p>
-        {!!reserved && <p role="alert">{t('mobile.transfers.pending', { number: reserved })}</p>}
         <button
           className="primary-button bg-marker font-semibold text-canvas"
-          disabled={uploads?.scope !== scope || !!reserved}
+          disabled={uploads?.scope !== scope}
           onClick={() => start(target)}
         >
-          {t('mobile.albumTarget.upload', { number })}
+          {plan.queued
+            ? t('mobile.transfers.addToAlbum', { number, total })
+            : t('mobile.albumTarget.upload', { number })}
         </button>
         <button className="primary-button" onClick={close}>
           {t('library.header.cancel')}

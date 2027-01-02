@@ -23,14 +23,14 @@ async function history(scope: string) {
     read.onsuccess = () => resolve(read.result.sort((a, b) => a.created - b.created));
     read.onerror = () => reject(read.error);
   });
-  const save = (job: UploadJob) =>
+  const saveMany = (jobs: UploadJob[]) =>
     new Promise<void>((resolve, reject) => {
       const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
-      tx.objectStore(store).put({ ...job, scope });
+      for (const job of jobs) tx.objectStore(store).put({ ...job, scope });
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
     });
-  return { jobs, save, close: () => db.close() };
+  return { jobs, saveMany, save: (job: UploadJob) => saveMany([job]), close: () => db.close() };
 }
 
 export async function openUploads(scope: string, published: (saved: Saved) => void) {

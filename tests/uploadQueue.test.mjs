@@ -889,3 +889,45 @@ test('acceptance returns durable job identities across grants, preserves a pause
   await assert.rejects(next.accept(['unverified']), /source/);
   assert.deepEqual(events, []);
 });
+
+test('overlap through another grant preserves both jobs and assigns every original once per requested album', async () => {
+  const sources = Array.from({ length: 130 }, (_, i) => String(i));
+  const other = sources.slice(80).map((id) => 'alias-' + id);
+  const files = Object.fromEntries(
+    [...sources, ...other].map((path) => [
+      path,
+      { name: path + '.JPG', checksum: Number(path.replace('alias-', '')).toString(16).padStart(40, '0') },
+    ]),
+  );
+  const uploads = [];
+  const memberships = [];
+  const upload = async (path) => {
+    const assetId = path.replace('alias-', '');
+    uploads.push(assetId);
+    return { status: 'uploaded', assetId };
+  };
+  const album = { add: async (id, assetId) => memberships.push(id + ':' + assetId) };
+  const queue = createUploadQueue(upload, { network: 'offline', album });
+  const first = await queue.accept(sources.slice(0, 100), { files, album: { id: 'travel', name: 'Travel' } });
+  await queue.pause(first.ids[0], true);
+  const request = { files, mobile: true, album: { id: 'family', name: 'Family' } };
+  const both = await queue.accept(other, request);
+  assert.deepEqual([both.added, both.queued, both.ids.length], [30, 20, 2]);
+  assert.deepEqual(
+    queue.jobs().map((job) => job.items.length),
+    [100, 30],
+  );
+  assert.equal(queue.jobs()[0].mobile, false);
+  await queue.accept(other, request);
+  const restored = createUploadQueue(upload, { jobs: structuredClone(queue.jobs()), album });
+  await restored.connection('wifi');
+  assert.equal(uploads.length, 30);
+  assert.equal(memberships.length, 30);
+  await restored.pause(first.ids[0], false);
+  assert.equal(uploads.length, 130);
+  assert.equal(new Set(uploads).size, 130);
+  assert.equal(memberships.length, 150);
+  assert.equal(new Set(memberships).size, 150);
+  assert.equal(memberships.includes('family:79'), false);
+  assert.equal(memberships.includes('family:80'), true);
+});

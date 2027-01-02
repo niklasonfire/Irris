@@ -17,9 +17,16 @@ import { useTranslation } from 'react-i18next';
 import { AlbumTargetPicker } from './AlbumPicker';
 import { SelectionTile } from './ImmichSelection';
 import { LibraryHeader } from './MobileNavigation';
-import { SdCard, MobileDataSwitch, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
+import {
+  SdCard,
+  MobileDataSwitch,
+  OverlapSummary,
+  TransferNote,
+  TransferSummary,
+  useTransfers,
+} from './OriginalUploads';
 import { SettingSwitch } from './SettingSwitch';
-import { confirmed, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
+import { confirmed, overlap, reservedUploads, type AlbumTarget, type TransferOptions } from './uploadQueue';
 import {
   checkSourceFile,
   pickUploadSource,
@@ -262,10 +269,7 @@ function SourceGrid({
           existing++;
           return false;
         }
-        if (item) {
-          queued = true;
-          return false;
-        }
+        if (item) queued = true;
         if (file.existing === null) unknown = true;
         return true;
       });
@@ -501,6 +505,7 @@ function TransferSetup({
   const cover = useLocalThumbnail(selected[0]?.path, sourceThumbnail);
   const allowed = uploads!.network === 'wifi' || (uploads!.network === 'mobile' && mobile);
   const paths = selected.map((file) => file.path);
+  const plan = overlap(uploads!.jobs(), selected);
   const options: TransferOptions = {
     source: label,
     tree,
@@ -520,6 +525,7 @@ function TransferSetup({
         <LibraryHeader title={t('mobile.menu.upload')} onBack={back} />
         <div className="px-gutter pt-2 pb-4">
           <TransferSummary paths={paths} options={options} />
+          {!!plan.queued && <OverlapSummary plan={plan} name={album?.name} />}
           {card && (
             <>
               <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
@@ -618,11 +624,15 @@ function TransferSetup({
         disabled={!paths.length || !!unavailable}
         onClick={() => enqueue(paths, options)}
       >
-        {stage
-          ? t(allowed ? 'mobile.cardCopy.now' : 'mobile.cardCopy.later')
-          : allowed
-            ? t('mobile.uploadSource.start', { quantity })
-            : t('mobile.uploadSource.later')}
+        {plan.queued && album
+          ? t('mobile.transfers.addToAlbum', { number: plan.added, total: plan.queued + plan.added })
+          : !plan.added
+            ? t('mobile.transfers.title')
+            : stage
+              ? t(allowed ? 'mobile.cardCopy.now' : 'mobile.cardCopy.later')
+              : allowed
+                ? t('mobile.uploadSource.start', { quantity })
+                : t('mobile.uploadSource.later')}
       </ActionBar>
     </div>
   );

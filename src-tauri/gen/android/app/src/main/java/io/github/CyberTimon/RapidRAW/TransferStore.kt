@@ -200,7 +200,18 @@ internal object TransferStore {
       require(!job.optBoolean("stage") || job.has("storageJob") || job.optString("cleanup") == "done")
       require(job.optBoolean("cancelled") || (job.items().all { it.confirmed() } &&
         job.assignments().none { !it.optBoolean("waived") && (it.has("error") || it.pending(job).isNotEmpty()) }))
+      // An unfinished sibling may still need the ID (or the ambiguous
+      // create marker) from this history entry after a restart.
+      val destinations = job.assignments().filter {
+        it.optString("intent").isNotBlank() && (it.has("id") || it.optBoolean("creating"))
+      }.associateBy { it.getString("intent") }
       jobs.remove(index)
+      for (other in jobs.records()) for (target in other.assignments()) {
+        if (target.has("id")) continue
+        val source = destinations[target.optString("intent")] ?: continue
+        if (source.has("id")) target.put("id",source.getString("id")).remove("creating")
+        else target.put("creating",true)
+      }
       save(context,scope,data)
       TransferRunner.clearCards(context)
     }

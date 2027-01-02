@@ -1274,3 +1274,43 @@ test('after permanent deletion an eligible original is free even while a sibling
     ['other'],
   );
 });
+
+test('forgetting an album creator never repeats its POST when an overlapping paused job resumes', async () => {
+  for (const lost of [false, true]) {
+    const saved = new Map(),
+      writes = [];
+    let creates = 0;
+    const upload = async (path) => ({ status: 'uploaded', assetId: path });
+    const options = {
+      save: async (job) => saved.set(job.id, structuredClone(job)),
+      remove: async (id) => saved.delete(id),
+      album: {
+        create: async () => {
+          creates++;
+          if (lost) throw 'offline';
+          return 'shared';
+        },
+        add: async (album, id) => writes.push([album, id]),
+      },
+    };
+    const first = createUploadQueue(upload, { ...options, network: 'offline' });
+    await first.add(['x']);
+    const [paused] = first.jobs();
+    await first.pause(paused.id, true);
+    await first.add(['x', 'y'], { album: { name: 'Family' } });
+    await first.connection('wifi');
+    const creator = first.jobs()[1];
+    if (lost) await first.skipAlbum(creator.id, 0);
+    assert.equal(await first.forget(creator.id), true);
+    first.clear();
+    const restarted = createUploadQueue(upload, { ...options, jobs: [...saved.values()] });
+    await restarted.pause(paused.id, false);
+    assert.equal(creates, 1);
+    if (lost) assert.equal(restarted.jobs()[0].further[0].error, 'unconfirmed');
+    else
+      assert.deepEqual(writes, [
+        ['shared', 'y'],
+        ['shared', 'x'],
+      ]);
+  }
+});

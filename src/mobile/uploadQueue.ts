@@ -129,6 +129,21 @@ export function assignments(job: UploadJob): Assignment[] {
   return [...(job.album ? [job.album] : []), ...(job.further ?? [])];
 }
 
+// A receipt or a lost create response may have been recorded only by the
+// job that ran first. Transfer that knowledge before removing its history.
+function inheritDestinations(recipient: UploadJob, creator: UploadJob) {
+  const sources = assignments(creator);
+  const inherit = (album: Assignment) => {
+    if (album.id || !album.intent) return album;
+    const source = sources.find((other) => other.intent === album.intent && (other.id || other.creating));
+    return source ? { ...album, id: source.id, creating: !source.id } : album;
+  };
+  const album = recipient.album && inherit(recipient.album);
+  const further = recipient.further?.map(inherit);
+  if (album === recipient.album && !further?.some((entry, i) => entry !== recipient.further![i])) return recipient;
+  return { ...recipient, album, further };
+}
+
 function pendingAssets(job: UploadJob, album: Assignment) {
   const members = new Set(album.assigned);
   const items = job.items.filter((row) => (!album.paths || album.paths.includes(row.path)) && row.assetId);
@@ -697,8 +712,21 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
       const job = jobs.find((entry) => entry.id === id);
       if (!job || !canForget(job) || closed || storageError) return false;
       await writing;
+      const updated = jobs
+        .filter((entry) => entry.id !== id)
+        .flatMap((entry) => {
+          const next = inheritDestinations(entry, job);
+          return next === entry ? [] : [next];
+        });
+      // Android commits the propagation and removal in a single snapshot.
+      // For local history commit the receipts first, so even an interruption
+      // between the two transactions leaves the evidence intact.
+      if (!options.external && updated.length) {
+        if (options.saveMany) await options.saveMany(updated);
+        else if (options.save) await Promise.all(updated.map(options.save));
+      }
       await options.remove?.(id);
-      jobs = jobs.filter((entry) => entry.id !== id);
+      jobs = jobs.filter((entry) => entry.id !== id).map((entry) => inheritDestinations(entry, job));
       notify();
       return true;
     },

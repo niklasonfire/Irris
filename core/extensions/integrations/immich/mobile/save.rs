@@ -16,7 +16,7 @@ use crate::{
         sidecar::{ImageMetadata, get_primary_sidecar_path, try_load, update_sidecar},
     },
 };
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
@@ -48,26 +48,13 @@ struct Job {
     members: Vec<String>,
 }
 
-fn index(app: &AppHandle) -> Result<Connection> {
-    let db = timeline::index(app)?;
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS mobile_versions (
-        seq INTEGER PRIMARY KEY, scope TEXT NOT NULL, asset TEXT NOT NULL, job TEXT UNIQUE NOT NULL,
-        state TEXT NOT NULL, done INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS pending_versions ON mobile_versions(scope,done,asset,seq);",
-    )
-    .map_err(|_| STORAGE)?;
-    Ok(db)
-}
-
 fn pending(
     app: &AppHandle,
     scope: &str,
     original: &Original,
     data: &ImageMetadata,
 ) -> Result<Vec<Job>> {
-    let db = index(app)?;
+    let db = timeline::index(app)?;
     let mut statement = db
         .prepare("SELECT state,done FROM mobile_versions WHERE scope=? AND asset=? ORDER BY seq")
         .map_err(|_| STORAGE)?;
@@ -140,7 +127,7 @@ impl Job {
 
     fn store(&self, app: &AppHandle, scope: &str, original: &Original, done: bool) -> Result<()> {
         let state = serde_json::to_string(self).map_err(|_| STORAGE)?;
-        index(app)?
+        timeline::index(app)?
             .execute(
                 "INSERT INTO mobile_versions(scope,asset,job,state,done) VALUES (?,?,?,?,?)
             ON CONFLICT(job) DO UPDATE SET state=excluded.state,done=excluded.done",
@@ -151,7 +138,7 @@ impl Job {
     }
 
     fn abort(&self, app: &AppHandle, original: &Original) -> Result<()> {
-        index(app)?
+        timeline::index(app)?
             .execute("DELETE FROM mobile_versions WHERE job=?", [&self.id])
             .map_err(|_| STORAGE)?;
         let _ = fs::remove_file(self.jpeg(original));
@@ -564,7 +551,7 @@ pub(super) async fn save(
 
 pub(super) fn sources(app: &AppHandle, scope: &str) -> Result<Vec<(Original, i64)>> {
     let root = edits::root(app, scope)?;
-    let db = index(app)?;
+    let db = timeline::index(app)?;
     let mut statement = db
         .prepare("SELECT o.asset, o.filename,
             (SELECT COUNT(*) FROM mobile_versions v WHERE v.scope=o.scope AND v.asset=o.asset AND v.done=0)
@@ -586,7 +573,7 @@ pub(super) fn sources(app: &AppHandle, scope: &str) -> Result<Vec<(Original, i64
 }
 
 pub(super) fn queued(app: &AppHandle, scope: &str, original: &Original) -> Result<i64> {
-    index(app)?
+    timeline::index(app)?
         .query_row(
             "SELECT COUNT(*) FROM mobile_versions WHERE scope=? AND asset=? AND done=0",
             params![scope, original.asset_id],

@@ -56,6 +56,24 @@ async function change(update: (records: IDBObjectStore) => void) {
   }
 }
 
+const discarded = new Set<string>();
+
+export async function discardRecentEdits(scope: string) {
+  if (!scope) throw 'changed';
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+  discarded.add(scope);
+  tx.objectStore(store).delete(IDBKeyRange.bound([scope], [scope, []]));
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => {
+      discarded.delete(scope);
+      reject(tx.error);
+    };
+  });
+  window.dispatchEvent(new Event(changed));
+}
+
 export function externalEdit(path: string) {
   return path.includes('/external-edits/');
 }
@@ -94,6 +112,7 @@ export async function rememberEdit(
   if (before) edit.before = await preview(before).catch(() => undefined);
   if (frame) edit.preview = await preview(frame).catch(() => undefined);
   return change((records) => {
+    if (discarded.has(edit.scope)) return;
     const previous = records.get([edit.scope, edit.key]);
     previous.onsuccess = () =>
       records.put({
@@ -108,6 +127,7 @@ export async function rememberEdit(
 // verification. Keep the local entry usable when the account is disconnected.
 export function shareDeviceEdit(project: RecentEdit, scope: string, photo: Photo) {
   return change((records) => {
+    if (discarded.has(scope)) return;
     const current = records.get(['', project.key]);
     current.onsuccess = () => {
       if (current.result?.edited !== project.edited) return;
@@ -124,6 +144,7 @@ export function shareDeviceEdit(project: RecentEdit, scope: string, photo: Photo
 export async function rememberVersion({ scope, sourceId, photo }: EditSource, cover?: Photo, jobId?: string) {
   const now = Date.now();
   await change((records) => {
+    if (discarded.has(scope)) return;
     const request = records.get([scope, sourceId]);
     request.onsuccess = () => {
       const current: RecentEdit | undefined = request.result;
@@ -146,6 +167,7 @@ export async function rememberVersion({ scope, sourceId, photo }: EditSource, co
 // Keep the device entry usable when signed out or connected to another account.
 export function linkLocalEdit(path: string, scope: string, cover: Photo) {
   return change((records) => {
+    if (discarded.has(scope)) return;
     const request = records.get(['', path]);
     request.onsuccess = () => {
       if (request.result)
@@ -162,6 +184,7 @@ export function linkLocalEdit(path: string, scope: string, cover: Photo) {
 
 function updateAccount(scope: string, apply: (entries: RecentEdit[], records: IDBObjectStore) => void) {
   return change((records) => {
+    if (discarded.has(scope)) return;
     const request = records.index('scope').getAll(scope);
     request.onsuccess = () => apply(request.result, records);
   });
@@ -236,6 +259,7 @@ export const EditPreviews = createContext<ReadonlyMap<string, RecentEdit>>(new M
 export function useRecentEdits(scope: string | undefined, active: boolean) {
   const [snapshot, setSnapshot] = useState<{ scope?: string; entries: RecentEdit[] }>();
   useEffect(() => {
+    if (scope) discarded.delete(scope);
     let generation = 0;
     async function refresh() {
       const request = ++generation;

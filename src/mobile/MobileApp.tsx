@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
+import { removeAccount, type RemovalReview } from './AccountRemoval';
 import { ImmichProfile, type SignIn } from './ImmichProfile';
 import { ImmichArchive } from './ImmichArchive';
 import { SelectionMode } from './ImmichSelection';
@@ -157,10 +158,17 @@ export default function MobileApp() {
     setPages((current) => current.slice(0, -1));
   }
 
-  async function logout() {
+  async function logout(removal?: RemovalReview) {
     setBusy(true);
     try {
-      await invoke('mobile_immich_logout');
+      if (removal) {
+        if (!timeline || timeline.scope !== removal.scope || timeline.sessionId !== removal.sessionId) throw 'changed';
+        await removeAccount(timeline, removal);
+      } else {
+        await invoke('mobile_immich_logout');
+      }
+      setUploadCard(undefined);
+      setReceipt(undefined);
       setSelected(null);
       setJobId(undefined);
       setTimeline(undefined);
@@ -169,7 +177,11 @@ export default function MobileApp() {
       setServer('');
       setError(undefined);
       navigate('photos');
-    } catch {
+    } catch (reason) {
+      if (removal) {
+        reload();
+        throw reason;
+      }
       setError('mobile.connection.storage');
     } finally {
       setBusy(false);
@@ -186,6 +198,8 @@ export default function MobileApp() {
       setSearch(undefined);
       setSelected(null);
       setJobId(undefined);
+      setUploadCard(undefined);
+      setReceipt(undefined);
       setTimeline(result);
       if (result.connectionError) setError(connectionError(result.connectionError));
       setServer(result.serverUrl ?? serverUrl);

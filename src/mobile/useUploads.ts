@@ -65,17 +65,23 @@ export async function transferWork(scope: string) {
     jobs: jobs.filter((job) => !jobDone(job)).length,
     copies: Math.max(copies, native?.copies ?? 0),
     history: jobs.length,
+    revision: native?.revision ?? JSON.stringify(jobs),
+    stored: native?.copies ?? 0,
   };
 }
 
 const active = new Map<string, () => void>();
 
-export async function discardTransfers(scope: string) {
-  active.get(scope)?.();
-  if (isTauri()) await request(scope, { discardAll: true });
-  else {
+export async function discardTransfers(scope: string, expected: Awaited<ReturnType<typeof transferWork>>) {
+  if (isTauri()) {
+    const result = await request(scope, { discardAll: true, revision: expected.revision, copies: expected.stored });
+    if (result.conflict) throw 'changed';
+    active.get(scope)?.();
+  } else {
     const local = await history(scope);
     try {
+      if (JSON.stringify(local.jobs) !== expected.revision) throw 'changed';
+      active.get(scope)?.();
       await local.remove();
     } finally {
       local.close();

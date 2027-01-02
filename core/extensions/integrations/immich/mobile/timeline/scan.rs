@@ -72,6 +72,11 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             scope TEXT NOT NULL, cover TEXT NOT NULL, asset TEXT NOT NULL, filename TEXT NOT NULL,
             PRIMARY KEY (scope, cover)
         );
+        CREATE TABLE IF NOT EXISTS mobile_versions (
+            seq INTEGER PRIMARY KEY, scope TEXT NOT NULL, asset TEXT NOT NULL, job TEXT UNIQUE NOT NULL,
+            state TEXT NOT NULL, done INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS pending_versions ON mobile_versions(scope,done,asset,seq);
         CREATE TABLE IF NOT EXISTS mobile_stacks (
             scope TEXT NOT NULL, cover TEXT NOT NULL, stack TEXT NOT NULL,
             PRIMARY KEY (scope, cover)
@@ -308,4 +313,32 @@ pub(crate) fn cached_photos(
     let more = items.len() > limit as usize;
     items.truncate(limit as usize);
     Ok(Page { items, more })
+}
+
+// gallery_files belongs to the device and is deliberately excluded. Delete
+// preferences after assets because the catalog_forget trigger touches them.
+pub(crate) fn remove_account(db: &mut Connection, scope: &str) -> Result<(), &'static str> {
+    let tx = db.transaction().map_err(|_| STORAGE)?;
+    for table in [
+        "catalog_cursor",
+        "catalog_links",
+        "catalog_assets",
+        "catalog_preference",
+        "timeline",
+        "mobile_hidden",
+        "mobile_favorites",
+        "originals",
+        "mobile_versions",
+        "mobile_stacks",
+        "mobile_cache",
+        "mobile_limits",
+        "mobile_album_lists",
+        "offline_albums",
+        "offline_album_members",
+        "offline_photos",
+    ] {
+        tx.execute(&format!("DELETE FROM {table} WHERE scope=?"), [scope])
+            .map_err(|_| STORAGE)?;
+    }
+    tx.commit().map_err(|_| STORAGE)
 }

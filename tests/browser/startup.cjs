@@ -621,3 +621,102 @@ test('photo info and account compare the same edits, cancel safely and confirm t
   assert.match(writes[0].name, /^This device/);
   await page.getByRole('button', { name: /Two edits/ }).waitFor({ state: 'detached' });
 });
+
+test('expired account retains open work on Back and removal requires a current review and separate copy consent', async (t) => {
+  const page = await start(t, 'expired');
+  const button = buttons(page);
+  await page.evaluate(() => {
+    window.finishConnect();
+    window.isTauri = true;
+    window.effects = [];
+    window.copies = 2;
+    const host = window.__TAURI_INTERNALS__;
+    const invoke = host.invoke;
+    host.invoke = async (command, args) => {
+      if (command === 'mobile_immich_projects')
+        return [{ assetId: '0', filename: 'cached-0.jpg', conflict: false, outputs: 1, revision: 'v1' }];
+      if (command === 'mobile_transfer_jobs') {
+        if (args.operation.discardAll) window.effects.push(['discard', args.scope, args.operation.copies]);
+        return { revision: 1, jobs: '[]', copies: window.copies };
+      }
+      if (command === 'mobile_immich_logout') window.effects.push(['remove', args.removal.scope, args.removal.projects[0].revision]);
+      return invoke(command, args);
+    };
+  });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await openMenuPage(page, 'Settings');
+  await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
+  await button('Sign in again').waitFor();
+  await button('Remove account data').click();
+  const review = page.getByRole('dialog', { name: 'Remove account data' });
+  await review.getByText('Removal blocked').waitFor();
+  await button('Review discard').click();
+  const purge = page.getByRole('dialog', { name: 'Confirm removal' });
+  await purge.waitFor();
+  await back();
+  await review.waitFor();
+  await back();
+  await review.waitFor({ state: 'detached' });
+  await button('Sign in again').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.effects), []);
+  await button('Remove account data').click();
+  await button('Review discard').click();
+  const confirm = button('Discard and remove account data');
+  assert.equal(await confirm.isDisabled(), true);
+  await purge.getByRole('checkbox', { name: /temporary copies/ }).check();
+  await page.evaluate(() => { window.copies = 3; });
+  await confirm.click();
+  await review.getByRole('alert').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.effects), []);
+  await button('Review discard').click();
+  assert.equal(await confirm.isDisabled(), true);
+  await purge.getByRole('checkbox', { name: /3 temporary copies/ }).check();
+  await confirm.click();
+  await button('local.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.effects), [['discard', 'first', 3], ['remove', 'first', 'v1']]);
+  assert.equal(await button('cached-0.jpg').count(), 0);
+});
+
+test('sign-out retains offline changes and removal affects only the reviewed account with colliding IDs', async (t) => {
+  const page = await start(t, 'offline');
+  const button = buttons(page);
+  const account = async () => {
+    await openMenuPage(page, 'Settings');
+    await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
+  };
+  const pending = () => page.evaluate(async () => {
+    const { queuedFavorites } = await import('/src/mobile/immichFavorites.ts');
+    return Promise.all(['first', 'second'].map(async (scope) => (await queuedFavorites(scope)).map(row => row.assetId)));
+  });
+  await page.evaluate(async () => {
+    window.finishConnect();
+    const { writeFavorite } = await import('/src/mobile/immichFavorites.ts');
+    for (const scope of ['first', 'second']) {
+      const photo = { id: '0', originalFileName: scope + '.jpg', favorite: false, version: 'v1' };
+      await writeFavorite(scope, '0', true, true, { photo, knownValue: false });
+    }
+  });
+  await account();
+  await page.getByText('first.jpg', { exact: true }).waitFor();
+  assert.equal(await page.getByText('second.jpg', { exact: true }).count(), 0);
+  await button('Log Out').click();
+  await button('local.jpg').waitFor();
+  assert.deepEqual(await pending(), [['0'], ['0']]);
+  await account();
+  await page.locator('input[type=url]').fill('https://immich.example.org');
+  await button('Continue').click();
+  await page.getByLabel('Email').fill('first@example.org');
+  await page.getByLabel('Password').fill('first-account');
+  await button('Sign in').click();
+  await page.waitForFunction(() => window.connections >= 2);
+  await page.evaluate(() => window.finishConnect());
+  await button('cached-0.jpg').waitFor();
+  await account();
+  await page.getByText('first.jpg', { exact: true }).waitFor();
+  await button('Remove account data').click();
+  await page.getByText('Unsent changes', { exact: true }).waitFor();
+  await button('Review discard').click();
+  await button('Discard and remove account data').click();
+  await button('local.jpg').waitFor();
+  assert.deepEqual(await pending(), [[], ['0']]);
+});

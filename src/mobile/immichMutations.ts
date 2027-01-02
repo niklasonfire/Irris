@@ -106,8 +106,11 @@ type Change<T> =
   | (Key &
       ({ status: 'confirmed'; value: T; synced?: number } | { status: 'rejected'; error: string; unseen?: boolean }));
 
+const discarded = new Set<string>();
+
 async function save<T>(change: Change<T>) {
   const db = await open();
+  if (discarded.has(change.scope)) throw 'changed';
   const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
   tx.objectStore(store).put(change);
   return new Promise<void>((resolve, reject) => {
@@ -128,16 +131,31 @@ export async function pendingChanges(scope: string) {
   return groups.flat();
 }
 
-export async function discardChanges(scope: string) {
-  // Invalidate queued continuations before removal. Other accounts share the database.
-  if (connected === scope) connected = undefined;
+export async function discardChanges(scope: string, expected: Awaited<ReturnType<typeof pendingChanges>>) {
   const db = await open();
   const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
-  tx.objectStore(store).delete(IDBKeyRange.bound([scope], [scope, []]));
+  const changes = tx.objectStore(store);
+  const range = IDBKeyRange.bound([scope], [scope, []]);
+  const rows = changes.getAll(range);
+  const sorted = (list: typeof expected) => JSON.stringify(list.map((item) => JSON.stringify(item)).sort());
+  let changed = false;
+  rows.onsuccess = () => {
+    if (sorted(expected) !== sorted(rows.result.filter((item) => item.status === 'pending'))) {
+      changed = true;
+      tx.abort();
+      return;
+    }
+    discarded.add(scope);
+    changes.delete(range);
+  };
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => {
+      discarded.delete(scope);
+      reject(changed ? 'changed' : tx.error);
+    };
   });
+  if (connected === scope) connected = undefined;
   window.dispatchEvent(new CustomEvent('immich-changes', { detail: scope }));
 }
 
@@ -172,6 +190,7 @@ let connected: string | undefined;
 export function useImmichSync(timeline?: { scope: string; offline: boolean; connectionError?: string | null }) {
   const { scope, offline, connectionError } = timeline ?? {};
   useLayoutEffect(() => {
+    if (scope) discarded.delete(scope);
     const error = connectionError === 'forbidden' || connectionError === 'unauthorized' ? connectionError : undefined;
     if (denied !== error) {
       denied = error;

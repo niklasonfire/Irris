@@ -130,16 +130,28 @@ internal object TransferStore {
     val scope = args.getString("scope")
     require(scopePattern.matches(scope))
     if (session(context)?.optString("scope") == scope) TransferRunner.stop(context)
-    TransferRunner.executor.submit { discardAccount(context,scope) }.get()
+    val operation = args.getJSONObject("operation")
+    val discarded = TransferRunner.executor.submit<Boolean> {
+      discardAccount(context, scope, operation.getLong("revision"), operation.getInt("copies"))
+    }.get()
+    if (!discarded) {
+      TransferRunner.schedule(context)
+      return mapOf("conflict" to true)
+    }
     return emptyMap()
   }
 
-  @Synchronized private fun discardAccount(context: Context, scope: String) {
-    TransferCopies(context,scope).discardAccount()
+  @Synchronized private fun discardAccount(context: Context, scope: String, revision: Long, copies: Int): Boolean {
+    // A copy in progress may have completed while we were stopping the worker.
+    val data = read(context,scope)
+    val storage = TransferCopies(context,scope)
+    if (data.getLong("revision") != revision || storage.count() != copies) return false
+    storage.discardAccount()
     // Keep a revision tombstone so delayed WebView writes cannot revive jobs.
-    val data = read(context,scope).put("jobs",JSONArray())
+    data.put("jobs",JSONArray())
     save(context,scope,data)
     if (TransferRunner.notice?.first == scope) TransferRunner.notice = null
+    return true
   }
 
   @Synchronized fun discardPending(context: Context, scope: String): Boolean {

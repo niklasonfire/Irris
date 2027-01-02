@@ -1,10 +1,11 @@
+import { AccountRemoval, type RemovalReview } from './AccountRemoval';
 import { EditConflicts } from './ImmichConflict';
 import { RatingConflict } from './MatchInfo';
 import { usePendingChanges } from './immichMutations';
 import { OAuthButton } from './OAuthButton';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowUpDown, CloudCheck, CloudOff, LoaderCircle, LogOut } from 'lucide-react';
+import { ArrowUpDown, CloudCheck, CloudOff, LoaderCircle, LogOut, Trash2 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Timeline, ConnectionError } from './ImmichLibrary';
@@ -29,7 +30,7 @@ interface ProfileProps {
   error?: ConnectionError;
   busy: boolean;
   onConnect: (serverUrl: string, signIn: SignIn) => void;
-  onLogout: () => void;
+  onLogout: (removal?: RemovalReview) => Promise<void>;
   pending: number;
   browse: () => void;
 }
@@ -68,6 +69,7 @@ export function ImmichProfile({
   }, [timeline]);
   const work = usePendingChanges(timeline?.scope ?? '');
   const expired = !!timeline?.connectionError;
+  const [removing, setRemoving] = useState(false);
   const [same, setSame] = useState(false);
   const [editing, setEditing] = useState(!timeline);
   const [methods, setMethods] = useState<Features>();
@@ -96,14 +98,14 @@ export function ImmichProfile({
   return (
     <>
       {timeline && (
-        <div className="relative flex min-h-48 flex-col justify-end overflow-hidden bg-panel p-gutter text-white">
+        <div className="relative flex min-h-48 flex-col justify-end overflow-hidden bg-panel p-gutter text-white landscape:min-h-20 landscape:py-2">
           {timeline.items[0] && (
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2">
               <Thumbnail scope={timeline.scope} photo={timeline.items[0]} />
             </div>
           )}
           <div className="absolute inset-0 bg-linear-to-b from-transparent to-black/90" />
-          <h2 className="relative text-2xl font-bold">
+          <h2 className="relative text-2xl font-bold landscape:text-lg">
             {t(
               expired
                 ? 'mobile.connection.expired'
@@ -114,7 +116,7 @@ export function ImmichProfile({
                     : 'mobile.connection.connected',
             )}
           </h2>
-          <p className="relative mt-2 text-sm [overflow-wrap:anywhere]">
+          <p className="relative mt-2 text-sm [overflow-wrap:anywhere] landscape:mt-0">
             {timeline.userName} · {serverUrl.replace(/^https?:\/\//, '')}
           </p>
         </div>
@@ -200,7 +202,7 @@ export function ImmichProfile({
               className="flex min-h-touch items-center gap-3 border-t border-line py-3 text-start"
               disabled={busy}
               aria-label={t('settings.processing.ai.cloud.signedIn.logout')}
-              onClick={onLogout}
+              onClick={() => void onLogout()}
             >
               <LogOut aria-hidden="true" />
               <span>
@@ -208,6 +210,20 @@ export function ImmichProfile({
                 <small className="block text-muted">{t('mobile.connection.signOutHint')}</small>
               </span>
             </button>
+            <button
+              type="button"
+              className="flex min-h-touch items-center gap-3 text-start text-error"
+              aria-label={t('mobile.removal.title')}
+              disabled={busy}
+              onClick={() => setRemoving(true)}
+            >
+              <Trash2 className="shrink-0" />
+              <span>
+                {t('mobile.removal.title')}
+                <small className="block text-muted">{t('mobile.removal.here')}</small>
+              </span>
+            </button>
+            {removing && <AccountRemoval key={timeline.sessionId} timeline={timeline} close={() => setRemoving(false)} remove={onLogout} />}
             <button
               type="button"
               className="min-h-touch text-start text-accent"

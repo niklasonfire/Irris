@@ -83,13 +83,73 @@ impl Credentials {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Removal {
+    scope: String,
+    session_id: String,
+    projects: Vec<edits::conflict::Project>,
+}
+
+impl Removal {
+    fn check(&self, app: &AppHandle) -> Result<(), &'static str> {
+        blake3::Hash::from_hex(&self.scope).map_err(|_| "invalid")?;
+        if session_id(&self.scope)? != self.session_id
+            || edits::conflict::projects(app, &self.scope, None)? != self.projects
+        {
+            return Err("changed");
+        }
+        Ok(())
+    }
+
+    fn remove(&self, app: &AppHandle) -> Result<(), &'static str> {
+        self.check(app)?;
+        let originals = edits::root(app, &self.scope)?;
+        let thumbnails = resolve_thumbnail_cache_dir(app).map_err(|_| STORAGE)?;
+        let prefix = format!("mobile_{}_", self.scope);
+        let mut db = timeline::index(app)?;
+        // CONNECT guards account replacement. Hold the session write lock
+        // through cache deletion so late thumbnail replies cannot repopulate it.
+        let mut active = ACTIVE.write().unwrap();
+        for entry in thumbnails.read_dir().map_err(|_| STORAGE)? {
+            let entry = entry.map_err(|_| STORAGE)?;
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                match std::fs::remove_file(entry.path()) {
+                    Ok(()) => (),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(_) => return Err(STORAGE),
+                }
+            }
+        }
+        if originals.try_exists().map_err(|_| STORAGE)? {
+            std::fs::remove_dir_all(originals).map_err(|_| STORAGE)?;
+        }
+        timeline::scan::remove_account(&mut db, &self.scope)?;
+        idle::invalidate();
+        Credentials::store(None)?;
+        *active = None;
+        Ok(())
+    }
+}
+
 #[tauri::command]
-pub async fn mobile_immich_logout(app_handle: AppHandle) -> Result<(), &'static str> {
+pub async fn mobile_immich_logout(
+    app_handle: AppHandle,
+    removal: Option<Removal>,
+) -> Result<(), &'static str> {
     let _guard = CONNECT.lock().await;
     let credentials = Credentials::load()?;
+    if let Some(review) = &removal {
+        review.check(&app_handle)?;
+    }
     transfers::transfer_session(&app_handle, None).await?;
-    Credentials::store(None)?;
-    *ACTIVE.write().unwrap() = None;
+    if let Some(review) = removal {
+        let _scan = timeline::SCAN.lock().await;
+        review.remove(&app_handle)?;
+    } else {
+        Credentials::store(None)?;
+        *ACTIVE.write().unwrap() = None;
+    }
     if let Some(saved) = credentials {
         if let Ok(client) = ImmichClient::new(&saved.server_url, &saved.token) {
             // Invalidate only this installation's session. Local logout also works offline.
@@ -641,7 +701,7 @@ async fn cached_image(
 ) -> Result<Vec<u8>, &'static str> {
     let path = resolve_thumbnail_cache_dir(app).ok().map(|directory| {
         let key = blake3::hash(format!("{scope}\0{asset_id}\0{version}\0{size}").as_bytes());
-        directory.join(format!("mobile_{key}"))
+        directory.join(format!("mobile_{scope}_{key}"))
     });
     if idle {
         let file = path.as_ref().ok_or(STORAGE)?;
@@ -666,6 +726,10 @@ async fn cached_image(
         return Ok(if idle { Vec::new() } else { bytes });
     }
     let client = client.ok_or("offline")?;
+    let owner = active_session(scope)?.ok_or("offline")?;
+    if !std::ptr::eq(owner.as_ref(), client) {
+        return Err("unauthorized");
+    }
     let _permit = DOWNLOADS.acquire().await.map_err(|_| "offline")?;
     if idle && (!idle::fits(scope, 1) || !idle::wifi(app).await) {
         return Err("paused");
@@ -684,6 +748,12 @@ async fn cached_image(
     tokio::task::spawn_blocking(move || {
         if idle && !idle::fits(&scope, bytes.len() as u64) {
             return Err("full");
+        }
+        let active = ACTIVE.read().unwrap();
+        if !active.as_ref().and_then(|s| s.online.as_ref())
+            .is_some_and(|online| Arc::ptr_eq(&online.client, &owner))
+        {
+            return Err("unauthorized");
         }
         if write_file_atomic(&file, &bytes).is_ok() {
             storage::record_thumbnail_write(bytes.len() as u64);

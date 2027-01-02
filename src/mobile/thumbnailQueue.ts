@@ -16,6 +16,23 @@ export function clearThumbnailMemory() {
   thumbnailBytes = 0;
 }
 
+export function discardAccountImages(scope: string) {
+  const prefix = JSON.stringify([scope]).slice(0, -1) + ',';
+  for (const [key, job] of pending) {
+    if (job.options.scope !== scope || job.options.device) continue;
+    pending.delete(key);
+    job.resolve(null);
+    if (job.requestId) void invoke('mobile_immich_cancel', { requestId: job.requestId });
+  }
+  for (const key of previews.keys()) if (key.startsWith(prefix)) previews.delete(key);
+  for (const key of failedOnline) if (key.startsWith(prefix)) failedOnline.delete(key);
+  for (const [key, value] of thumbnails) {
+    if (!key.startsWith(prefix)) continue;
+    thumbnails.delete(key);
+    thumbnailBytes -= value.size;
+  }
+}
+
 function remember(key: string, image: Blob, preview: boolean) {
   if (preview) {
     previews.set(key, image);

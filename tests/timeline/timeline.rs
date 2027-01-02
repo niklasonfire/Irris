@@ -351,3 +351,35 @@ fn edit_sync_only_asks_about_divergent_changes_since_the_last_shared_version() {
     assert_eq!(decide(Some("mono"), "warm+snapshot", "mono", "blank"), Push);
     assert_eq!(decide(Some("mono"), "warm+snapshot", "warm+snapshot", "blank"), Agreed);
 }
+
+#[test]
+fn removing_one_account_forgets_its_photos_and_matches_after_restart_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || {
+        let db = Connection::open(dir.path().join("remove.sqlite")).unwrap();
+        initialize(&db).unwrap();
+        db
+    };
+    let mut db = open();
+    let mut item = photo("same-id", 2026);
+    item.favorite = Some(true);
+    for scope in ["mine", "other"] {
+        store(&db, scope, std::slice::from_ref(&item)).unwrap();
+        update_favorites(&db, scope, std::slice::from_ref(&item)).unwrap();
+        let image = serde_json::json!({"id":"same-id","ownerId":"owner","type":"IMAGE","originalFileName":"sun.jpg","checksum":"abcd","visibility":"timeline","isFavorite":true});
+        apply_batch(&mut db, scope, "s", "owner", &[
+            serde_json::json!({"type":"AssetV2","ack":"AssetV2|a","data":image}),
+            serde_json::json!({"type":"SyncCompleteV1","ack":"SyncCompleteV1|a","data":{}}),
+        ]).unwrap();
+    }
+    remove_account(&mut db, "mine").unwrap();
+    drop(db);
+    let db = open();
+    for (scope, count) in [("mine", 0), ("other", 1)] {
+        let evidence = matches(&db, scope, "s", "owner", &["abcd".into()], &[]).unwrap();
+        assert_eq!(evidence.copies.len(), count);
+        assert_eq!(evidence.complete, count == 1);
+        assert_eq!(favorites(&db, scope).unwrap().len(), count);
+        assert_eq!(read(&db, scope, None, 1, 1).unwrap().items.len(), count);
+    }
+}

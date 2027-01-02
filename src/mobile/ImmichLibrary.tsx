@@ -393,6 +393,7 @@ export function ImmichLibrary({
         if (active) {
           report.outputs.forEach(applySaved);
           setReplay(report);
+          window.dispatchEvent(new Event('immich-projects'));
         }
       } catch (reason) {
         if (active) setReplay({ outputs: [], pending: 0, error: String(reason) });

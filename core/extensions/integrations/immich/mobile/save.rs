@@ -562,7 +562,7 @@ pub(super) async fn save(
     }
 }
 
-fn sources(app: &AppHandle, scope: &str) -> Result<Vec<(Original, i64)>> {
+pub(super) fn sources(app: &AppHandle, scope: &str) -> Result<Vec<(Original, i64)>> {
     let root = edits::root(app, scope)?;
     let db = index(app)?;
     let mut statement = db

@@ -1,3 +1,4 @@
+import { EditConflicts } from './ImmichConflict';
 import { RatingConflict } from './MatchInfo';
 import { usePendingChanges } from './immichMutations';
 import { OAuthButton } from './OAuthButton';
@@ -165,10 +166,9 @@ export function ImmichProfile({
                 <small className="block text-muted">{t('mobile.connection.pending', { number: pending })}</small>
               </span>
             </button>
-            {work.length > 0 && (
-              <section>
-                <h3 className="my-3 font-semibold">{t('mobile.connection.openWork')}</h3>
-                {work.map((change) =>
+            <EditConflicts key={timeline.scope} scope={timeline.scope}>
+              {work.length > 0 &&
+                work.map((change) =>
                   change.action === 'rating' && change.conflict !== undefined ? (
                     <RatingConflict key={change.assetId} change={change} account />
                   ) : (
@@ -194,8 +194,7 @@ export function ImmichProfile({
                     </div>
                   ),
                 )}
-              </section>
-            )}
+            </EditConflicts>
             <button
               type="button"
               className="flex min-h-touch items-center gap-3 border-t border-line py-3 text-start"

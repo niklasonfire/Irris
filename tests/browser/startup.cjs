@@ -558,3 +558,66 @@ test('OAuth-only and mixed servers allow cancelling and retrying an account swit
   assert.equal(sessions[0].serverUrl,'https://second.example.org');
   assert.equal(sessions[0].password,undefined);
 });
+
+test('photo info and account compare the same edits, cancel safely and confirm the explicit choice', async (t) => {
+  const page = await start(t, 'online');
+  const button = buttons(page);
+  await page.evaluate(() => {
+    const backend = window.__TAURI_INTERNALS__;
+    const invoke = backend.invoke;
+    window.resolutions = [];
+    backend.invoke = async (command, args) => {
+      if (command === 'mobile_immich_projects') {
+        return window.resolutions.length ? [] : [{
+          assetId: '0',
+          filename: 'cached-0.jpg',
+          conflict: true,
+          outputs: 0,
+        }];
+      }
+      if (command === 'mobile_immich_compare') {
+        return {
+          token: 'revision1',
+          path: '/first/0/cached-0.jpg',
+          local: { adjustments: { exposure: 2 }, time: '2026-03-04T10:00:00Z' },
+          remote: { adjustments: { exposure: -1 }, time: '2026-03-04T09:00:00Z' },
+        };
+      }
+      if (command === 'mobile_check_resources') return null;
+      if (command === 'generate_preview_for_path') return invoke('mobile_immich_thumbnail', {});
+      if (command === 'mobile_immich_resolve') return window.resolutions.push(args);
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  const back = () => page.evaluate(() => window.__handleAndroidBack());
+  await button('cached-0.jpg').tap();
+  await button('Metadata').tap();
+  await page.getByRole('button', { name: /Compare edits/ }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Choose edit' });
+  const device = dialog.getByRole('button', { name: /This device/ });
+  const remote = dialog.getByRole('button', { name: /Immich/ });
+  await device.waitFor();
+  assert.ok((await remote.boundingBox()).y >= (await device.boundingBox()).y + (await device.boundingBox()).height);
+  assert.equal(await button('Apply edit').isDisabled(), true);
+  await device.tap();
+  await back();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByRole('heading', { name: 'Photo info' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.resolutions), []);
+  await back();
+  await page.getByRole('heading', { name: 'Photo info' }).waitFor({ state: 'detached' });
+  await back();
+  await page.getByRole('dialog', { name: 'cached-0.jpg' }).waitFor({ state: 'detached' });
+  await openMenuPage(page, 'Settings');
+  await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
+  await page.getByRole('button', { name: /Two edits/ }).click();
+  await remote.tap();
+  await button('Use Immich edit').tap();
+  await dialog.waitFor({ state: 'detached' });
+  const writes = await page.evaluate(() => window.resolutions);
+  assert.equal(writes.length, 1);
+  assert.deepEqual([writes[0].scope, writes[0].assetId, writes[0].token, writes[0].remote], ['first', '0', 'revision1', true]);
+  assert.match(writes[0].name, /^This device/);
+  await page.getByRole('button', { name: /Two edits/ }).waitFor({ state: 'detached' });
+});

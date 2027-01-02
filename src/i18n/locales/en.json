@@ -77,9 +77,22 @@
     },
     "collections": "Collections",
     "compare": {
-      "choose": "Choose the current edit. The other will be kept as a snapshot.",
+      "independent": "This original has a separate project in Immich. Both edits are preserved.",
+      "choose": "Choose edit",
       "device": "This device",
-      "updated": "An edit changed. Compare both versions again."
+      "updated": "An edit changed. Compare both versions again.",
+      "info": "Compare edits",
+      "description": "Two changes to the same project",
+      "account": "Two edits",
+      "select": "Choose a version",
+      "question": "This project changed on both devices. Which edit should be active?",
+      "restore": "You can restore the other edit as a snapshot.",
+      "apply": "Apply edit",
+      "applyDevice": "Use device edit",
+      "applyRemote": "Use Immich edit",
+      "base": "Last shared version · {{date}}",
+      "waiting": "Edit pending",
+      "saved": "Edit applied. Find the other edit under History → Snapshots in the editor."
     },
     "connection": {
       "forbidden": "This account lacks the required permissions.",

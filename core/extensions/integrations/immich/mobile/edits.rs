@@ -24,6 +24,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 pub mod conflict;
 pub mod import;
 mod local;
+mod reconcile;
 pub mod stack;
 pub mod staging;
 
@@ -210,55 +211,87 @@ impl Original {
 
     async fn reconcile_metadata(&self, scope: &str, opening: bool, publish: bool) -> Result<()> {
         self.check_conflict()?;
-        let client = active_session(scope)?.ok_or("offline")?;
+        use reconcile::Decision;
+        let online = super::connection(scope)?.ok_or("offline")?;
+        let client = &online.client;
         let base_path = self.path.with_file_name(BASE);
+        let known = base_path.try_exists().map_err(|_| STORAGE)?;
         let base = self.base()?;
-        let (remote, updated) = self.remote(&client).await?;
+        let (remote, updated) = self.remote(client).await?;
+        online.ensure_current(scope)?;
         let local = {
             let sidecar = get_primary_sidecar_path(&self.path);
             let _guard = lock_sidecar(&sidecar);
             let local = self.local()?;
-            if local == remote
-                || sync::fingerprint(&local) == base
-                || !sidecar.try_exists().map_err(|_| STORAGE)?
-            {
-                if local != remote {
-                    if !conflict::preserves(&local, &remote)? {
-                        return self.conflict(
-                            &local,
-                            &remote,
-                            updated.as_deref(),
-                            Vec::new(),
-                            None,
-                        );
+            let current = sync::fingerprint(&remote);
+            let decision = if sidecar.try_exists().map_err(|_| STORAGE)? {
+                reconcile::decide(
+                    known.then_some(base.as_str()),
+                    &sync::fingerprint(&local),
+                    &current,
+                    &sync::fingerprint(&json!({})),
+                )
+            } else {
+                Decision::Pull
+            };
+            match decision {
+                Decision::Agreed => {
+                    if known && current == base {
+                        return Ok(());
                     }
-                    if !opening {
-                        return Err("changed");
-                    }
-                    sync::write_sidecar(&self.path, &remote).map_err(|_| STORAGE)?;
+                    return write_file_atomic(&base_path, current.as_bytes()).map_err(|_| STORAGE);
                 }
-                return write_file_atomic(&base_path, sync::fingerprint(&remote).as_bytes())
-                    .map_err(|_| STORAGE);
+                Decision::Pull => {
+                    if local != remote {
+                        if !opening {
+                            return Err("changed");
+                        }
+                        // A remote-only edit must not erase protected export links or blobs.
+                        let next = if conflict::preserves(&local, &remote)? {
+                            remote
+                        } else {
+                            sync::combine(&local, &remote, true, None)?
+                        };
+                        sync::write_sidecar(&self.path, &next).map_err(|_| STORAGE)?;
+                    }
+                    return write_file_atomic(&base_path, current.as_bytes()).map_err(|_| STORAGE);
+                }
+                Decision::Independent => return Err("independent"),
+                Decision::Compare if local["adjustments"] == remote["adjustments"] => {
+                    let merged = sync::combine(&local, &remote, false, None)?;
+                    sync::write_sidecar(&self.path, &merged).map_err(|_| STORAGE)?;
+                    write_file_atomic(&base_path, current.as_bytes()).map_err(|_| STORAGE)?;
+                    if !publish || merged == remote {
+                        return Ok(());
+                    }
+                    merged
+                }
+                Decision::Compare => {
+                    return self.conflict(&local, &remote, updated.as_deref(), Vec::new(), None);
+                }
+                Decision::Push if !publish => return Ok(()),
+                Decision::Push => local,
             }
-            if sync::fingerprint(&remote) != base {
-                return self.conflict(&local, &remote, updated.as_deref(), Vec::new(), None);
-            }
-            if !publish {
-                return write_file_atomic(&base_path, base.as_bytes()).map_err(|_| STORAGE);
-            }
-            local
         };
-        let (current, timestamp) = self.remote(&client).await?;
-        if current != remote || timestamp != updated {
+        let (current, timestamp) = self.remote(client).await?;
+        online.ensure_current(scope)?;
+        if current == local {
+            return write_file_atomic(&base_path, sync::fingerprint(&local).as_bytes())
+                .map_err(|_| STORAGE);
+        }
+        if current != remote {
             return self.conflict(&local, &current, timestamp.as_deref(), Vec::new(), None);
         }
-        active_session(scope)?;
         client
             .set_metadata(&self.asset_id, sync::EDITS_KEY, &local)
             .await
             .map_err(request_error)?;
-        let (confirmed, updated) = self.remote(&client).await?;
+        let (confirmed, updated) = self.remote(client).await?;
+        online.ensure_current(scope)?;
         if confirmed != local {
+            if confirmed == remote {
+                return Err("changed");
+            }
             return self.conflict(&local, &confirmed, updated.as_deref(), Vec::new(), None);
         }
         write_file_atomic(&base_path, sync::fingerprint(&local).as_bytes()).map_err(|_| STORAGE)

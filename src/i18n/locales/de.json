@@ -77,9 +77,22 @@
     },
     "collections": "Sammlungen",
     "compare": {
-      "choose": "Wähle die aktuelle Fassung. Die andere bleibt als Schnappschuss erhalten.",
+      "independent": "Für dieses Original gibt es ein separates Projekt in Immich. Beide Bearbeitungen bleiben erhalten.",
+      "choose": "Bearbeitung wählen",
       "device": "Dieses Gerät",
-      "updated": "Eine Fassung hat sich geändert. Vergleiche beide erneut."
+      "updated": "Eine Fassung hat sich geändert. Vergleiche beide erneut.",
+      "info": "Bearbeitungen vergleichen",
+      "description": "Zwei Änderungen im selben Projekt",
+      "account": "Zwei Bearbeitungen",
+      "select": "Variante auswählen",
+      "question": "Dieselbe Bearbeitung wurde auf beiden Geräten geändert. Welche Fassung soll aktiv sein?",
+      "restore": "Die andere Fassung kannst du als Snapshot wiederherstellen.",
+      "apply": "Bearbeitung übernehmen",
+      "applyDevice": "Gerätefassung verwenden",
+      "applyRemote": "Immich-Fassung verwenden",
+      "base": "Letzter gemeinsamer Stand · {{date}}",
+      "waiting": "Bearbeitung wartet",
+      "saved": "Bearbeitung übernommen. Die andere Fassung findest du im Editor unter Verlauf → Snapshots."
     },
     "connection": {
       "forbidden": "Diesem Konto fehlen Berechtigungen.",

@@ -52,7 +52,10 @@ async fn publish(
     let client = active_session(scope)?.ok_or("offline")?;
     let (remote, updated) = original.remote(&client).await?;
     active_session(scope)?;
-    let marker = original.path.with_file_name(".mobile-import");
+    let marker = original.path.with_file_name(format!(
+        ".mobile-import-{}",
+        sync::fingerprint(&json!(path))
+    ));
     let stamp = |hash: &str| sync::fingerprint(&json!([path, hash]));
     {
         let _sidecar = lock_sidecar(&get_primary_sidecar_path(&original.path));
@@ -67,6 +70,11 @@ async fn publish(
             .is_ok_and(|hash| hash == stamp(&sync::fingerprint(&remote)));
         let unchanged = remote == candidate || remote == merged;
         let fresh = remote == empty && cached == empty;
+        // Matching original bytes cannot establish a common editing history.
+        // Only a previously published project may diverge from its Immich edit.
+        if !fresh && !unchanged && !known && !marker.try_exists().map_err(|_| STORAGE)? {
+            return Err("independent");
+        }
         if !conflict::preserves(&cached, &remote)? || !(fresh || unchanged || known) {
             let previous = if cached != remote && cached != empty {
                 vec![

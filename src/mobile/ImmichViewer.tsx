@@ -21,7 +21,7 @@ import { v4 as uuid } from 'uuid';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
-import ImmichConflict, { syncError } from './ImmichConflict';
+import ImmichConflict, { EditConflicts, syncError } from './ImmichConflict';
 import MobileEditor from './MobileEditor';
 import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editorPreview';
 import { isRating, useRatings } from './useRatings';
@@ -672,6 +672,7 @@ function PhotoInfo({
   close: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const project = item ? actionTarget(item) : photo;
   const date = photo.fileCreatedAt ? new Date(photo.fileCreatedAt) : null;
   const Source = local ? Smartphone : Cloud;
   const start = useRef<number | undefined>(undefined);
@@ -702,6 +703,7 @@ function PhotoInfo({
         </div>
         <div className="mx-auto max-w-xl px-gutter">
           <MatchInfo item={item} scope={scope} />
+          {scope && project && <EditConflicts key={scope + project.id} scope={scope} photo={project} />}
           <div className="flex items-center gap-3 border-b border-line py-4">
             <Source className="shrink-0" size={22} />
             <dl>

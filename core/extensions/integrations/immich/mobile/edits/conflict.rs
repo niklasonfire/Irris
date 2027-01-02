@@ -1,3 +1,4 @@
+use super::super::{save, timeline};
 use super::{
     BASE, CONFLICT, ImageMetadata, Original, Result, STORAGE, active_session,
     get_primary_sidecar_path, lock_sidecar, lookup, sync, write_file_atomic,
@@ -61,6 +62,77 @@ impl Original {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    asset_id: String,
+    filename: String,
+    conflict: bool,
+    outputs: i64,
+    revision: String,
+}
+
+pub(crate) fn projects(
+    app: &AppHandle,
+    scope: &str,
+    asset_id: Option<&str>,
+) -> Result<Vec<Project>> {
+    let sources = if let Some(id) = asset_id {
+        let Some(original) = lookup(app, scope, id)? else {
+            return Ok(Vec::new());
+        };
+        vec![(original, 0)]
+    } else {
+        save::sources(app, scope)?
+    };
+    let mut pending = Vec::new();
+    for (original, outputs) in sources {
+        let conflict = original
+            .path
+            .with_file_name(CONFLICT)
+            .try_exists()
+            .map_err(|_| STORAGE)?;
+        if asset_id.is_some() && !conflict {
+            continue;
+        }
+        let _sidecar = lock_sidecar(&get_primary_sidecar_path(&original.path));
+        let local = sync::fingerprint(&original.local()?);
+        if !conflict && outputs == 0 && local == original.base()? {
+            continue;
+        }
+        let comparison = if conflict {
+            Some(sync::fingerprint(&original.comparison()?))
+        } else {
+            None
+        };
+        pending.push(Project {
+            asset_id: original.asset_id,
+            filename: original
+                .path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or(STORAGE)?
+                .to_owned(),
+            conflict,
+            outputs,
+            revision: sync::fingerprint(&json!([local, comparison])),
+        });
+    }
+    pending.sort_by(|a, b| a.asset_id.cmp(&b.asset_id));
+    Ok(pending)
+}
+
+#[tauri::command]
+pub async fn mobile_immich_projects(
+    app_handle: AppHandle,
+    scope: String,
+    asset_id: Option<String>,
+) -> Result<Vec<Project>> {
+    let result = projects(&app_handle, &scope, asset_id.as_deref())?;
+    active_session(&scope)?;
+    Ok(result)
+}
+
 #[tauri::command]
 pub async fn mobile_immich_compare(
     app_handle: AppHandle,
@@ -81,7 +153,22 @@ pub async fn mobile_immich_compare(
     let remote_time = data["updatedAt"]
         .as_str()
         .unwrap_or_else(|| data["detectedAt"].as_str().unwrap_or_default());
+    let base_time = fs::metadata(original.path.with_file_name(BASE))
+        .and_then(|m| m.modified())
+        .ok()
+        .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339());
+    let photo: Option<String> = timeline::index(&app_handle)?
+        .query_row(
+            "SELECT coalesce((SELECT photo FROM catalog_assets WHERE scope=?1 AND id=?2),
+                         (SELECT photo FROM timeline WHERE scope=?1 AND id=?2))",
+            rusqlite::params![scope, original.asset_id],
+            |r| r.get(0),
+        )
+        .map_err(|_| STORAGE)?;
+    let photo = photo.and_then(|v| serde_json::from_str::<Value>(&v).ok());
     Ok(json!({
+        "baseAt": base_time,
+        "photo": photo,
         "path": original.path,
         "token": sync::fingerprint(&data),
         "local": original.variant(&data["local"], &local_time)?,
@@ -104,9 +191,9 @@ pub async fn mobile_immich_resolve(
     if sync::fingerprint(&data) != token {
         return Err("conflict");
     }
-    let client = active_session(&scope)?.ok_or("offline")?;
-    let (current, updated) = original.remote(&client).await?;
-    active_session(&scope)?;
+    let online = super::super::connection(&scope)?.ok_or("offline")?;
+    let (current, updated) = original.remote(&online.client).await?;
+    online.ensure_current(&scope)?;
     {
         let _sidecar = lock_sidecar(&get_primary_sidecar_path(&original.path));
         let cached = original.local()?;

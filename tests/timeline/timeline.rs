@@ -332,3 +332,22 @@ fn moving_an_owned_photo_updates_evidence_immediately_and_only_final_deletion_re
     }
     assert!(read(&db, "mine", None, 1, 1).unwrap().items.is_empty());
 }
+
+#[path = "../../core/extensions/integrations/immich/mobile/edits/reconcile.rs"]
+mod reconcile;
+
+#[test]
+fn edit_sync_only_asks_about_divergent_changes_since_the_last_shared_version() {
+    use reconcile::{Decision::*, decide};
+    let base = Some("shared");
+    assert_eq!(decide(base, "shared", "new", "blank"), Pull);
+    assert_eq!(decide(base, "new", "shared", "blank"), Push);
+    assert_eq!(decide(base, "new", "new", "blank"), Agreed);
+    assert_eq!(decide(base, "warm", "mono", "blank"), Compare);
+    assert_eq!(decide(None, "warm", "mono", "blank"), Independent);
+    assert_eq!(decide(None, "blank", "mono", "blank"), Pull);
+    assert_eq!(decide(None, "warm", "blank", "blank"), Push);
+    // A locally committed choice is still pending until Immich acknowledges it.
+    assert_eq!(decide(Some("mono"), "warm+snapshot", "mono", "blank"), Push);
+    assert_eq!(decide(Some("mono"), "warm+snapshot", "warm+snapshot", "blank"), Agreed);
+}

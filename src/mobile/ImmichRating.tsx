@@ -2,7 +2,7 @@ import { Check, ChevronsRight, Film, Flag, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionFeedback } from './ImmichActionUI';
-import { Thumbnail, type Photo } from './ImmichThumbnail';
+import type { Photo } from './ImmichThumbnail';
 import type { Rating, Ratings } from './useRatings';
 
 export interface Review {
@@ -16,6 +16,8 @@ export interface Review {
   scope: string;
   offline?: boolean;
   strip: Photo[];
+  current: string;
+  thumbnail: (photo: Photo) => ReactNode;
 }
 
 function useRatingLabel() {
@@ -117,6 +119,7 @@ export function RatingControls({
 }) {
   const { t } = useTranslation();
   const { active, auto, rating } = review;
+  const current = review.current ?? photo.id;
   return (
     <div className={'w-full shrink-0 text-sm' + (active ? ' review-controls' : '')}>
       <div className="review-context min-h-touch items-center gap-2">
@@ -158,14 +161,14 @@ export function RatingControls({
               <button
                 key={item.id}
                 aria-label={item.originalFileName}
-                aria-current={item.id === photo.id}
+                aria-current={item.id === current}
                 className="size-[52px] shrink-0 overflow-hidden rounded-control border-2 border-transparent aria-current:border-marker"
                 ref={(node) => {
-                  if (item.id === photo.id) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
+                  if (item.id === current) node?.scrollIntoView({ block: 'nearest', inline: 'center' });
                 }}
                 onClick={() => review.choose(item)}
               >
-                <Thumbnail scope={review.scope} photo={item} offline={review.offline} />
+                {review.thumbnail(item)}
               </button>
             ))}
           </div>

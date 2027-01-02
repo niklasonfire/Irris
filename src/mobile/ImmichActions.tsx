@@ -57,6 +57,9 @@ interface GroupActions {
   local?: SelectionTools;
   finish: () => void;
   localViewer?: {
+    review: Review;
+    photo: Photo;
+    context: React.ReactNode;
     more: boolean;
     setMore: (open: boolean) => void;
     edit: () => void;
@@ -125,6 +128,7 @@ export function ImmichActions(props: Props) {
       </>
     );
   }
+  if ('photos' in props && props.localViewer) return <ActionBar {...props} rating={props.localViewer.review.rating} />;
   if ('photos' in props) return <SelectionActions key={props.scope} {...props} />;
   return <ActionBar {...props} rating={props.review.rating} />;
 }
@@ -153,7 +157,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     favorite.failed.length === rating.failed.length &&
     favorite.failed.every((photo, index) => rating.failed[index].id === photo.id);
 
-  const review = viewer?.review;
+  const review = viewer?.review ?? localViewer?.review;
   const onReady = viewer?.onReady;
   const ready = (review?.active || !!albums.context) && !rating.reading && !favorite.reading;
   useLayoutEffect(() => {
@@ -167,7 +171,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
     () => () => {
       advance.current = undefined;
     },
-    [canAdvance],
+    [canAdvance, photo?.id],
   );
   async function rate(value: Rating) {
     setRatingMenu(false);
@@ -179,7 +183,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const reject: Action = {
     icon: selection ? ThumbsDown : Flag,
     label: t('library.duplicates.reject'),
-    disabled: viewer?.loadingStack || (!!photos.length && rating.disabled),
+    disabled: viewer?.loadingStack || !!localViewer || viewer?.readOnly || (!!photos.length && rating.disabled),
     reading: !!viewer && rating.reading,
     pressed: rating.mixedRejection ? 'mixed' : rating.value === -1,
     run: () => void rate(rating.value === -1 ? 0 : -1),
@@ -187,7 +191,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const [confirm, setConfirm] = useState<'favorite' | 'reject' | 'archive' | 'trash' | 'album' | 'local'>();
   const group = 'items' in props ? props : undefined;
   const remoteDisabled =
-    viewer?.readOnly || viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy));
+    viewer?.readOnly || viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy || review?.active));
   const items = group?.items;
   const tools = useSelectionTools(items, group?.local, group?.finish, !!localViewer);
   const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
@@ -247,10 +251,10 @@ function ActionBar(props: Props & { rating: Ratings }) {
             : setConfirm('local'),
     },
   ];
-  if (!localViewer)
+  if (!localViewer || review?.active)
     actions.push({
       ...reject,
-      slot: selection ? 3 : review?.active ? 2 : undefined,
+      slot: selection && !localViewer ? 3 : review?.active ? 2 : undefined,
       run: () => remote(rating.eligible, 'reject', reject.run),
     });
   if (pins.action) actions.push(pins.action);
@@ -346,7 +350,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {selection && rating.mixed && <p className="text-center text-sm text-muted">{t('mobile.rating.mixed')}</p>}
       <ActionNotices selection={!!selection}>
         {!selection && <ArchiveFeedback />}
-        <RatingFeedback selection={!!selection} rating={rating} sharedError={!!sharedError} />
+        <RatingFeedback selection={!!selection && !localViewer} rating={rating} sharedError={!!sharedError} />
         {!favorite.busy && (favorite.error || favorite.pending || favorite.changed !== undefined) && (
           <ActionFeedback
             message={
@@ -410,8 +414,9 @@ function ActionBar(props: Props & { rating: Ratings }) {
           finish={localViewer ? () => setMore(false) : group.finish}
         />
       )}
-      {viewer && (
-        <RatingControls photo={viewer.photo} review={viewer.review} rate={rate}>
+      {review && (viewer || localViewer) && (
+        <RatingControls photo={(viewer ?? localViewer)!.photo} review={review} rate={rate}>
+          {localViewer?.context}
           {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
         </RatingControls>
       )}

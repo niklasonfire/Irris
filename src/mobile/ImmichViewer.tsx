@@ -218,7 +218,13 @@ export function ImmichViewer({
     if (!stack && item && displayLocal(item)) return;
     choose(adjacent(1) ?? adjacent(-1));
   });
-  const series = order?.items.flatMap((item) => item.remote ?? []) ?? [];
+  const strip = order?.items.slice(Math.max(0, order.index - 8), order.index + 9) ?? [];
+  const series = strip.flatMap((entry) => {
+    const file = displayLocal(entry);
+    if (!file) return entry.remote ?? [];
+    const preview = previewFor(entry);
+    return localPhoto(file.path, preview?.device, file);
+  });
   return (
     <>
       {children(select, !!photo)}
@@ -226,9 +232,17 @@ export function ImmichViewer({
         <ViewerSession
           key={scope}
           series={stack?.photos ?? series}
+          current={stack ? member?.id : item && (displayLocal(item)?.path ?? item.remote?.id)}
+          thumbnail={(photo) => {
+            const entry = stack
+              ? undefined
+              : strip.find((item) => displayLocal(item)?.path === photo.id || item.remote?.id === photo.id);
+            return <MemberThumbnail scope={scope} photo={photo} local={previewFor(entry, photo)} offline={offline} />;
+          }}
           choose={(item) => {
             if (stack) return setMember(item);
-            choose(order?.items.find((i) => i.remote?.id === item.id));
+            const next = strip.find((i) => displayLocal(i)?.path === item.id || i.remote?.id === item.id);
+            if (next) choose(next);
           }}
           albumId={albumId}
           scope={scope}
@@ -437,25 +451,33 @@ interface PhotoViewProps {
 function ViewerSession({
   series,
   choose,
+  current,
+  thumbnail,
   ...props
-}: PhotoViewProps & { series: Photo[]; choose: (photo: Photo) => void }) {
+}: PhotoViewProps & {
+  series: Photo[];
+  choose: (photo: Photo) => void;
+  current?: string;
+  thumbnail: (photo: Photo) => ReactNode;
+}) {
   const [active, setActive] = useState(false);
   const [auto, setAuto] = useState(true);
   const { photo, offline, scope } = props;
   const photos = useMemo(() => (props.target ? [props.target] : noTargets), [props.target]);
   const rating = useRatings(scope, photos, !!offline);
-  const index = series.findIndex((item) => item.id === photo.id);
-  function move(step: number) {
-    const next = index >= 0 && series[index + step];
-    if (next) choose(next);
-  }
+  const next = useRef(props.navigate);
+  // A membership update can remove the expected successor while a rating
+  // is pending. Resolve the next slot at acknowledgement time.
+  useLayoutEffect(() => {
+    next.current = props.navigate;
+  });
   const key = props.identity ?? photo.id;
   const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
   const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
   // On reversal the same photo is still on screen. Prefer its last confirmed
   // rating to the timeline, which can predate an edit made in this session.
   const cachedRating = shown?.key === key ? shown.review.rating.value : photo.rating;
-  const navigate = active ? move : props.navigate;
+  const navigate = props.navigate;
   const review = {
     active,
     auto,
@@ -466,8 +488,10 @@ function ViewerSession({
     offline,
     toggle: () => setActive(!active),
     toggleAuto: () => setAuto(!auto),
-    advance: () => move(1),
-    strip: index < 0 ? [photo] : series.slice(Math.max(0, index - 8), index + 9),
+    advance: () => next.current(1),
+    current: current ?? photo.id,
+    thumbnail,
+    strip: series.length ? series : [photo],
   };
   return (
     <>
@@ -1561,11 +1585,6 @@ function PhotoView({
           )}
           {!target && visit ? (
             <>
-              <div className="w-full shrink-0 touch-pan-y text-sm text-muted" onPointerDown={handlers.onPointerDown}>
-                <div className="grid min-h-touch place-items-center">
-                  {visit.notice ?? t('mobile.deviceAlbums.title')}
-                </div>
-              </div>
               <ImmichActions
                 scope={scope}
                 offline={offline}
@@ -1573,7 +1592,19 @@ function PhotoView({
                 items={item ? [item] : []}
                 local={tools}
                 finish={visit.close}
-                localViewer={{ ...visit, info: () => setInfo(true), more, setMore }}
+                localViewer={{
+                  ...visit,
+                  review,
+                  photo,
+                  info: () => setInfo(true),
+                  more,
+                  setMore,
+                  context: (
+                    <div className="min-w-0 flex-1 truncate text-sm text-muted" onPointerDown={handlers.onPointerDown}>
+                      {visit.notice ?? t('mobile.deviceAlbums.title')}
+                    </div>
+                  ),
+                }}
               />
             </>
           ) : (
@@ -1620,10 +1651,24 @@ function PhotoView({
   );
 }
 
-function MemberThumbnail({ scope, photo, local }: { scope: string; photo: Photo; local?: LocalPreview }) {
+function MemberThumbnail({
+  scope,
+  photo,
+  local,
+  offline,
+}: {
+  scope: string;
+  photo: Photo;
+  local?: LocalPreview;
+  offline?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const device = useDeviceImage(local?.device);
-  if (!local || failed || device === null) return <Thumbnail scope={scope} photo={photo} />;
+  if (local?.editUrl) return <img src={local.editUrl} alt="" className="size-full object-cover" />;
+  if (!local || failed || device === null) {
+    if (photo.id.startsWith('/') || isDevicePath(photo.id)) return <Smartphone className="mx-auto text-muted" />;
+    return <Thumbnail scope={scope} photo={photo} offline={offline} />;
+  }
   if (device) return <img src={device} alt="" className="size-full object-cover" />;
   return local.thumbnailPath ? (
     <img

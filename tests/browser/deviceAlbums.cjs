@@ -988,3 +988,50 @@ test('confirmed device edits keep a shared preview, original comparison and Immi
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('/photos/one.jpg')).exposure),1);
   assert.deepEqual(await page.evaluate(()=>window.edits), [['photos','one']]);
 });
+
+test('reviewing a mixed device album keeps the unrated next photo visible and editable', async (t) => {
+  const page = await cameraPage(t,320);
+  await page.addInitScript(() => {
+    window.access = 'full';
+    window.online = true;
+    window.ratings = [];
+    window.addEventListener('DOMContentLoaded', () => {
+      window.photos.push({id:'2',name:'redacted.jpg',modified:1750000000,version:'1'});
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke=(cmd,args)=>{
+        if (cmd==='mobile_immich_rating'){
+          if(args.rating!==undefined) window.ratings.push([args.assetId,args.rating]);
+          return Promise.resolve(args.rating??0);
+        }
+        return invoke(cmd,args);
+      };
+    });
+  });
+  const button = (name) => page.getByRole('button',{name,exact:true});
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('Library').click();
+  await button('Camera').click();
+  await page.locator('[data-remote="one"]:visible').getByRole('button',{name:'camera.jpg'}).click();
+  await button('Review').click();
+  const auto = page.getByRole('switch',{name:'Auto-advance'});
+  await auto.click();
+  await button('3 Stars').click();
+  await button('3 Stars').and(page.locator('[aria-pressed=true]')).waitFor();
+  await page.getByRole('dialog',{name:'camera.jpg'}).waitFor();
+  await auto.click();
+  await button('4 Stars').click();
+  await page.getByRole('dialog',{name:'redacted.jpg'}).waitFor();
+  assert.equal(await button('4 Stars').isDisabled(),true);
+  assert.equal(await button('Edit Image').isEnabled(),true);
+  assert.equal(await page.locator('.review-film button').count(),2);
+  await page.locator('.review-film:visible').getByRole('button',{name:'camera.jpg'}).click();
+  await page.getByRole('dialog',{name:'camera.jpg'}).waitFor();
+  await page.locator('.review-film:visible').getByRole('button',{name:'redacted.jpg'}).click();
+  await button('Done').click();
+  await button('Review').waitFor();
+  await button('Edit Image').click();
+  await button('Tools').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.ratings),[['one',3],['one',4]]);
+  assert.deepEqual(await page.evaluate(()=>window.documents),[{device:'device:2:1', name:'redacted.jpg'}]);
+  assert.deepEqual(await page.evaluate(()=>window.unsafe),[]);
+});

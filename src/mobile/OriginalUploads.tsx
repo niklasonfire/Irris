@@ -361,10 +361,12 @@ export function UploadDetails({
   const unavailable = failed.filter(
     (row) => !row.copy && ['source', 'permission', 'missing-copy', 'changed'].includes(row.error ?? ''),
   );
-  const partial = unavailable.length > 0 && count > 0 && !!job.files;
   const reviewing = unavailable.find((row) => row.path === inspect);
   const access = queue.access(job);
   const blocked = needsCard(job, job.volume) && access;
+  // Keep the card and folder recovery actions available if a pending read
+  // fails after Android has already reported removal of the whole volume.
+  const partial = !blocked && unavailable.length > 0 && count > 0 && !!job.files;
   const missing = blocked || (job.tree && failed.some((row) => row.error === 'source'));
   const cardBusy = !queue.cardSafe(job.volume);
   async function restore() {
@@ -535,7 +537,7 @@ export function UploadDetails({
               <TransferNote
                 Icon={SdCard}
                 tone="warn"
-                title={t(job.card && cardBusy ? 'mobile.transfers.keep' : 'mobile.transfers.failed')}
+                title={t(job.card && cardBusy && !blocked ? 'mobile.transfers.keep' : 'mobile.transfers.failed')}
                 detail={t('mobile.transfers.unconfirmed', { name: name(unavailable[0]) })}
               />
               {unavailable.map((row) => (

@@ -237,6 +237,9 @@ test('a different folder resets selection and lost access can only be restored w
   assert.ok(bounds.y + bounds.height <= 592);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === 320));
   await cta.tap();
+  // A durable queue write precedes the first source read. Keep access
+  // revoked until the failed read has actually reached the job details.
+  await page.getByText('phone.jpg wurde nicht bestätigt.').waitFor();
   await page.evaluate(() => {
     window.missing = false;
     window.phone = false;

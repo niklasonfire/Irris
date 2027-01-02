@@ -26,6 +26,8 @@ import {
   assignments,
   remainingAssignments,
   canRemoveCopies,
+  ownsCopies,
+  canForget,
   confirmed,
   copied,
   jobDone,
@@ -135,6 +137,7 @@ export function TransferNote({
 
 function status(job: UploadJob, queue: Queue) {
   if (queue.storageError) return 'mobile.album.storage';
+  if (job.cancelled) return 'mobile.transfers.cancelled';
   if (jobDone(job) && job.excluded?.length) return 'mobile.transfers.withExclusions';
   if (jobDone(job)) return 'mobile.transfers.done';
   if (assignments(job).some((album) => !!album.error)) return 'mobile.album.failed';
@@ -249,6 +252,84 @@ export function TransferStage({
   );
 }
 
+function HistoryActions({ job, queue, close }: { job: UploadJob; queue: Queue; close: () => void }) {
+  const { t } = useTranslation();
+  const [dialog, setDialog] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const forget = canForget(job);
+  if (job.cancelled && job.cleanup === 'discard')
+    return <p className="mt-4 text-sm text-muted">{t('mobile.transfers.discardLater')}</p>;
+  if (!forget && !job.cancelled && jobDone(job)) return null;
+  const title = t(
+    forget
+      ? 'mobile.transfers.forget'
+      : job.cancelled
+        ? 'mobile.transfers.discardCopies'
+        : 'mobile.transfers.cancelJob',
+  );
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (forget) {
+        if (!(await queue.forget(job.id))) throw Error('changed');
+        close();
+      } else if (job.cancelled) await queue.discard(job.id);
+      else if (!(await queue.cancel(job.id, discard))) throw Error('changed');
+      setDialog(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="mt-3 min-h-touch w-full text-sm font-semibold text-muted"
+        onClick={() => {
+          setFailed(false);
+          setDiscard(false);
+          setDialog(true);
+        }}
+      >
+        {title}
+      </button>
+      {dialog && (
+        <ActionMenu remote={false} title={title} close={() => setDialog(false)}>
+          <p>
+            {t(
+              forget
+                ? 'mobile.transfers.forgetWarning'
+                : job.cancelled
+                  ? 'mobile.transfers.discardWarning'
+                  : 'mobile.transfers.stopWarning',
+            )}
+          </p>
+          {!job.cancelled && !forget && ownsCopies(job) && (
+            <SettingSwitch
+              title={t('mobile.transfers.discardCopies')}
+              hint={t('mobile.transfers.discardWarning')}
+              checked={discard}
+              onChange={setDiscard}
+            />
+          )}
+          {failed && (
+            <p role="alert" className="text-error">
+              {t('mobile.album.storage')}
+            </p>
+          )}
+          <button className={action + ' text-error'} disabled={busy} onClick={confirm}>
+            {title}
+          </button>
+        </ActionMenu>
+      )}
+    </>
+  );
+}
+
 export function UploadDetails({
   job,
   queue,
@@ -301,6 +382,26 @@ export function UploadDetails({
         (count + failed.length === total && !uploaded));
   const name = ({ path }: UploadItem) => job.files?.[path]?.name ?? path.slice(path.lastIndexOf('/') + 1);
   const state = t(status(job, queue));
+  if (job.cancelled)
+    return (
+      <div className="space-y-4 px-gutter py-3 [overflow-wrap:anywhere]">
+        <h2 className="font-bold">{state}</h2>
+        <p>
+          {job.source ?? t('mobile.compare.device')} · {t('mobile.transfers.progress', { sent: count, total })}
+        </p>
+        <p className="text-sm text-muted">
+          {t(job.card ? 'mobile.transfers.unchanged' : 'mobile.transfers.originals')}
+        </p>
+        {ownsCopies(job) && (
+          <p>{t(job.cleanup === 'failed' ? 'mobile.copyCleanup.failed' : 'mobile.copyCleanup.kept')}</p>
+        )}
+        {job.cleanup === 'done' && <p>{t('mobile.copyCleanup.removed')}</p>}
+        <HistoryActions key={String(canForget(job))} job={job} queue={queue} close={close} />
+        <button className={action} onClick={close}>
+          {t('mobile.transfers.all')}
+        </button>
+      </div>
+    );
   const detail = uploaded
     ? t('mobile.transfers.complete')
     : job.paused
@@ -648,6 +749,7 @@ export function UploadDetails({
             {t(job.autoRemove ? 'mobile.copyCleanup.wait' : 'mobile.copyCleanup.keep')}
           </p>
         )}
+        <HistoryActions key={String(canForget(job))} job={job} queue={queue} close={close} />
       </div>
       <div className="sticky bottom-0 border-t border-line bg-panel px-gutter py-2.5">
         {unavailable.length > 0 && job.files && !queue.storageError ? (

@@ -1116,3 +1116,97 @@ test('the last unreadable file can be replaced only by verified identical bytes 
     assert.equal(queue.cardSafe('SD'), true);
   }
 });
+
+test('cancel interrupts networking, retains copies through restart, then retries an explicit discard without another send', async () => {
+  const started = Promise.withResolvers();
+  let stopped = false;
+  const stored = new Map();
+  const options = {
+    stage: async (path) => path,
+    save: async (job) => stored.set(job.id, structuredClone(job)),
+    remove: async (id) => stored.delete(id),
+  };
+  const queue = createUploadQueue(async (_path, _progress, _job, signal) => {
+    started.resolve();
+    await new Promise((resolve) => signal.addEventListener('abort', resolve));
+    stopped = true;
+    throw Error('interrupted');
+  }, options);
+  const sending = queue.add(['a', 'b'], { stage: true, card: true });
+  await started.promise;
+  const id = queue.jobs()[0].id;
+  await queue.cancel(id);
+  await sending;
+  assert.equal(stopped, true);
+  assert.equal(stored.get(id).cancelled, true);
+  assert.equal(stored.get(id).cleanup, undefined);
+  assert.equal(queue.cardSafe(), true);
+  assert.equal(await queue.forget(id), false);
+  let discards = 0;
+  let sends = 0;
+  const restore = () =>
+    createUploadQueue(
+      async () => {
+        sends++;
+      },
+      {
+        ...options,
+        jobs: [...stored.values()],
+        discardCopies: async () => {
+          if (++discards === 1) throw Error('storage');
+        },
+      },
+    );
+  const first = restore();
+  await first.connection('wifi');
+  assert.equal(discards, 0);
+  await first.discard(id);
+  assert.equal(stored.get(id).cleanup, 'failed');
+  assert.equal(await first.forget(id), false);
+  const second = restore();
+  await second.discard(id);
+  assert.equal(stored.get(id).cleanup, 'done');
+  assert.equal(await second.forget(id), true);
+  assert.equal(stored.size, 0);
+  assert.equal(discards, 2);
+  assert.equal(sends, 0);
+});
+
+test('a later album request keeps exactly its shared staged originals when the first job is cancelled', async () => {
+  const calls = [];
+  const queue = createUploadQueue(
+    async (path, _progress, job) => {
+      calls.push(['send', path, job.storageJob ?? job.id]);
+      return { status: 'uploaded', assetId: path };
+    },
+    {
+      network: 'offline',
+      stage: async (path) => path,
+      discardCopies: async (job) => calls.push(['discard', job.id]),
+      album: { add: async (id, asset) => calls.push([id, asset]) },
+    },
+  );
+  await queue.add(['a', 'b'], { stage: true, card: true, album: { id: 'old', name: 'Old' } });
+  const first = queue.jobs()[0].id;
+  await queue.add(['b', 'c'], { album: { id: 'new', name: 'New' } });
+  const second = queue.jobs()[1].id;
+  await queue.cancel(first, true);
+  assert.deepEqual(calls, []);
+  assert.equal(await queue.forget(first), false);
+  await queue.connection('wifi');
+  assert.deepEqual(calls.filter(([op]) => op === 'send').sort(), [
+    ['send', 'b', first],
+    ['send', 'c', second],
+  ]);
+  assert.deepEqual(calls.filter(([op]) => op === 'new').sort(), [
+    ['new', 'b'],
+    ['new', 'c'],
+  ]);
+  assert.ok(calls.findIndex(([op]) => op === 'discard') > calls.findIndex(([, path]) => path === 'b'));
+  assert.equal(
+    calls.some(([op]) => op === 'old'),
+    false,
+  );
+  assert.equal(await queue.forget(first), true);
+  assert.equal(await queue.forget(second), true);
+});

@@ -310,6 +310,7 @@ internal class TransferWorker(private val app: Context) {
       while (!stopped) {
         wake = false
         val all = TransferStore.snapshotForWork(app,scope)
+        if (all.any { it.optString("cleanup") == "discard" } && TransferStore.discardPending(app,scope)) continue
         val jobs = all.filter { it.available() }
         val copying = jobs.firstOrNull { it.optBoolean("stage") && it.items().any(::toStage) }
         if (copying != null) {

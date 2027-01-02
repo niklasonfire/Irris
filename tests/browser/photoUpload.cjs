@@ -47,6 +47,9 @@ function provider({ pairs, shoot, background } = {}) {
               state.jobs[index < 0 ? state.jobs.length : index] = change;
             }
             changed();
+          } else if (op.forget) {
+            state.jobs = state.jobs.filter((job) => job.id !== op.forget);
+            changed();
           } else if (op.id) {
             const job = state.jobs.find((job) => job.id === op.id);
             if (op.paused !== undefined) job.paused = op.paused;
@@ -124,11 +127,12 @@ function provider({ pairs, shoot, background } = {}) {
         }
         case 'mobile_immich_remove_copies': {
           const { scope, jobId, copies } = args;
-          if (!copies.length || scope !== 'owner') throw 'invalid';
+          if ((!copies.length && !args.discard) || scope !== 'owner') throw 'invalid';
           if (window.cleanupError) throw 'storage';
           for (const [path, checksum, assetId] of copies) {
             const key = [scope, jobId, path].join('/');
-            if (sessionStorage.getItem(key) !== checksum || path !== 'source:' + assetId) throw 'invalid';
+            if (sessionStorage.getItem(key) !== checksum || (!args.discard && path !== 'source:' + assetId))
+              throw 'invalid';
           }
           for (const [path] of copies) sessionStorage.removeItem([scope, jobId, path].join('/'));
           return;
@@ -824,4 +828,62 @@ test('Android owns copying and upload across a failed admission, pause, read fai
   await button('Übertragungen').tap();
   await button(/DCIM/).first().tap();
   await check();
+});
+
+test('overlap confirms only new originals and cancelling leaves the older transfer and all of its copies alone', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(provider, { background: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  const jobs = () => page.evaluate(() => JSON.parse(localStorage.getItem('mock-native'))?.jobs ?? []);
+  const confirm = (name) => page.getByRole('dialog').last().getByRole('button', { name, exact: true }).tap();
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await button('zweite.ARW').tap();
+  await button('letzte.DNG').tap();
+  await button('Weiter').tap();
+  await button('Kopieren').first().tap();
+  await button('Kopieren und hochladen').tap();
+  await button('Pausieren').tap();
+  await button('Fortsetzen').waitFor();
+  const [before] = await jobs();
+  await page.reload();
+  await page.addStyleTag({ content: 'html{font-size:20px!important}' });
+  await button('Menü').tap();
+  await button('Foto Upload').tap();
+  await button('Weiter').tap();
+  await page.getByText(/2 bereits eingeplant/).waitFor();
+  await button('2 weitere hochladen').tap();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('mock-native')).jobs.length === 2);
+  assert.deepEqual(
+    (await jobs()).map((job) => job.items.length),
+    [2, 2],
+  );
+  assert.deepEqual((await jobs())[0], before);
+  await page.reload();
+  await button('Menü').tap();
+  await button('Übertragungen').tap();
+  await button(/DCIM/).first().tap();
+  await button('Auftrag abbrechen').tap();
+  await confirm('Auftrag abbrechen');
+  await button('Aus Verlauf entfernen').tap();
+  await confirm('Aus Verlauf entfernen');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('mock-native')).jobs.length === 1);
+  assert.deepEqual(await jobs(), [before]);
+  await button(/DCIM/).first().tap();
+  await button('Auftrag abbrechen').tap();
+  assert.equal(
+    await page.getByRole('switch', { name: /Zwischenkopien verwerfen/ }).getAttribute('aria-checked'),
+    'false',
+  );
+  await confirm('Auftrag abbrechen');
+  await button('Zwischenkopien verwerfen').waitFor();
+  assert.equal(await button('Aus Verlauf entfernen').count(), 0);
+  assert.equal((await jobs())[0].cleanup, undefined);
+  await button('Zwischenkopien verwerfen').tap();
+  await confirm('Zwischenkopien verwerfen');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('mock-native')).jobs[0].cleanup === 'discard');
 });

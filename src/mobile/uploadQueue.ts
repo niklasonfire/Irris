@@ -40,7 +40,10 @@ export type UploadJob = TransferOptions & {
   album?: Assignment;
   further?: Assignment[];
   excluded?: { path: string; name: string }[];
-  cleanup?: 'requested' | 'failed' | 'done';
+  cleanup?: 'requested' | 'failed' | 'done' | 'discard';
+  cancelled?: boolean;
+  // A continuation can read its predecessor's copies but never owns their removal.
+  storageJob?: string;
   id: string;
   created: number;
   mobile: boolean;
@@ -64,6 +67,8 @@ interface Options {
     refresh?: () => void;
   };
   stage?: (path: string, job: UploadJob, checksum?: string) => Promise<string>;
+  remove?: (id: string) => Promise<void>;
+  discardCopies?: (job: UploadJob) => Promise<void>;
   removeCopies?: (job: UploadJob) => Promise<void>;
   saveMany?: (jobs: UploadJob[]) => Promise<void>;
   save?: (job: UploadJob) => Promise<void>;
@@ -144,18 +149,30 @@ function readyAlbum(job: UploadJob) {
 }
 
 export function jobDone(job: UploadJob) {
-  return job.items.every(confirmed) && assignments(job).every((album) => remainingAssignments(job, album) === 0);
+  return (
+    !!job.cancelled ||
+    (job.items.every(confirmed) && assignments(job).every((album) => remainingAssignments(job, album) === 0))
+  );
 }
 
 export function copied(item: UploadItem) {
   return !!item.copy && !item.verifying;
 }
 
+export function ownsCopies(job: UploadJob) {
+  // An interruption can leave a receipt on disk before the job is updated.
+  return !!job.stage && !job.storageJob && job.cleanup !== 'done';
+}
+
+export function canForget(job: UploadJob) {
+  return jobDone(job) && !ownsCopies(job);
+}
+
 function readyForCleanup(job: UploadJob) {
   return (
-    !!job.stage &&
+    ownsCopies(job) &&
+    !job.cancelled &&
     !job.paused &&
-    job.cleanup !== 'done' &&
     job.items.some(copied) &&
     job.items.every((item) => confirmed(item) && !!item.assetId && !item.verifying)
   );
@@ -167,12 +184,14 @@ export function canRemoveCopies(job: UploadJob) {
 
 export function needsCopy(job: UploadJob) {
   return (
+    !job.cancelled &&
     !!job.stage &&
     job.items.some((row) => row.verifying || (!row.copy && (row.status === 'queued' || row.status === 'copying')))
   );
 }
 
 export function needsCard(job: UploadJob, volume?: string) {
+  if (job.cancelled) return false;
   return job.items.some((item) => {
     const source = job.files?.[item.path]?.origin ?? job;
     return source.card && (!volume || source.volume === volume) && !confirmed(item) && !copied(item);
@@ -188,7 +207,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   }
 
   let jobs = (options.jobs ?? []).map((job) => {
-    if (options.external) return job;
+    if (options.external || job.cancelled) return job;
     // Reopen local copies without consulting the card. Completed jobs may already be cleaned up.
     const recheck = job.stage && !job.items.every(confirmed);
     // Copies are serial. The next row can already have an atomic receipt on disk
@@ -215,6 +234,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   let active: { id: string; controller: AbortController } | undefined;
   let writing: Promise<void> | undefined;
   let storageError = false;
+  const cancelling = new Set<string>();
   const listeners = new Set<() => void>();
 
   function notify() {
@@ -241,7 +261,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   }
 
   function allowed(job: UploadJob) {
-    return !job.paused && (network === 'wifi' || (network === 'mobile' && job.mobile));
+    return !job.cancelled && !job.paused && (network === 'wifi' || (network === 'mobile' && job.mobile));
   }
 
   function access({ volume, tree }: { volume?: string; tree?: string }) {
@@ -260,6 +280,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   function update(job: UploadJob, patch: Partial<UploadJob>, save = true) {
     if (closed) return;
     const index = jobs.findIndex(({ id }) => id === job.id);
+    if (cancelling.has(job.id) || index < 0 || (jobs[index].cancelled && !patch.cleanup)) return;
     const next = { ...jobs[index], ...patch };
     jobs = jobs.with(index, next);
     if (active?.id === job.id && !allowed(next)) active.controller.abort();
@@ -366,6 +387,24 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         }
         // Wait for the last confirmation (or manual removal request) to commit.
         // Album membership can be retried independently, using only the verified asset IDs.
+        if (options.discardCopies) {
+          const discard = jobs.find(
+            (job) =>
+              job.cancelled &&
+              job.cleanup === 'discard' &&
+              ownsCopies(job) &&
+              !jobs.some((other) => other.storageJob === job.id && !other.cancelled && !other.items.every(confirmed)),
+          );
+          if (discard) {
+            try {
+              await options.discardCopies(discard);
+              update(discard, { cleanup: 'done' });
+            } catch {
+              update(discard, { cleanup: 'failed' });
+            }
+            continue;
+          }
+        }
         if (options.removeCopies) {
           const pending = jobs.find(
             (job) => (job.cleanup === 'requested' || (!job.cleanup && job.autoRemove)) && readyForCleanup(job),
@@ -383,6 +422,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         // Finish the local pass, including interrupted receipts. Failed reads
         // stay open but never prevent verified siblings from being sent.
         const job = jobs.find((job) => {
+          if (cancelling.has(job.id)) return false;
           if (
             needsCard(job, job.volume) &&
             job.volume &&
@@ -567,8 +607,88 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     return request;
   }
 
+  async function cancel(id: string, discard = false) {
+    await accepting;
+    const job = jobs.find((entry) => entry.id === id);
+    if (!job || closed || storageError || jobDone(job)) return false;
+    const cancelled: UploadJob = {
+      ...job,
+      cancelled: true,
+      paused: false,
+      further: undefined,
+      cleanup: discard && ownsCopies(job) ? 'discard' : job.cleanup,
+      items: job.items.map((item) => (item.status === 'uploading' || item.status === 'copying' ? requeue(item) : item)),
+    };
+    const changes = [cancelled];
+    const pending = job.further?.filter((album) => remainingAssignments(job, album));
+    if (pending?.length) {
+      // Only the overlapping subset moves to the independent continuation.
+      // Keep immutable original identities and native staged-file receipts.
+      const items = cancelled.items.filter((item) =>
+        pending.some((album) => !album.paths || album.paths.includes(item.path)),
+      );
+      changes.push({
+        ...job,
+        id: uuid(),
+        created: Date.now(),
+        paused: false,
+        storageJob: job.stage ? (job.storageJob ?? job.id) : undefined,
+        autoRemove: false,
+        cleanup: undefined,
+        excluded: undefined,
+        items,
+        album: pending[0],
+        further: pending.slice(1),
+        files: job.files && Object.fromEntries(items.map(({ path }) => [path, job.files![path]])),
+      });
+    }
+    // A partially overlapping request may also own assignments in older jobs.
+    for (const owner of jobs) {
+      if (owner !== job && owner.further?.some((album) => album.intent === id))
+        changes.push({ ...owner, further: owner.further.filter((album) => album.intent !== id) });
+    }
+    cancelling.add(id);
+    try {
+      if (active?.id === id) active.controller.abort();
+      if (options.saveMany) await options.saveMany(changes);
+      else if (options.save) await Promise.all(changes.map(options.save));
+    } catch (reason) {
+      if (!options.external) updateAfterFailure();
+      throw reason;
+    } finally {
+      cancelling.delete(id);
+    }
+    function updateAfterFailure() {
+      cancelling.delete(id);
+      update(cancelled, { paused: true, items: cancelled.items });
+    }
+    if (closed) return false;
+    for (const change of changes) {
+      const index = jobs.findIndex((entry) => entry.id === change.id);
+      jobs = index < 0 ? [...jobs, change] : jobs.with(index, change);
+    }
+    notify();
+    await drain();
+    return true;
+  }
+
   return {
     jobs: () => jobs,
+    cancel,
+    discard(id: string) {
+      const job = jobs.find((entry) => entry.id === id);
+      if (!job?.cancelled || !ownsCopies(job) || storageError) return;
+      return configure(id, { cleanup: 'discard' });
+    },
+    async forget(id: string) {
+      const job = jobs.find((entry) => entry.id === id);
+      if (!job || !canForget(job) || closed || storageError) return false;
+      await writing;
+      await options.remove?.(id);
+      jobs = jobs.filter((entry) => entry.id !== id);
+      notify();
+      return true;
+    },
     restore(snapshot: UploadJob[]) {
       if (!options.external || closed) return;
       jobs = snapshot;

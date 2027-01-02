@@ -123,7 +123,40 @@ internal object TransferStore {
     TransferRunner.expired = failed.getString("scope")
   }
 
-  @Synchronized fun request(context: Context, args: JSONObject): Map<String, Any> {
+  // Stop before waiting for a provider read. Waiting while holding the store
+  // lock would prevent a worker from closing its current file and exiting.
+  fun request(context: Context, args: JSONObject): Map<String, Any> {
+    if (args.optJSONObject("operation")?.optBoolean("discardAll") != true) return dispatch(context,args)
+    val scope = args.getString("scope")
+    require(scopePattern.matches(scope))
+    if (session(context)?.optString("scope") == scope) TransferRunner.stop(context)
+    TransferRunner.executor.submit { discardAccount(context,scope) }.get()
+    return emptyMap()
+  }
+
+  @Synchronized private fun discardAccount(context: Context, scope: String) {
+    TransferCopies(context,scope).discardAccount()
+    // Keep a revision tombstone so delayed WebView writes cannot revive jobs.
+    val data = read(context,scope).put("jobs",JSONArray())
+    save(context,scope,data)
+    if (TransferRunner.notice?.first == scope) TransferRunner.notice = null
+  }
+
+  @Synchronized fun discardPending(context: Context, scope: String): Boolean {
+    val data = read(context,scope)
+    val jobs = data.getJSONArray("jobs").records()
+    val job = jobs.find { owner ->
+      owner.optBoolean("cancelled") && owner.optString("cleanup") == "discard" &&
+        jobs.none { other -> other.optString("storageJob") == owner.getString("id") &&
+          !other.optBoolean("cancelled") && other.items().any { !it.confirmed() } }
+    } ?: return false
+    val result = runCatching { TransferCopies(context,scope).remove(job) }
+    job.put("cleanup", if (result.isSuccess) "done" else "failed")
+    save(context,scope,data)
+    return true
+  }
+
+  @Synchronized private fun dispatch(context: Context, args: JSONObject): Map<String, Any> {
     if (args.has("session")) {
       val credentials = args.optJSONObject("session")
       val prior = runCatching { session(context) }.getOrNull()
@@ -147,6 +180,18 @@ internal object TransferStore {
     val data = read(context, scope)
     val jobs = data.getJSONArray("jobs")
     val changes = operation.optJSONArray("changes")
+    if (operation.has("forget")) {
+      if (operation.getLong("revision") != data.getLong("revision")) return mapOf("conflict" to true)
+      val id = operation.getString("forget")
+      val index = (0 until jobs.length()).first { jobs.getJSONObject(it).getString("id") == id }
+      val job = jobs.getJSONObject(index)
+      require(!job.optBoolean("stage") || job.has("storageJob") || job.optString("cleanup") == "done")
+      require(job.optBoolean("cancelled") || (job.items().all { it.confirmed() } &&
+        job.assignments().none { !it.optBoolean("waived") && (it.has("error") || it.pending(job).isNotEmpty()) }))
+      jobs.remove(index)
+      save(context,scope,data)
+      TransferRunner.clearCards(context)
+    }
     if (changes != null) {
       if (operation.getLong("revision") != data.getLong("revision")) return mapOf("conflict" to true)
       for (i in 0 until changes.length()) {
@@ -156,11 +201,17 @@ internal object TransferStore {
         jobs.put(index ?: jobs.length(), change)
       }
       save(context, scope, data)
+      for (change in changes.records()) if (change.optBoolean("cancelled"))
+        TransferRunner.worker?.changed(change.getString("id"))
       TransferRunner.clearCards(context)
       TransferRunner.worker?.wake = true
       TransferRunner.schedule(context)
     }
     val response = mutableMapOf<String, Any>("revision" to data.getLong("revision"))
+    if (operation.optBoolean("count")) response["copies"] = TransferCopies(context,scope).count()
+    if (!operation.has("since") && jobs.records().any { it.optString("cleanup") == "discard" }) {
+      TransferRunner.executor.execute { while (discardPending(context,scope)) Unit }
+    }
     if (changes == null && operation.optLong("since", -1) != data.getLong("revision"))
       response["jobs"] = jobs.toString()
     if (operation.optBoolean("notice")) {

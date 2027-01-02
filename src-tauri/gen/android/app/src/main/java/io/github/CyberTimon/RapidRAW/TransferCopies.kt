@@ -14,7 +14,19 @@ internal class TransferCopies(private val app: Context, scope: String) {
   init { require(scope.matches(Regex("[0-9a-f]{64}"))) }
   private val owner = File(app.noBackupFilesDir, "transfer-copies/$scope")
 
-  private fun directory(job: JSONObject) = File(owner, UUID.fromString(job.getString("id")).toString())
+  private fun directory(job: JSONObject): File {
+    val root = job.optString("storageJob", job.getString("id"))
+    return File(owner, UUID.fromString(root).toString())
+  }
+
+  fun count(): Int {
+    if (!owner.exists()) return 0
+    return requireNotNull(owner.listFiles()).sumOf { requireNotNull(it.listFiles()).size }
+  }
+
+  fun discardAccount() {
+    if (owner.exists()) check(owner.deleteRecursively())
+  }
 
   private fun sync(folder: File) {
     val fd = Os.open(folder.path, OsConstants.O_RDONLY, 0)
@@ -75,7 +87,7 @@ internal class TransferCopies(private val app: Context, scope: String) {
   }
 
   fun ready(job: JSONObject): Boolean {
-    if (!job.optBoolean("stage") || !job.available() || !job.items().all { it.confirmed() }) return false
+    if (job.has("storageJob") || !job.optBoolean("stage") || !job.available() || !job.items().all { it.confirmed() }) return false
     return job.optString("cleanup") == "requested" ||
       (!job.has("cleanup") && job.optBoolean("autoRemove", true))
   }
@@ -96,6 +108,7 @@ internal class TransferCopies(private val app: Context, scope: String) {
   }
 
   fun remove(job: JSONObject) {
+    require(!job.has("storageJob"))
     val folder = directory(job)
     val removing = File(owner, folder.name + ".removing")
     if (folder.exists()) {

@@ -627,14 +627,19 @@ function TransferSetup({
         onClick={() => enqueue(paths, options)}
       >
         {plan.queued && album
-          ? t('mobile.transfers.addToAlbum', { number: plan.added, total: plan.queued + plan.added })
+          ? t(plan.added ? 'mobile.transfers.addToAlbum' : 'mobile.transfers.assignOnly', {
+              number: plan.added,
+              total: plan.queued + plan.added,
+            })
           : !plan.added
-            ? t('mobile.transfers.title')
-            : stage
-              ? t(allowed ? 'mobile.cardCopy.now' : 'mobile.cardCopy.later')
-              : allowed
-                ? t('mobile.uploadSource.start', { quantity })
-                : t('mobile.uploadSource.later')}
+            ? t(plan.owners.length === 1 ? 'mobile.transfers.openExisting' : 'mobile.transfers.title')
+            : plan.queued
+              ? t('mobile.transfers.newUploads', { number: plan.added })
+              : stage
+                ? t(allowed ? 'mobile.cardCopy.now' : 'mobile.cardCopy.later')
+                : allowed
+                  ? t('mobile.uploadSource.start', { quantity })
+                  : t('mobile.uploadSource.later')}
       </ActionBar>
     </div>
   );

@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -20,6 +22,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal class TransferError(val reason: String) : IOException(reason)
+// Enforce a limit on the decoded body too. Content-Length may be missing,
+// compressed or incorrect, particularly for very large album collections.
+internal fun InputStream.transferReply(limit: Int = 2 * 1024 * 1024): String {
+  val output = ByteArrayOutputStream()
+  val buffer = ByteArray(8192)
+  while (true) {
+    val n = read(buffer)
+    if (n < 0) return output.toString("UTF-8")
+    if (n > limit - output.size()) throw TransferError("unconfirmed")
+    output.write(buffer,0,n)
+  }
+}
+
 internal fun JSONArray.records() = (0 until length()).map { getJSONObject(it) }
 internal fun JSONArray.strings() = (0 until length()).map { getString(it) }
 internal fun JSONObject.items() = getJSONArray("items").records()
@@ -107,7 +122,7 @@ internal class TransferClient(
         408, 429, in 500..599 -> throw TransferError("offline")
         !in 200..299 -> throw TransferError("changed")
       }
-      return http.inputStream.bufferedReader().use { it.readText() }.also { ensureActive() }
+      return http.inputStream.use { it.transferReply() }.also { ensureActive() }
     } finally {
       connection = null
       http.disconnect()

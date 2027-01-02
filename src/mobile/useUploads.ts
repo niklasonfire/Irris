@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { createUploadQueue, type UploadJob } from './uploadQueue';
+import { createUploadQueue, jobDone, ownsCopies, type UploadJob } from './uploadQueue';
 import type { UploadCard } from './uploadSource';
 import { transferAlbums } from './albumMembership';
 import type { Timeline } from './ImmichLibrary';
@@ -30,7 +30,14 @@ async function history(scope: string) {
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
     });
-  return { jobs, saveMany, save: (job: UploadJob) => saveMany([job]), close: () => db.close() };
+  const remove = (id?: string) =>
+    new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+      for (const key of id ? [id] : jobs.map((job) => job.id)) tx.objectStore(store).delete([scope, key]);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  return { jobs, remove, saveMany, save: (job: UploadJob) => saveMany([job]), close: () => db.close() };
 }
 
 interface NativeJobs {
@@ -39,10 +46,42 @@ interface NativeJobs {
   conflict?: boolean;
   notice?: string;
   expired?: boolean;
+  copies?: number;
 }
 
 function request(scope: string, operation: object) {
   return invoke<NativeJobs>('mobile_transfer_jobs', { scope, operation });
+}
+
+export async function transferWork(scope: string) {
+  const native = isTauri() ? await request(scope, { count: true }) : undefined;
+  const local = native ? undefined : await history(scope);
+  local?.close();
+  const jobs: UploadJob[] = local?.jobs ?? JSON.parse(native!.jobs!);
+  const copies = jobs
+    .filter(ownsCopies)
+    .reduce((sum, job) => sum + job.items.filter((row) => row.copy || row.status === 'copying').length, 0);
+  return {
+    jobs: jobs.filter((job) => !jobDone(job)).length,
+    copies: Math.max(copies, native?.copies ?? 0),
+    history: jobs.length,
+  };
+}
+
+const active = new Map<string, () => void>();
+
+export async function discardTransfers(scope: string) {
+  active.get(scope)?.();
+  if (isTauri()) await request(scope, { discardAll: true });
+  else {
+    const local = await history(scope);
+    try {
+      await local.remove();
+    } finally {
+      local.close();
+    }
+  }
+  localStorage.removeItem('irris-mobile-data:' + scope);
 }
 
 async function nativeHistory(scope: string) {
@@ -94,11 +133,20 @@ async function nativeHistory(scope: string) {
     if (!document.hidden && !closed) void pending.then(() => poll()).catch(() => {});
   };
   const resume = () => {
-    if (!closed) void request(scope,{resume:true}).catch(()=>{});
+    if (!closed) void request(scope, { resume: true }).catch(() => {});
   };
   return {
     jobs: JSON.parse(snapshot.jobs!) as UploadJob[],
     external: true,
+    async remove(id: string) {
+      await pending;
+      const result = await request(scope, { forget: id, revision });
+      if (result.conflict) {
+        await poll(true);
+        throw Error('storage');
+      }
+      revision = Math.max(revision, result.revision);
+    },
     saveMany,
     save: (job: UploadJob) => saveMany([job]),
     start(update: typeof restore) {
@@ -106,7 +154,7 @@ async function nativeHistory(scope: string) {
       timer = window.setInterval(refresh, 1250);
       document.addEventListener('visibilitychange', refresh);
       window.addEventListener('irris-transfer-notice', refresh);
-      window.addEventListener('irris-network',resume);
+      window.addEventListener('irris-network', resume);
     },
     pause: (id: string, paused: boolean) => control(id, { paused }),
     allowMobile: (id: string, mobile: boolean) => control(id, { mobile }),
@@ -115,7 +163,7 @@ async function nativeHistory(scope: string) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('irris-transfer-notice', refresh);
-      window.removeEventListener('irris-network',resume);
+      window.removeEventListener('irris-network', resume);
     },
   };
 }
@@ -140,7 +188,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           requestId,
           mobile: job.mobile,
           checksum: job.files?.[path]?.checksum,
-          stagedJob: job.stage ? job.id : undefined,
+          stagedJob: job.stage ? (job.storageJob ?? job.id) : undefined,
         });
         signal.throwIfAborted();
         if (!photo.id) throw 'unconfirmed';
@@ -171,6 +219,13 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
           jobId: job.id,
           copies: job.items.filter((item) => item.copy).map((item) => [item.path, item.copy, item.assetId]),
         }),
+      discardCopies: (job) =>
+        invoke('mobile_immich_remove_copies', {
+          scope,
+          jobId: job.id,
+          discard: true,
+          copies: job.items.filter((item) => item.copy).map((item) => [item.path, item.copy, item.assetId ?? '']),
+        }),
       stage: (path, job, checksum) => {
         const required = job.items.reduce(
           (sum, item) => sum + (item.copy ? 0 : (job.files?.[item.path]?.size ?? 0)),
@@ -178,7 +233,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
         );
         return invoke<string>('mobile_immich_stage_original', {
           scope,
-          jobId: job.id,
+          jobId: job.storageJob ?? job.id,
           path,
           required,
           checksum,
@@ -188,7 +243,19 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
   );
   native?.start(queue.restore);
   let revision = 0;
+  const close = () => {
+    revision++;
+    queue.clear();
+    storage.close();
+    if (active.get(scope) === close) active.delete(scope);
+  };
+  active.set(scope, close);
+  const cancel = queue.cancel;
   return Object.assign(queue, {
+    async cancel(id: string, discard = false) {
+      if (native) await native.pause(id, true);
+      return cancel(id, discard);
+    },
     pause: native?.pause ?? queue.pause,
     allowMobile: native?.allowMobile ?? queue.allowMobile,
     scope,
@@ -197,11 +264,7 @@ export async function openUploads(scope: string, published: (saved: Saved) => vo
       const cards = await invoke<UploadCard[]>('mobile_removable_cards').catch(() => []);
       if (current === revision) void queue.mount(cards ?? []);
     },
-    close() {
-      revision++;
-      queue.clear();
-      storage.close();
-    },
+    close,
     defaultMobile(value: boolean) {
       localStorage.setItem(preference, String(value));
       queue.setDefault(value);

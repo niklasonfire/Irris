@@ -348,7 +348,7 @@ export function ImmichViewer({
           scope={scope}
           offline={offline}
           photo={photo}
-          identity={member?.id ?? path ?? selected?.id}
+          identity={member ? 'version:' + member.id : (path ?? selected?.id)}
           target={target}
           visit={visit}
           item={item}
@@ -907,13 +907,18 @@ function PhotoView({
   const deviceEdit = localSource ? projects.get(localSource) : undefined;
   const project =
     version?.kind === 'original' ? undefined : (projects.get(visit?.path ?? photo.id) ?? projects.get(photo.id));
+  // The library scan can still describe the file before its first confirmed
+  // edit. Its cached thumbnail can already contain the new crop.
+  if (version?.kind === 'original' && candidate?.editUrl) candidate = { ...candidate, editUrl: undefined };
+  const [retry, setRetry] = useState(0);
   const [uncropped, setUncropped] = useState<string | null>();
   const uncroppedPath =
-    version?.kind === 'original' && item?.local?.is_edited && !visit?.device ? visit?.path : undefined;
+    version?.kind === 'original' && visit && !visit.unavailable && !isDevicePath(visit.path) ? visit.path : undefined;
   useEffect(() => {
     if (!uncroppedPath) return;
     let active = true;
     let url: string | undefined;
+    setUncropped(undefined);
     void invoke<ArrayBuffer>('generate_preview_for_path', { path: uncroppedPath, jsAdjustments: {} })
       .then((bytes) => {
         if (!active) return;
@@ -927,7 +932,7 @@ function PhotoView({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [uncroppedPath]);
+  }, [uncroppedPath, retry]);
   const source = localSource
     ? { path: localSource, project: deviceEdit?.scope === '' && deviceEdit.devicePath ? deviceEdit.key : undefined }
     : undefined;
@@ -968,7 +973,6 @@ function PhotoView({
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
-  const [retry, setRetry] = useState(0);
   const devicePreview = useImage('', local?.device, true, undefined, 'device', retry);
   const deviceThumbnail = useDeviceImage(candidate?.device);
   const remote =
@@ -1352,7 +1356,7 @@ function PhotoView({
   const origin = useRef<{ x: number; y: number } | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
   const [before, setBefore] = useState<string>();
-  const edited = !!(local?.editUrl || item?.local?.is_edited);
+  const edited = version?.kind !== 'original' && !!(local?.editUrl || item?.local?.is_edited);
   useEffect(() => {
     if (!comparing || !project?.before) return;
     const url = URL.createObjectURL(project.before);
@@ -1498,7 +1502,7 @@ function PhotoView({
               if (savedFrame) releaseFrame();
             }}
             onError={() => {
-              if (local && !remote) setBrokenLocal(local.path);
+              if (!uncroppedPath && local && !remote) setBrokenLocal(local.path);
               else previewState.onError();
             }}
           />

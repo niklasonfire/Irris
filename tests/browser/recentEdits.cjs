@@ -109,6 +109,9 @@ function backend() {
           if (window.saveFailed) throw 'storage';
           localStorage.setItem(args.path, JSON.stringify(args.adjustments));
           return;
+        case 'generate_preview_for_path':
+          window.unadjustedPreview = [args.path, args.jsAdjustments];
+          return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer())));
         case 'mobile_immich_thumbnail':
         case 'apply_adjustments':
           context.fillStyle = 'steelblue';
@@ -388,3 +391,24 @@ for(const after of ['unchanged','swipe','newer edit']) {
     assert.equal(await button('rendered.jpg').count(),1);
   });
 }
+
+test('an original opened before the next library scan is fitted and rendered without the local edit', async (t) => {
+  const { page, button, edit } = await start(t);
+  await edit('local.jpg');
+  await button('local.jpg').tap();
+  const dialog = page.getByRole('dialog', { name: 'local.jpg' });
+  const image = dialog.getByAltText('local.jpg', { exact: true });
+  const fitted = await image.boundingBox();
+  await button('Zoom In').tap();
+  await dialog.getByRole('button', { name: 'Stack', exact: true }).tap();
+  await button('Original · local.jpg').tap();
+  await button('Leave stack').waitFor();
+  await image.evaluate((img) => img.decode());
+  assert.deepEqual(await page.evaluate(() => window.unadjustedPreview), ['/photos/local.jpg', {}]);
+  const area = await dialog.locator('.viewer-area').boundingBox();
+  const original = await image.boundingBox();
+  assert.equal(original.width, fitted.width);
+  assert.equal(original.height, fitted.height);
+  assert.ok(Math.abs(original.y + original.height / 2 - (area.y + area.height / 2)) < 1);
+  assert.equal(await dialog.getByRole('img', { name: 'Edited' }).count(), 0);
+});

@@ -73,10 +73,18 @@
       "updated": "Eine Fassung hat sich geändert. Vergleiche beide erneut."
     },
     "connection": {
-      "forbidden": "Diesem Schlüssel fehlen Berechtigungen.",
+      "forbidden": "Diesem Konto fehlen Berechtigungen.",
       "storage": "Der Android-Schlüsselspeicher ist nicht verfügbar.",
-      "unauthorized": "Prüfe deinen API-Schlüssel.",
-      "version": "Immich 2.5.0 oder neuer erforderlich."
+      "unauthorized": "Prüfe deine Zugangsdaten und melde dich erneut an.",
+      "version": "Immich 2.5.0 oder neuer erforderlich.",
+      "email": "E-Mail",
+      "password": "Passwort",
+      "login": "Anmelden",
+      "next": "Weiter",
+      "switchAccount": "Konto wechseln",
+      "connected": "Mit Immich verbunden",
+      "syncing": "Fotos werden abgeglichen",
+      "pending": "{{number}} offen"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

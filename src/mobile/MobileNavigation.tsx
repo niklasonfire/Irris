@@ -26,7 +26,7 @@ const destinations = {
   about: { title: 'mobile.menu.about', Icon: Info },
 } as const;
 
-export type MenuPage = keyof typeof destinations | 'transfer';
+export type MenuPage = keyof typeof destinations | 'transfer' | 'account';
 
 export const MobileNavigation = createContext<{
   openMenu: () => void;
@@ -92,7 +92,13 @@ export function MenuScreen({
   return (
     <section hidden={hidden} className="min-h-0 flex-1 overflow-y-auto">
       <LibraryHeader
-        title={t(page === 'transfer' ? 'mobile.transfers.title' : destinations[page].title)}
+        title={t(
+          page === 'transfer'
+            ? 'mobile.transfers.title'
+            : page === 'account'
+              ? 'immich.settings.title'
+              : destinations[page].title,
+        )}
         onBack={back}
       />
       {children}
@@ -138,7 +144,11 @@ export function AppMenu({
             <X size={23} />
           </button>
         </div>
-        <div className="flex items-center gap-3 px-5 pt-2.5 pb-3">
+        <button
+          type="button"
+          className="flex w-full items-center gap-3 px-5 pt-2.5 pb-3 text-start"
+          onClick={() => openPage('account')}
+        >
           <span
             aria-hidden="true"
             className="grid size-11 shrink-0 place-items-center rounded-full bg-marker text-sm font-bold text-canvas"
@@ -156,7 +166,7 @@ export function AppMenu({
               {t(!timeline ? 'mobile.menu.local' : offline ? 'immich.sync.offline' : 'mobile.menu.connected')}
             </div>
           </div>
-        </div>
+        </button>
         {(Object.keys(destinations) as (keyof typeof destinations)[]).map((page) => {
           const entry = destinations[page];
           const title = t(entry.title);

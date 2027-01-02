@@ -1,8 +1,7 @@
 use super::{
     MIN_VERSION,
     client::{Asset, ImmichClient, is_asset_id},
-    config,
-    secrets::{ACCOUNT, store::with_entry},
+    secrets::store::with_entry,
 };
 use crate::{
     app::storage,
@@ -28,7 +27,7 @@ pub mod timeline;
 
 pub(super) use gallery::library_file;
 
-const PROFILE: &str = "mobile-profile";
+const PROFILE: &str = "mobile-session-v1";
 const STORAGE: &str = "storage";
 static CONNECT: Mutex<()> = Mutex::const_new(());
 static ACTIVE: RwLock<Option<Session>> = RwLock::new(None);
@@ -50,7 +49,7 @@ struct Connection {
 #[derive(Serialize, Deserialize)]
 struct Credentials {
     server_url: String,
-    api_key: String,
+    token: String,
     account: Option<Account>,
 }
 
@@ -70,56 +69,70 @@ impl Credentials {
         }
     }
 
-    fn load(app: &AppHandle) -> Result<Option<Self>, &'static str> {
-        fn read(account: &'static str) -> Result<Option<String>, &'static str> {
-            match with_entry(account, |entry| entry.get_password()) {
-                Some(Ok(data)) => Ok(Some(data)),
-                Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
-                _ => Err(STORAGE),
-            }
+    fn load() -> Result<Option<Self>, &'static str> {
+        match with_entry(PROFILE, |entry| entry.get_password()) {
+            Some(Ok(data)) => serde_json::from_str(&data).map_err(|_| STORAGE),
+            Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
+            _ => Err(STORAGE),
         }
-
-        if let Some(data) = read(PROFILE)? {
-            return serde_json::from_str(&data).map_err(|_| STORAGE);
-        }
-        let server_url = config::load(app).server_url;
-        if server_url.trim().is_empty() {
-            return Ok(None);
-        }
-        let path = config::key_file(app).map_err(|_| STORAGE)?;
-        let stored = read(ACCOUNT)?.filter(|key| !key.is_empty());
-        let migrating = stored.is_none();
-        let api_key = match stored {
-            Some(key) => key,
-            None => match std::fs::read_to_string(&path) {
-                Ok(key) => key.trim().to_owned(),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                Err(_) => return Err(STORAGE),
-            },
-        };
-        if api_key.is_empty() {
-            return Ok(None);
-        }
-        let credentials = Self {
-            server_url,
-            api_key,
-            account: None,
-        };
-        credentials.save()?;
-        if migrating {
-            std::fs::remove_file(path).map_err(|_| STORAGE)?;
-        }
-        Ok(Some(credentials))
     }
 }
 
 #[tauri::command]
 pub async fn mobile_immich_logout() -> Result<(), &'static str> {
     let _guard = CONNECT.lock().await;
-    // Explicit null prevents the next launch from migrating legacy credentials again.
+    let credentials = Credentials::load()?;
     Credentials::store(None)?;
     *ACTIVE.write().unwrap() = None;
+    if let Some(saved) = credentials {
+        if let Ok(client) = ImmichClient::new(&saved.server_url, &saved.token) {
+            // Invalidate only this installation's session. Local logout also works offline.
+            let _ = client
+                .request(reqwest::Method::POST, "/auth/logout")
+                .timeout(std::time::Duration::from_secs(5))
+                .send()
+                .await;
+        }
+    }
     Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Features {
+    password_login: bool,
+    oauth: bool,
+}
+
+fn server(address: &str) -> Result<String, &'static str> {
+    let url = reqwest::Url::parse(address.trim()).map_err(|_| "offline")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("offline");
+    }
+    Ok(url.as_str().trim_end_matches('/').to_owned())
+}
+
+#[tauri::command]
+pub async fn mobile_immich_features(server_url: String) -> Result<Features, &'static str> {
+    let client = ImmichClient::new(&server(&server_url)?, "").map_err(request_error)?;
+    client
+        .json(
+            client.request(reqwest::Method::GET, "/server/features"),
+            "features",
+        )
+        .await
+        .map_err(request_error)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Login {
+    access_token: String,
 }
 
 #[derive(Serialize)]
@@ -132,7 +145,7 @@ pub struct Profile {
 #[tauri::command]
 pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profile>, &'static str> {
     let _guard = CONNECT.lock().await;
-    let Some(credentials) = Credentials::load(&app_handle)? else {
+    let Some(credentials) = Credentials::load()? else {
         return Ok(None);
     };
     let server_url = credentials.server_url;
@@ -209,6 +222,7 @@ pub struct Timeline {
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Account {
+    user_id: String,
     user_name: String,
     version: String,
     scope: String,
@@ -234,47 +248,66 @@ fn request_error(error: String) -> &'static str {
 pub async fn mobile_immich_connect(
     app_handle: AppHandle,
     server_url: String,
-    api_key: String,
+    email: Option<String>,
+    password: Option<String>,
     restoring: bool,
 ) -> Result<Timeline, &'static str> {
     let _guard = CONNECT.lock().await;
-    let saving = !api_key.trim().is_empty();
-    let mut credentials = if saving {
-        Credentials {
-            server_url,
-            api_key: api_key.trim().to_owned(),
-            account: None,
-        }
-    } else {
-        Credentials::load(&app_handle)?
+    let server_url = server(&server_url)?;
+    let mut credentials = if restoring {
+        Credentials::load()?
             .filter(|c| c.server_url == server_url)
             .ok_or("unauthorized")?
+    } else {
+        if !mobile_immich_features(server_url.clone())
+            .await?
+            .password_login
+        {
+            return Err("forbidden");
+        }
+        let client = ImmichClient::new(&server_url, "").map_err(request_error)?;
+        let email = email.ok_or("unauthorized")?;
+        let password = password.ok_or("unauthorized")?;
+        let login: Login = client
+            .json(
+                client
+                    .request(reqwest::Method::POST, "/auth/login")
+                    .header("User-Agent", "Irris/Android")
+                    .json(&json!({"email": email, "password": password})),
+                "login",
+            )
+            .await
+            .map_err(request_error)?;
+        if login.access_token.is_empty() {
+            return Err("unauthorized");
+        }
+        Credentials {
+            server_url,
+            token: login.access_token,
+            account: None,
+        }
     };
-    let url = reqwest::Url::parse(credentials.server_url.trim()).map_err(|_| "offline")?;
-    if !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err("offline");
-    }
-    let normalized = url.as_str().trim_end_matches('/');
-    let changed = credentials.server_url != normalized;
-    credentials.server_url = normalized.to_owned();
     let client = Arc::new(
-        ImmichClient::new(&credentials.server_url, &credentials.api_key).map_err(request_error)?,
+        ImmichClient::new(&credentials.server_url, &credentials.token).map_err(request_error)?,
     );
     let mut connection_error = None;
     let (account, page, online) = match connect(&app_handle, &credentials.server_url, &client).await
     {
         Ok((account, page, connection)) => {
-            if saving || changed || credentials.account.as_ref() != Some(&account) {
+            if credentials
+                .account
+                .as_ref()
+                .is_some_and(|old| old.scope != account.scope)
+            {
+                return Err("unauthorized");
+            }
+            if credentials.account.as_ref() != Some(&account) {
                 credentials.account = Some(account.clone());
                 credentials.save()?;
             }
             (account, page, Some(connection))
         }
-        Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring && !saving => {
+        Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring => {
             if error != "offline" {
                 connection_error = Some(error);
             }
@@ -311,18 +344,19 @@ async fn connect(
     if user.id.trim().is_empty() {
         return Err("unauthorized");
     }
-    let scope = blake3::hash(format!("{}\0{}", server_url, user.id).as_bytes())
+    let scope = blake3::hash(format!("session-v1\0{}\0{}", server_url, user.id).as_bytes())
         .to_hex()
         .to_string();
     let online = Connection {
         client: client.clone(),
-        user_id: user.id.into(),
+        user_id: user.id.clone().into(),
         // Immich added PATCH for asset updates in v3.
         patch_assets: version.0 >= 3,
     };
     let page = timeline::first_page(app, &online, &scope).await?;
     Ok((
         Account {
+            user_id: user.id,
             scope,
             version: format!("{}.{}.{}", version.0, version.1, version.2),
             user_name: user.name,

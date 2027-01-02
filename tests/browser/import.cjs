@@ -85,7 +85,10 @@ test('without an account, tabs and menu entries keep a path back to Photos', asy
   await button('Open Settings').tap();
   assert.equal(await page.getByLabel('API Key').isVisible(), false);
   await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
-  await page.getByLabel('API Key').waitFor();
+  await button('Continue').waitFor();
+  await back();
+  await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor();
+  assert.equal(await page.getByLabel('API Key').count(), 0);
   await back();
   await page.getByRole('heading', { name: 'Photo Upload', level: 1 }).waitFor();
   await back();

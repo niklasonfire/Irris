@@ -1,3 +1,4 @@
+import { ImmichProfile, type SignIn } from './ImmichProfile';
 import { ImmichArchive } from './ImmichArchive';
 import { SelectionMode } from './ImmichSelection';
 import { useMobileUpdates } from './MobileUpdates';
@@ -18,14 +19,7 @@ import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
 import { useUploads } from './useUploads';
 import { jobDone, type TransferOptions } from './uploadQueue';
-import {
-  LibraryHeader,
-  ImmichStacks,
-  ImmichProfile,
-  connectionError,
-  type Timeline,
-  type ConnectionError,
-} from './ImmichLibrary';
+import { LibraryHeader, ImmichStacks, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -144,12 +138,12 @@ export default function MobileApp() {
     }
   }
 
-  async function connect(serverUrl: string, apiKey: string) {
+  async function connect(serverUrl: string, signIn: SignIn) {
     const current = navigation.current;
     setBusy(true);
     setError(undefined);
     try {
-      const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, apiKey, restoring: false });
+      const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, ...signIn, restoring: false });
       setLibrary([]);
       setSearch(undefined);
       setTimeline(result);
@@ -271,7 +265,6 @@ export default function MobileApp() {
       try {
         const result = await invoke<Timeline>('mobile_immich_connect', {
           serverUrl: server,
-          apiKey: '',
           restoring: true,
         });
         if (!active) return;
@@ -482,21 +475,33 @@ export default function MobileApp() {
                   {entry === 'transfer' && transfer && uploads && (
                     <UploadDetails job={transfer} queue={uploads} close={back} photos={() => navigate('photos')} />
                   )}
+                  {entry === 'account' && (
+                    <ImmichProfile
+                      key={timeline?.scope}
+                      serverUrl={server}
+                      timeline={timeline}
+                      busy={busy}
+                      error={error}
+                      onConnect={connect}
+                      onLogout={logout}
+                      pending={pending}
+                    />
+                  )}
                   {entry === 'settings' && (
                     <>
                       <DisplaySettings view={view} setView={setView} />
                       <section className="settings-group">
                         <h2>{t('mobile.menu.connection')}</h2>
                         <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-                          <ImmichProfile
-                            key={server}
-                            serverUrl={server}
-                            timeline={timeline}
-                            busy={busy}
-                            error={error}
-                            onConnect={connect}
-                            onLogout={logout}
-                          />
+                          <button
+                            type="button"
+                            className="min-h-touch w-full px-3 text-start"
+                            aria-label={t('immich.settings.title')}
+                            onClick={() => openPage('account')}
+                          >
+                            {t('immich.settings.title')}
+                            <small className="block text-muted">{timeline?.userName ?? t('mobile.disconnected')}</small>
+                          </button>
                           {uploads && (
                             <MobileDataSwitch
                               checked={uploads.mobile}

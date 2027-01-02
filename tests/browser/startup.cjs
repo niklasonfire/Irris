@@ -41,9 +41,11 @@ function installBackend(mode) {
           return;
         case 'list_images_recursive':
           return [{ path: '/photos/local.jpg', modified: 1794067200 }];
+        case 'mobile_immich_features':
+          return { passwordLogin: true, oauth: false };
         case 'mobile_immich_connect':
           window.connections++;
-          if (args.apiKey)
+          if (args.email === 'other@example.org' && args.password === ' other-account ')
             return {
               ...cached,
               offline: false,
@@ -148,8 +150,11 @@ test('switching accounts and signing out remove the previous account from Photos
   await button('cached-0.jpg').waitFor();
   await openMenuPage(page, 'Settings');
   await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
-  await page.getByLabel('API Key').fill('other-account');
-  await button('Test Connection · Save').click();
+  await button('Switch account').click();
+  await button('Continue').click();
+  await page.getByLabel('Email').fill('other@example.org');
+  await page.getByLabel('Password').fill(' other-account ');
+  await button('Sign in').click();
   await button('second.jpg').waitFor();
   assert.equal(await button('cached-0.jpg').count(), 0);
   await openMenuPage(page, 'Settings');
@@ -219,8 +224,11 @@ test('switching account or signing out supersedes a pending automatic connection
   const button = buttons(page);
   await openMenuPage(page, 'Settings');
   await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
-  await page.getByLabel('API Key').fill('other-account');
-  await button('Test Connection · Save').click();
+  await button('Switch account').click();
+  await button('Continue').click();
+  await page.getByLabel('Email').fill('other@example.org');
+  await page.getByLabel('Password').fill(' other-account ');
+  await button('Sign in').click();
   await button('second.jpg').waitFor();
   await page.evaluate(() => window.finishConnect());
   await openMenuPage(page, 'Settings');

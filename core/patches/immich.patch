@@ -87,7 +87,7 @@ index 2545f4e8..005587ab 100644
          let http = builder()
              .read_timeout(READ_TIMEOUT)
              .build()
-@@ -182,7 +224,7 @@ impl ImmichClient {
+@@ -182,12 +222,18 @@ impl ImmichClient {
          })
      }
  
@@ -96,6 +96,20 @@ index 2545f4e8..005587ab 100644
          self.request_on(&self.http, method, path)
      }
  
+     fn request_on(&self, http: &Client, method: Method, path: &str) -> RequestBuilder {
+-        http.request(method, format!("{}/api{}", self.base, path))
+-            .header("x-api-key", &self.api_key)
+-            .header("Accept", "application/json")
++        let request = http.request(method, format!("{}/api{}", self.base, path))
++            .header("Accept", "application/json");
++        #[cfg(not(target_os = "android"))]
++        let request = request.header("x-api-key", &self.api_key);
++        #[cfg(target_os = "android")]
++        let request = if self.api_key.is_empty() {
++            request
++        } else { request.bearer_auth(&self.api_key) };
++        request
+     }
 @@ -213,7 +255,7 @@ impl ImmichClient {
          ))
      }

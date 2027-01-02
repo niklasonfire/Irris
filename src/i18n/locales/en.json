@@ -73,10 +73,18 @@
       "updated": "An edit changed. Compare both versions again."
     },
     "connection": {
-      "forbidden": "This key lacks the required permissions.",
+      "forbidden": "This account does not have permission.",
       "storage": "Android secure storage is unavailable.",
-      "unauthorized": "Check your API key.",
-      "version": "Requires Immich 2.5.0 or later."
+      "unauthorized": "Check your credentials and sign in again.",
+      "version": "Requires Immich 2.5.0 or later.",
+      "email": "Email",
+      "password": "Password",
+      "login": "Sign in",
+      "next": "Continue",
+      "switchAccount": "Switch account",
+      "connected": "Connected to Immich",
+      "syncing": "Syncing photos",
+      "pending": "{{number}} pending"
     },
     "removable": {
       "detected": "SD card detected",

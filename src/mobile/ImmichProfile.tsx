@@ -1,0 +1,254 @@
+import { formatBytes } from '@rapidraw/utils/formatBytes';
+import { invoke } from '@tauri-apps/api/core';
+import { ArrowUpDown, CloudCheck, CloudOff, LoaderCircle, LogOut } from 'lucide-react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Timeline, ConnectionError } from './ImmichLibrary';
+import { Thumbnail } from './ImmichThumbnail';
+import MobileDiagnostics from './MobileDiagnostics';
+import { MobileNavigation } from './MobileNavigation';
+
+export interface SignIn {
+  email: string;
+  password: string;
+}
+interface Features {
+  passwordLogin: boolean;
+  oauth: boolean;
+}
+
+interface ProfileProps {
+  serverUrl: string;
+  timeline?: Timeline;
+  error?: ConnectionError;
+  busy: boolean;
+  onConnect: (serverUrl: string, signIn: SignIn) => void;
+  onLogout: () => void;
+  pending: number;
+}
+
+export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onLogout, pending }: ProfileProps) {
+  const { t } = useTranslation();
+  const { openPage } = useContext(MobileNavigation)!;
+  const [address, setAddress] = useState(serverUrl);
+  const [editing, setEditing] = useState(!timeline);
+  const [methods, setMethods] = useState<Features>();
+  const [failed, setFailed] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const request = useRef(0);
+  const inputStyle =
+    'mt-2 block min-h-touch w-full rounded-control border border-line bg-panel px-3 text-base text-ink focus:border-ink';
+  async function check() {
+    const current = ++request.current;
+    setChecking(true);
+    setFailed(false);
+    try {
+      const result = await invoke<Features>('mobile_immich_features', { serverUrl: address.trim() });
+      if (current === request.current) {
+        setMethods(result);
+        setFailed(!result.passwordLogin && !result.oauth);
+      }
+    } catch {
+      if (current === request.current) setFailed(true);
+    } finally {
+      if (current === request.current) setChecking(false);
+    }
+  }
+  return (
+    <>
+      {timeline && (
+        <div className="relative flex min-h-48 flex-col justify-end overflow-hidden bg-panel p-gutter text-white">
+          {timeline.items[0] && (
+            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2">
+              <Thumbnail scope={timeline.scope} photo={timeline.items[0]} />
+            </div>
+          )}
+          <div className="absolute inset-0 bg-linear-to-b from-transparent to-black/90" />
+          <h2 className="relative text-2xl font-bold">
+            {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.connected')}
+          </h2>
+          <p className="relative mt-2 text-sm [overflow-wrap:anywhere]">
+            {timeline.userName} · {serverUrl.replace(/^https?:\/\//, '')}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-col gap-3 p-gutter">
+        {timeline && !editing && (
+          <>
+            <div className="flex items-center gap-3 rounded-lg bg-panel p-3">
+              {timeline.offline ? <CloudOff /> : <CloudCheck />}
+              {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.syncing')}
+            </div>
+            <button className="flex min-h-touch items-center gap-3 text-start" onClick={() => openPage('transfers')}>
+              <ArrowUpDown />
+              <span>
+                {t('mobile.menu.transfers')}
+                <small className="block text-muted">{t('mobile.connection.pending', { number: pending })}</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="flex min-h-touch items-center gap-3 border-t border-line"
+              disabled={busy}
+              onClick={onLogout}
+            >
+              <LogOut />
+              {t('settings.processing.ai.cloud.signedIn.logout')}
+            </button>
+            <button
+              type="button"
+              className="min-h-touch text-start text-accent"
+              disabled={busy}
+              onClick={() => setEditing(true)}
+            >
+              {t('mobile.connection.switchAccount')}
+            </button>
+          </>
+        )}
+        {editing && (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!methods) return void check();
+              if (!methods.passwordLogin) return;
+              const data = new FormData(event.currentTarget);
+              const password = event.currentTarget.elements.namedItem('password') as HTMLInputElement;
+              password.value = '';
+              onConnect(address.trim(), {
+                email: String(data.get('email')).trim(),
+                password: String(data.get('password')),
+              });
+            }}
+          >
+            <label>
+              {t('immich.settings.serverUrl')}
+              <input
+                required
+                disabled={busy}
+                type="url"
+                dir="ltr"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={address}
+                onChange={(event) => {
+                  request.current++;
+                  setChecking(false);
+                  setMethods(undefined);
+                  setFailed(false);
+                  setAddress(event.target.value);
+                }}
+                className={inputStyle}
+              />
+            </label>
+            {methods?.passwordLogin && (
+              <>
+                <label>
+                  {t('mobile.connection.email')}
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    disabled={busy}
+                    autoComplete="username"
+                    dir="ltr"
+                    className={inputStyle}
+                  />
+                </label>
+                <label>
+                  {t('mobile.connection.password')}
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    disabled={busy}
+                    autoComplete="off"
+                    dir="ltr"
+                    className={inputStyle}
+                  />
+                </label>
+              </>
+            )}
+            {(!methods || methods.passwordLogin) && (
+              <button disabled={busy || checking} className="primary-button">
+                {busy || checking ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  t(methods ? 'mobile.connection.login' : 'mobile.connection.next')
+                )}
+              </button>
+            )}
+          </form>
+        )}
+        {(failed || error) && (
+          <p role="alert" className="text-error">
+            {t(error ?? 'immich.section.error')}
+          </p>
+        )}
+        {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
+        <MobileDiagnostics />
+      </div>
+    </>
+  );
+}
+interface Cache {
+  limit: number;
+  bytes: number;
+}
+
+function OriginalCache({ scope }: { scope: string }) {
+  const { t } = useTranslation();
+  const [cache, setCache] = useState<Cache>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const update = useCallback(
+    async (limit?: number, clear = false) => {
+      setBusy(true);
+      setFailed(false);
+      try {
+        setCache(await invoke<Cache>('mobile_immich_cache', { scope, limit, clear }));
+      } catch {
+        setFailed(true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [scope],
+  );
+  useEffect(() => {
+    void update();
+  }, [update]);
+  return (
+    <fieldset disabled={busy} className="border-t border-line py-3 text-muted">
+      <p>{t('settings.data.storage.immichDesc')}</p>
+      {cache && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label>
+            {t('settings.data.limit')}{' '}
+            <select
+              className="min-h-touch bg-sheet p-2"
+              value={cache.limit}
+              onChange={(event) => void update(Number(event.target.value))}
+            >
+              {Array.from(new Set([1, 2, 5, 10, 20, 50, 100, cache.limit]))
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n} {t('export.bytes.gb')}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button type="button" className="min-h-touch text-accent" onClick={() => void update(undefined, true)}>
+            {t('settings.data.clear')} · {formatBytes(cache.bytes, t, 1)}
+          </button>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-error">
+          {t('mobile.editor.saveFailed')}
+        </p>
+      )}
+    </fieldset>
+  );
+}

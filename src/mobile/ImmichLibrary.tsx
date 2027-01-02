@@ -5,10 +5,8 @@ import { useAlbumRevision } from './albumMembership';
 import { ArchiveFeedback, ArchiveView, useArchive, type Collection } from './ImmichArchive';
 import { useImmichSelection } from './ImmichSelection';
 import type { SelectionTools } from './SelectionTools';
-import MobileDiagnostics from './MobileDiagnostics';
 import { syncError } from './ImmichConflict';
 import type { SearchSelection } from './ImmichSearch';
-import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { ImmichViewer, type Saved, type LocalPreview, type LocalVisit } from './ImmichViewer';
 import { acquireThumbnail, outsideGrid, Thumbnail, thumbnailMargin, type Photo } from './ImmichThumbnail';
 import type { ImageFile } from '@rapidraw/types/library';
@@ -16,7 +14,7 @@ import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import clsx from 'clsx';
-import { CloudOff, Images, LoaderCircle, Layers, ChevronDown } from 'lucide-react';
+import { CloudOff, Images, LoaderCircle, Layers } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -801,155 +799,4 @@ export function connectionError(reason: unknown): ConnectionError {
     default:
       return 'immich.section.error';
   }
-}
-
-interface ProfileProps {
-  serverUrl: string;
-  timeline?: Timeline;
-  error?: ConnectionError;
-  busy: boolean;
-  onConnect: (serverUrl: string, apiKey: string) => void;
-  onLogout: () => void;
-}
-
-export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onLogout }: ProfileProps) {
-  const { t } = useTranslation();
-  const [address, setAddress] = useState(serverUrl);
-  const inputStyle =
-    'mt-2 block min-h-touch w-full rounded-control border border-line bg-panel px-3 text-base text-ink focus:border-ink';
-  return (
-    <details className="group">
-      <summary aria-label={t('immich.settings.title')} className="flex items-center justify-between gap-3 px-3 py-3.5">
-        <span>
-          {t('immich.settings.title')}
-          <small className="mt-0.5 block text-sm text-muted">
-            {!timeline
-              ? t('mobile.disconnected')
-              : timeline.offline
-                ? timeline.userName + ' · ' + t('immich.sync.offline')
-                : t('immich.settings.connected', { user: timeline.userName, version: timeline.version })}
-          </small>
-        </span>
-        <ChevronDown size={20} className="shrink-0 text-muted group-open:rotate-180" />
-      </summary>
-      <form
-        className="flex flex-col gap-3 px-3 pb-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const key = new FormData(event.currentTarget).get('key') as string;
-          onConnect(address.trim(), key.trim());
-        }}
-      >
-        <label>
-          {t('immich.settings.serverUrl')}
-          <input
-            required
-            disabled={busy}
-            type="url"
-            dir="ltr"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            className={inputStyle}
-          />
-        </label>
-        <label>
-          {t('immich.settings.apiKey')}
-          <input
-            key={address}
-            required={!serverUrl || address.trim() !== serverUrl}
-            disabled={busy}
-            type="password"
-            dir="ltr"
-            autoComplete="off"
-            name="key"
-            placeholder={serverUrl && address.trim() === serverUrl ? '••••••••' : ''}
-            className={inputStyle}
-          />
-        </label>
-        {error && (
-          <p role="alert" className="text-error">
-            {t(error)}
-          </p>
-        )}
-        <button disabled={busy} className="primary-button">
-          {busy ? (
-            <LoaderCircle className="animate-spin" />
-          ) : (
-            t('immich.settings.test') + ' · ' + t('immich.settings.save')
-          )}
-        </button>
-        {timeline && <OriginalCache key={timeline.scope} scope={timeline.scope} />}
-        <MobileDiagnostics />
-        {serverUrl && (
-          <button type="button" className="min-h-touch w-full text-accent" disabled={busy} onClick={onLogout}>
-            {t('settings.processing.ai.cloud.signedIn.logout')}
-          </button>
-        )}
-      </form>
-    </details>
-  );
-}
-
-interface Cache {
-  limit: number;
-  bytes: number;
-}
-
-function OriginalCache({ scope }: { scope: string }) {
-  const { t } = useTranslation();
-  const [cache, setCache] = useState<Cache>();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const update = useCallback(
-    async (limit?: number, clear = false) => {
-      setBusy(true);
-      setFailed(false);
-      try {
-        setCache(await invoke<Cache>('mobile_immich_cache', { scope, limit, clear }));
-      } catch {
-        setFailed(true);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [scope],
-  );
-  useEffect(() => {
-    void update();
-  }, [update]);
-  return (
-    <fieldset disabled={busy} className="border-t border-line py-3 text-muted">
-      <p>{t('settings.data.storage.immichDesc')}</p>
-      {cache && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label>
-            {t('settings.data.limit')}{' '}
-            <select
-              className="min-h-touch bg-sheet p-2"
-              value={cache.limit}
-              onChange={(event) => void update(Number(event.target.value))}
-            >
-              {Array.from(new Set([1, 2, 5, 10, 20, 50, 100, cache.limit]))
-                .sort((a, b) => a - b)
-                .map((n) => (
-                  <option key={n} value={n}>
-                    {n} {t('export.bytes.gb')}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button type="button" className="min-h-touch text-accent" onClick={() => void update(undefined, true)}>
-            {t('settings.data.clear')} · {formatBytes(cache.bytes, t, 1)}
-          </button>
-        </div>
-      )}
-      {failed && (
-        <p role="alert" className="text-error">
-          {t('mobile.editor.saveFailed')}
-        </p>
-      )}
-    </fieldset>
-  );
 }

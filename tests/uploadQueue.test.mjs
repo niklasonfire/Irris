@@ -1070,3 +1070,49 @@ test('after a lost reply a persisted checksum can recover the owned confirmation
   assert.deepEqual(verified, ['c'.repeat(40)]);
   assert.equal(saved.items[0].assetId, 'own');
 });
+
+test('the last unreadable file can be replaced only by verified identical bytes or explicitly excluded without a backup', async () => {
+  for (const recover of [true, false]) {
+    const paths = Array.from({ length: 250 }, (_, n) => String(n));
+    const files = Object.fromEntries(
+      paths.map((path) => [path, { name: path + '.JPG', checksum: Number(path).toString(16).padStart(40, '0') }]),
+    );
+    const card = { card: true, volume: 'SD', tree: 'folder', stage: true, files };
+    const sent = [];
+    const cleanup = [];
+    const queue = createUploadQueue(
+      async (path) => {
+        sent.push(path);
+        return { status: 'uploaded', assetId: path };
+      },
+      {
+        stage: async (path) => {
+          if (path === '249') throw 'source';
+          return files[path === 'elsewhere' ? '249' : path].checksum;
+        },
+        removeCopies: async (job) => cleanup.push(job.items.length),
+      },
+    );
+    await queue.mount([{ volume: 'SD', sources: [card] }]);
+    await queue.add(paths, card);
+    const id = queue.jobs()[0].id;
+    assert.equal(sent.length, 249);
+    assert.deepEqual(cleanup, []);
+    const alternate = { tree: 'backup', card: false, name: 'Phone' };
+    await assert.rejects(queue.replaceSource(id, '249', { path: 'elsewhere', ...files['0'] }, alternate), /changed/);
+    assert.equal(queue.cardSafe('SD'), false);
+    if (recover) {
+      await queue.replaceSource(id, '249', { path: 'elsewhere', ...files['249'] }, alternate);
+      assert.equal(sent.at(-1), 'elsewhere');
+      assert.deepEqual(cleanup, [250]);
+    } else {
+      await queue.exclude(id, '249');
+      assert.equal(queue.jobs()[0].excluded[0].name, '249.JPG');
+      assert.equal(queue.items().length, 249);
+      assert.equal(sent.length, 249);
+      assert.deepEqual(cleanup, [249]);
+    }
+    assert.equal(queue.jobs()[0].id, id);
+    assert.equal(queue.cardSafe('SD'), true);
+  }
+});

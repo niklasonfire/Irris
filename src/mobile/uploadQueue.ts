@@ -1,5 +1,5 @@
 import { v4 as uuid } from 'uuid';
-import type { UploadCard } from './uploadSource';
+import type { UploadCard, UploadSource } from './uploadSource';
 
 type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
@@ -14,7 +14,7 @@ export type TransferOptions = {
   stage?: boolean;
   autoRemove?: boolean;
   mobile?: boolean;
-  files?: Record<string, { name: string; size?: number; checksum?: string }>;
+  files?: Record<string, { name: string; size?: number; checksum?: string; origin?: UploadSource }>;
 };
 
 export type UploadItem = {
@@ -39,6 +39,7 @@ export type Assignment = AlbumTarget & {
 export type UploadJob = TransferOptions & {
   album?: Assignment;
   further?: Assignment[];
+  excluded?: { path: string; name: string }[];
   cleanup?: 'requested' | 'failed' | 'done';
   id: string;
   created: number;
@@ -171,8 +172,11 @@ export function needsCopy(job: UploadJob) {
   );
 }
 
-export function needsCard(job: UploadJob) {
-  return !!job.card && job.items.some((item) => !confirmed(item) && !copied(item));
+export function needsCard(job: UploadJob, volume?: string) {
+  return job.items.some((item) => {
+    const source = job.files?.[item.path]?.origin ?? job;
+    return source.card && (!volume || source.volume === volume) && !confirmed(item) && !copied(item);
+  });
 }
 
 export function createUploadQueue(upload: Upload, options: Options = {}) {
@@ -380,7 +384,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         // stay open but never prevent verified siblings from being sent.
         const job = jobs.find((job) => {
           if (
-            needsCard(job) &&
+            needsCard(job, job.volume) &&
             job.volume &&
             (!cards || access(job)) &&
             !job.stage &&
@@ -573,7 +577,7 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     },
     access,
     cardSafe(volume?: string) {
-      return !storageError && !jobs.some((job) => job.volume === volume && needsCard(job));
+      return !storageError && !jobs.some((job) => needsCard(job, volume));
     },
     get cards() {
       return cards;
@@ -665,6 +669,49 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         items: job.items.map((row) =>
           row.status === 'failed' && (!reason || row.error === reason) ? requeue(row) : row,
         ),
+      });
+    },
+    async replaceSource(
+      id: string,
+      path: string,
+      replacement: { path: string; name: string; checksum?: string; size?: number },
+      origin: UploadSource,
+    ) {
+      const job = jobs.find((entry) => entry.id === id);
+      const item = job?.items.find((row) => row.path === path && row.status === 'failed');
+      const checksum = job?.files?.[path]?.checksum;
+      if (
+        !job ||
+        !item ||
+        !checksum ||
+        replacement.checksum !== checksum ||
+        !replacement.path ||
+        job.items.some((row) => row !== item && row.path === replacement.path)
+      )
+        throw Error('changed');
+      const files = { ...job.files };
+      delete files[path];
+      files[replacement.path] = { ...replacement, origin };
+      const remap = (album: Assignment) => ({
+        ...album,
+        paths: album.paths?.map((key) => (key === path ? replacement.path : key)),
+      });
+      await configure(id, {
+        files,
+        items: job.items.map((row) => (row === item ? { path: replacement.path, status: 'queued' } : row)),
+        album: job.album && remap(job.album),
+        further: job.further?.map(remap),
+      });
+      if (storageError) throw Error('storage');
+    },
+    exclude(id: string, path: string) {
+      const job = jobs.find((entry) => entry.id === id);
+      const item = job?.items.find((row) => row.path === path && row.status === 'failed');
+      if (!job || !item || item.copy || !['permission', 'source', 'missing-copy', 'changed'].includes(item.error ?? ''))
+        return;
+      return configure(id, {
+        items: job.items.filter((row) => row !== item),
+        excluded: [...(job.excluded ?? []), { path, name: job.files?.[path]?.name ?? path }],
       });
     },
     retry(id: string, path: string) {

@@ -1560,3 +1560,24 @@ test('a rejected queued favorite remains visible when its photo is gone from the
   await page.getByRole('button', { name: 'b.jpg', exact: true }).waitFor({ state: 'hidden' });
   await page.getByRole('alert').filter({ hasText: 'b.jpg' }).waitFor();
 });
+
+test('unrecognizable photo blocks writes until retry decodes a real image', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.corrupt = true;
+  });
+  await dialog.getByAltText('b.jpg').waitFor();
+  await swipePhoto(page, -100);
+  await dialog.getByRole('alert').filter({ hasText: 'Photo unavailable' }).waitFor();
+  for (const name of ['Rate', 'Favorite', 'More']) {
+    assert.equal(await dialog.getByRole('button', { name, exact: true, disabled: false }).count(), 0);
+  }
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), []);
+  await page.evaluate(() => {
+    window.corrupt = false;
+  });
+  await dialog.getByRole('button', { name: /retry/i }).click();
+  await dialog.getByAltText('c.jpg').waitFor();
+  await dialog.getByRole('button', { name: 'Favorite' }).click();
+  await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['c']);
+});

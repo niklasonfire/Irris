@@ -15,7 +15,18 @@ import { fitPreview, fitView, limitPreviewPan, setPreviewAspect } from './editor
 import { isRating, useRatings } from './useRatings';
 import type { Review } from './ImmichRating';
 import { ImmichActions, type PinStatus } from './ImmichActions';
-import { Layers, ArrowLeft, LoaderCircle, Info, X, Cloud, Smartphone, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  Layers,
+  ArrowLeft,
+  LoaderCircle,
+  Info,
+  X,
+  Cloud,
+  Smartphone,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   useEffectEvent,
   useEffect,
@@ -263,12 +274,13 @@ function useImage(
   preview: boolean,
   offline?: boolean,
   source: 'device' | 'saved' | 'cloud' = 'cloud',
+  retry = 0,
 ) {
   const { id, version } = photo ?? {};
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
     if (!id || version === undefined) return;
-    let refresh = false;
+    let refresh = retry > 0;
     const load = () =>
       acquireThumbnail({ scope, assetId: id, version, preview, offline, refresh, device: source === 'device' });
     let request = load();
@@ -323,7 +335,7 @@ function useImage(
     }
     void display();
     return stop;
-  }, [scope, id, version, preview, source, offline]);
+  }, [scope, id, version, preview, source, offline, retry]);
   return id ? src : undefined;
 }
 
@@ -678,19 +690,29 @@ function PhotoView({
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
-  const devicePreview = useDevicePreview(local?.device);
+  const [retry, setRetry] = useState(0);
+  const devicePreview = useImage('', local?.device, true, undefined, 'device', retry);
+  const deviceThumbnail = useDeviceImage(candidate?.device);
   const remote = !local || (local.device && devicePreview === null) ? target : undefined;
   const [brokenThumbnail, setBrokenThumbnail] = useState<string>();
   const localThumbnail = candidate?.thumbnailPath === brokenThumbnail ? undefined : candidate?.thumbnailPath;
-  const cloudThumbnail = useImage(scope, openedWithSavedFrame || localThumbnail ? undefined : remote, false, offline);
+  const cloudThumbnail = useImage(
+    scope,
+    openedWithSavedFrame || localThumbnail ? undefined : remote,
+    false,
+    offline,
+    'cloud',
+    retry,
+  );
   const cloudPreview = useImage(
     scope,
     remote,
     true,
     openedWithSavedFrame ? undefined : offline,
     openedWithSavedFrame ? 'saved' : 'cloud',
+    retry,
   );
-  const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : cloudThumbnail;
+  const thumbnail = localThumbnail ? convertFileSrc(localThumbnail) : (deviceThumbnail ?? cloudThumbnail);
   const preview =
     local?.editUrl ?? (local?.previewPath ? convertFileSrc(local.previewPath) : (devicePreview ?? cloudPreview));
   const displayName =
@@ -711,7 +733,7 @@ function PhotoView({
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
   const missing =
     (previewState.failed && (openedWithSavedFrame || thumbnailState.failed)) ||
-    (!target && (!local || devicePreview === null));
+    (!target && (!local || devicePreview === null) && (!thumbnail || thumbnailState.failed));
   // Give fast metadata reads a chance to join the same paint as a cached
   // thumbnail. Never hold the photo for a slow or unavailable server.
   const [actionsReady, setActionsReady] = useState(false);
@@ -942,7 +964,11 @@ function PhotoView({
             style={imageStyle}
             data-ready={previewState.ready}
             src={fallbackImage}
-            alt={savedFrame || (thumbnailState.ready && previewState.failed) ? displayName : ''}
+            alt={
+              savedFrame || (thumbnailState.ready && !previewState.ready && (previewState.failed || !local))
+                ? displayName
+                : ''
+            }
             onLoad={({ currentTarget }) => {
               const aspect = setPreviewAspect(currentTarget);
               if (!thumbnail || thumbnailState.failed) return;
@@ -981,11 +1007,29 @@ function PhotoView({
                 : 'grid h-full place-items-center overflow-auto px-6 text-center text-sm'
             }
           >
-            <p role="alert">{t(savedFrame ? 'mobile.savedPreviewUnavailable' : 'mobile.remoteUnavailable')}</p>
+            <div>
+              <p role="alert">{t(savedFrame ? 'mobile.savedPreviewUnavailable' : 'mobile.remoteUnavailable')}</p>
+              {!savedFrame && (
+                <button
+                  className="min-h-touch px-gutter text-accent"
+                  onClick={() => {
+                    setBrokenLocal(undefined);
+                    setBrokenThumbnail(undefined);
+                    if (visit && !isDevicePath(visit.path) && !visit.device)
+                      void invoke('update_thumbnail_queue', { paths: [visit.path] }).catch(() =>
+                        setBrokenLocal(visit.path),
+                      );
+                    setRetry((n) => n + 1);
+                  }}
+                >
+                  {t('ui.errors.retry')}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
-      <div inert={!!original || downloading} className="viewer-header" onPointerDown={handlers.onPointerDown}>
+      <div inert={editorOpen || downloading || info} className="viewer-header" onPointerDown={handlers.onPointerDown}>
         <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
@@ -1132,8 +1176,8 @@ function PhotoView({
       {!editorOpen && (
         <div
           className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
-          inert={downloading || info || leaving}
-          aria-disabled={leaving}
+          inert={downloading || info || leaving || !ready}
+          aria-disabled={leaving || !ready}
         >
           {stack && !review.active && (
             <div className="flex w-[min(96vw,32rem)] min-h-0 flex-col items-center gap-2 overflow-y-auto p-2">

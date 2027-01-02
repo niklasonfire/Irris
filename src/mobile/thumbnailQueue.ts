@@ -153,7 +153,11 @@ async function download(key: string, job: Job) {
 export function acquireThumbnail(options: ThumbnailRequest, priority: Priority = 'visible') {
   const key = thumbnailKey(options);
   const cache = options.preview ? previews : thumbnails;
-  if (options.refresh) previews.delete(key);
+  if (options.refresh) {
+    const old = cache.get(key);
+    if (old && !options.preview) thumbnailBytes -= old.size;
+    cache.delete(key);
+  }
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);

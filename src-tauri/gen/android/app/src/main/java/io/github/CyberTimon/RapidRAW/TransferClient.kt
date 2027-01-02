@@ -55,6 +55,13 @@ internal fun File.digest(): String {
   return hash.digest().digestText()
 }
 
+// Never send the fingerprint of an Android-redacted stream. A lost
+// acknowledgement can be checked without reopening a verified original.
+internal fun mayCheckOriginal(path: String, recovering: Boolean, readable: () -> Boolean): Boolean {
+  if (!path.startsWith("device:")) return true
+  return path.split(':',limit=4).getOrNull(2) == "true" && (recovering || readable())
+}
+
 internal class TransferClient(
   private val app: Context,
   private val session: JSONObject,
@@ -180,6 +187,8 @@ internal class TransferClient(
 
   fun upload(row: JSONObject, staged: File?, progress: (Int) -> Unit): Pair<String, String> {
     val path = row.getString("path")
+    if (!mayCheckOriginal(path,row.optBoolean("verifyFirst")) { DeviceAlbums(app).canReadOriginal(path) })
+      throw TransferError("permission")
     val checksum = job.digest(path)
     // The card might already be disconnected after a lost reply.
     lookup(checksum)?.let { return "existing" to it }

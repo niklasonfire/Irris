@@ -15,4 +15,14 @@ class TransferReplyTest {
       assertEquals("unconfirmed",error.reason)
     }
   }
+
+  @Test fun redactedFingerprintsNeverReachDuplicateLookupEvenOnRetry() {
+    val redacted = "device:42:false:1:123:800"
+    val original = "device:42:true:1:123:800"
+    assertEquals(false,mayCheckOriginal(redacted,false) { true })
+    assertEquals(false,mayCheckOriginal(redacted,true) { true })
+    assertEquals(false,mayCheckOriginal(original,false) { false })
+    assertEquals(true,mayCheckOriginal(original,true) { error("must not reopen") })
+    assertEquals(true,mayCheckOriginal("source:card",true) { error("must not reopen") })
+  }
 }

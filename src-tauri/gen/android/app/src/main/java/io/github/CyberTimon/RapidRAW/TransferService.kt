@@ -248,6 +248,7 @@ internal class TransferWorker(private val app: Context) {
               .put("retryAt", System.currentTimeMillis() + (15000L shl attempts))
           }
           else -> {
+            if (reason == "permission") it.remove("verifyFirst")
             if (reason == "missing-copy") {
               it.remove("copy")
               it.remove("verifyFirst")

@@ -216,6 +216,11 @@ pub async fn mobile_immich_upload_original(
     checksum: Option<String>,
 ) -> Result<Uploaded> {
     active_session(&scope)?.ok_or("offline")?;
+    // The MediaStore version records original access at hashing time.
+    // Reject redacted bytes before even a duplicate lookup sends the digest.
+    if path.starts_with("device:") && path.split(':').nth(2) != Some("true") {
+        return Err("permission");
+    }
     let (cancel, canceled) = oneshot::channel();
     REQUESTS.lock().await.insert(request_id.clone(), cancel);
     let transfer = async {
@@ -246,10 +251,6 @@ pub async fn mobile_immich_upload_original(
             staged_checksum = Some(digest);
             file
         } else if path.starts_with("device:") {
-            // The version includes original access. Never upload a redacted replacement.
-            if path.split(':').nth(2) != Some("true") {
-                return Err("permission");
-            }
             let cache = app_handle.path().app_cache_dir().map_err(|_| STORAGE)?;
             staging = tempfile::tempdir_in(cache).map_err(|_| STORAGE)?;
             app_handle

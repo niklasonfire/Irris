@@ -147,6 +147,12 @@ internal class DeviceAlbums(private val host: Context) {
       "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
   }
 
+  fun canReadOriginal(path: String): Boolean {
+    val parts = path.split(':', limit = 3)
+    return parts.size == 3 && parts[0] == "device" && access() != "denied" && originals() &&
+      runCatching { revision(parts[1]) == parts[2] }.getOrDefault(false)
+  }
+
   private fun revision(id: String): String {
     val columns = mutableListOf(Media.DATE_MODIFIED, Media.SIZE)
     if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)

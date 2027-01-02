@@ -5,13 +5,22 @@ const { chromium } = require('playwright');
 
 // Only replace Android IPC. The real gallery, editor, tools and gesture handlers run in the browser.
 function installBackend({ width, height, aiProvider }) {
+  const callbacks = new Map();
+  const events = new Map();
+  const image = document.createElement('canvas');
+  image.width = width;
+  image.height = height;
+  const ctx = image.getContext('2d');
+  ctx.fillStyle = 'silver';
+  ctx.fillRect(0,0,width,height);
+  const preview = image.toDataURL('image/jpeg');
   let callback = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
     plugins: { os: { platform: 'android' } },
-    transformCallback: () => ++callback,
+    transformCallback(handler) { callbacks.set(++callback,handler); return callback; },
     unregisterCallback() {},
-    convertFileSrc: (s) => s,
+    convertFileSrc: (s) => s === '/preview' ? preview : s,
     async invoke(command, args) {
       switch (command) {
         case 'mobile_immich_profile':
@@ -51,7 +60,11 @@ function installBackend({ width, height, aiProvider }) {
           const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg'));
           return args.isInteractive ? new Blob([new ArrayBuffer(24), jpeg]).arrayBuffer() : jpeg.arrayBuffer();
         }
+        case 'update_thumbnail_queue':
+          for (const path of args.paths) events.get('thumbnail-generated')?.({payload:{path,thumbnailPath:'/preview',previewPath:'/preview'}});
+          return;
         case 'plugin:event|listen':
+          events.set(args.event,callbacks.get(args.handler));
           return args.handler;
         default:
           return [];
@@ -94,7 +107,7 @@ for (const [width, height, bottom, scale] of [
     const middle = centerY(galleryNavBox);
     assert.equal(centerY(await edit.boundingBox()), middle);
     await edit.click();
-    await button('Tools').waitFor();
+    await page.getByRole('button', { name: 'Export', disabled:false }).waitFor();
     assert.deepEqual(await navigation.filter({ has: button('Tools') }).boundingBox(), galleryNavBox);
     await button('Tools').click();
     await button('Exposure').click();
@@ -888,7 +901,7 @@ test('photo title and back target stay aligned from viewer to editor', async (t)
   const close = await viewer.getByRole('button', { name: 'Close' }).boundingBox();
   await button('Edit Image').click();
   const editor = page.getByRole('dialog', { name: 'Edit Image' });
-  await button('Tools').waitFor();
+  await editor.getByRole('button', { name:'Export',disabled:false }).waitFor();
   assert.deepEqual(await title(editor), before);
   assert.deepEqual(await editor.getByRole('button', { name: 'Close' }).boundingBox(), close);
 });

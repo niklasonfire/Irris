@@ -690,18 +690,18 @@ function PhotoInfo({
           <MatchInfo item={item} scope={scope} />
           <div className="flex items-center gap-3 border-b border-line py-4">
             <Source className="shrink-0" size={22} />
-            <div>
-              {t(local ? 'mobile.photoInfo.device' : 'mobile.photoInfo.cloud')}
-              <div className="text-sm text-muted">
+            <dl>
+              <dt>{t(local ? 'mobile.photoInfo.device' : 'mobile.photoInfo.cloud')}</dt>
+              <dd className="text-sm text-muted">
                 {name}
                 {!!photo.width && !!photo.height && ' · ' + photo.width + ' × ' + photo.height}
-              </div>
+              </dd>
               {date && Number.isFinite(date.getTime()) && (
-                <div className="text-sm text-muted">
+                <dd className="text-sm text-muted">
                   {date.toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}
-                </div>
+                </dd>
               )}
-            </div>
+            </dl>
           </div>
           {versions && (
             <button className="flex min-h-touch w-full items-center gap-3 text-start" onClick={versions}>
@@ -1376,6 +1376,7 @@ function PhotoView({
     >
       <div
         inert={editorOpen || !!picker}
+        aria-hidden={editorOpen || !!picker}
         className="viewer-area"
         {...handlers}
         onContextMenu={edited ? (event) => event.preventDefault() : undefined}
@@ -1509,6 +1510,7 @@ function PhotoView({
       </div>
       <div
         inert={editorOpen || downloading || info || !!picker}
+        aria-hidden={editorOpen || !!picker}
         className="viewer-header"
         onPointerDown={handlers.onPointerDown}
       >

@@ -58,7 +58,7 @@ export function hasThumbnail(options: ThumbnailRequest) {
   return thumbnails.has(thumbnailKey(options));
 }
 
-const priorities = { visible: 0, ahead: 1, behind: 2, idle: 3 };
+const priorities = { visible: 0, neighbor: 1, ahead: 2, behind: 3, idle: 4 };
 type Priority = keyof typeof priorities;
 
 interface Job {

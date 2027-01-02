@@ -489,10 +489,14 @@ pub async fn mobile_device_image(
     documents: State<'_, Documents>,
     id: String,
     preview: bool,
+    detail: Option<bool>,
 ) -> Result<String, String> {
     documents
         .handle
-        .run_mobile_plugin_async("deviceImage", json!({"id": id, "preview": preview}))
+        .run_mobile_plugin_async(
+            "deviceImage",
+            json!({"id": id, "preview": preview, "detail": detail.unwrap_or(false)}),
+        )
         .await
         .map_err(|e| e.to_string())
 }

@@ -354,6 +354,8 @@ pub(super) async fn open(
     choice: Option<&str>,
     pin: Option<(&Photo, &str)>,
     restore: Option<&stack::Choice>,
+    allow_metered: bool,
+    detail: bool,
     mut progress: impl FnMut(OpenProgress),
 ) -> Result<Open> {
     let original = if let Some(selected) = restore {
@@ -381,6 +383,9 @@ pub(super) async fn open(
             Source::Original(original) => original,
         }
     };
+    if detail && (original.asset_id != cover || pin.is_some() || restore.is_some()) {
+        return Err("invalid");
+    }
     let _guard = original.lock().await;
     let client = active_session(scope)?;
     if !offline::complete(app, scope, &original)? {
@@ -399,6 +404,9 @@ pub(super) async fn open(
             checksum: source.checksum,
             original_path: source.original_path,
         };
+        if !allow_metered && !super::idle::wifi(app).await {
+            return Err("metered");
+        }
         // A cache hit never enters the transfer phase. Signal a download even
         // while waiting for headers, before a byte count is available.
         progress(OpenProgress::Download { percent: None });
@@ -445,6 +453,12 @@ pub(super) async fn open(
         },
     )?;
     offline::record(app, scope, &original)?;
+    if detail {
+        return Ok(Open::Editor {
+            original,
+            offline: client.is_none(),
+        });
+    }
     let offline = match original
         .reconcile_metadata(scope, true, pin.is_none())
         .await
@@ -476,6 +490,10 @@ pub(super) async fn open(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Selection {
+    #[serde(default)]
+    allow_metered: bool,
+    #[serde(default)]
+    detail: bool,
     asset_id: String,
     source_id: Option<String>,
     pin: Option<Photo>,
@@ -492,6 +510,8 @@ pub async fn mobile_immich_open(
     progress: Channel<OpenProgress>,
 ) -> Result<Open> {
     let Selection {
+        allow_metered,
+        detail,
         asset_id,
         source_id,
         pin,
@@ -509,7 +529,7 @@ pub async fn mobile_immich_open(
     };
     let result = tokio::select! {
         _ = canceled => Err("canceled"),
-        result = open(&app_handle, &scope, &asset_id, source_id.as_deref(), pin.as_ref().map(|photo| (photo, album_id.as_deref().unwrap_or_default())), restore.as_ref(), report) => result,
+        result = open(&app_handle, &scope, &asset_id, source_id.as_deref(), pin.as_ref().map(|photo| (photo, album_id.as_deref().unwrap_or_default())), restore.as_ref(), allow_metered, detail, report) => result,
     };
     REQUESTS.lock().await.remove(&request_id);
     active_session(&scope)?;

@@ -1,3 +1,4 @@
+import { useOriginalDownload } from './originalDownload';
 import type { SelectionTools } from './SelectionTools';
 import type { ImageFile } from '@rapidraw/types/library';
 import { captureMoment } from '@rapidraw/utils/exif';
@@ -262,7 +263,7 @@ function WarmPreview({
     if (!id || version === undefined) return;
     return acquireThumbnail(
       { scope: device ? '' : scope, assetId: id, version, preview: true, device, offline },
-      'ahead',
+      'neighbor',
     ).release;
   }, [scope, id, version, offline, device, path, isLocal]);
   return null;
@@ -825,6 +826,7 @@ function PhotoView({
   function setMessage(text: string, role: 'status' | 'alert' = 'alert') {
     setNotice(text ? { text, role } : undefined);
   }
+  const download = useOriginalDownload();
   const editorOpen = !!visit?.editor || !!original || operation?.action === 'edit';
   const downloading = !!operation || !!plan;
   const request = useRef<string | null>(null);
@@ -869,7 +871,7 @@ function PhotoView({
         await invoke('mobile_immich_cache', { scope });
         return;
       }
-      const result = await invoke<Original | { choices: Choice[] }>('mobile_immich_open', {
+      const result = await download.open<Original | { choices: Choice[] }>(displayName, {
         scope,
         selection: { assetId: photo.id, sourceId, restore, pin: action === 'pin' ? photo : undefined },
         requestId,
@@ -887,7 +889,7 @@ function PhotoView({
         if (restore) void persist(result.assetId);
       }
     } catch (reason) {
-      if (request.current === requestId) setMessage(error(reason, restore?.sourceId));
+      if (request.current === requestId && reason !== 'canceled') setMessage(error(reason, restore?.sourceId));
     } finally {
       if (request.current === requestId) {
         request.current = null;
@@ -915,6 +917,70 @@ function PhotoView({
     else if (y > 0) dismiss();
     else if (!leaving) setInfo(true);
   });
+  const [detail, setDetail] = useState<string>();
+  const requestOriginal = useEffectEvent(download.open<Original>);
+  const deviceId = local?.device?.id;
+  const path = local?.path;
+  const detailAllowed =
+    ready && zoomed && !editorOpen && !leaving && !local?.editUrl && !savedFrame && !item?.local?.is_edited;
+  const remoteId = target?.id;
+  useEffect(() => {
+    if (!detailAllowed || document.hidden) return;
+    const image = dialog.current?.querySelector<HTMLImageElement>('.viewer-area img[alt]:not([alt=""])');
+    if (
+      !image ||
+      Math.max(image.naturalWidth, image.naturalHeight) >= Math.max(photo.width || Infinity, photo.height || Infinity)
+    )
+      return;
+    const abort = new AbortController();
+    const requestId = uuid();
+    let url: string | undefined;
+    let fetching = false;
+    async function load() {
+      if (deviceId) {
+        const bytes = await invoke<string>('mobile_device_image', { id: deviceId, preview: true, detail: true });
+        if (!abort.signal.aborted) setDetail('data:image/jpeg;base64,' + bytes);
+        return;
+      }
+      let file = path;
+      if (!file && remoteId) {
+        fetching = true;
+        const result = await requestOriginal(
+          photo.originalFileName,
+          {
+            scope,
+            requestId,
+            progress: new Channel<OpenProgress>(),
+            selection: { assetId: remoteId, sourceId: remoteId, detail: true },
+          },
+          abort.signal,
+        );
+        fetching = false;
+        if (result.assetId !== remoteId || abort.signal.aborted) return;
+        file = result.path;
+      }
+      if (!file) return;
+      const bytes = await invoke<ArrayBuffer>('generate_preview_for_path', { path: file, jsAdjustments: {} });
+      if (abort.signal.aborted) return;
+      url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+      setDetail(url);
+    }
+    function stop() {
+      if (fetching) void invoke('mobile_immich_cancel', { requestId });
+      abort.abort();
+      if (url) URL.revokeObjectURL(url);
+      setDetail(undefined);
+    }
+    const visibility = () => {
+      if (document.hidden) stop();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void load().catch(() => {}); // Leave the decoded preview in place if more detail isn't available.
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      stop();
+    };
+  }, [scope, deviceId, path, remoteId, detailAllowed, photo.width, photo.height, photo.originalFileName]);
   function dismiss() {
     if (more) setMore(false);
     else if (loadingStack) {
@@ -997,6 +1063,16 @@ function PhotoView({
               if (local && !remote) setBrokenLocal(local.path);
               else previewState.onError();
             }}
+          />
+        )}
+        {detailAllowed && detail && (
+          <img
+            className="viewer-image"
+            src={detail}
+            alt=""
+            style={imageStyle}
+            onLoad={(e) => setPreviewAspect(e.currentTarget)}
+            onError={() => setDetail(undefined)}
           />
         )}
         {missing && (
@@ -1108,6 +1184,7 @@ function PhotoView({
             }}
           />
         ))}
+      {download.dialog}
       {conflict && (
         <ImmichConflict
           scope={scope}

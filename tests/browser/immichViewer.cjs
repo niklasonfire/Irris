@@ -42,7 +42,12 @@ function installBackend(offline = false) {
           return {
             items: items
               .filter((photo) => photo.id !== window.removedId)
-              .map((photo) => ({ ...photo, favorite: window.cachedFavorite, rating: window.cachedRating })),
+              .map((photo) => ({
+                ...photo,
+                ...(window.metered && { width: 4000, height: 3000 }),
+                favorite: window.cachedFavorite,
+                rating: window.cachedRating,
+              })),
             scope: window.testScope ?? 'photos',
             more: false,
             userName: 'test',
@@ -145,6 +150,7 @@ function installBackend(offline = false) {
         case 'mobile_immich_pin_status':
           return new Promise((resolve, reject) => window.pending.push({ id: args.photo.id, resolve, reject }));
         case 'mobile_immich_open':
+          if (window.metered && !args.selection.allowMetered) throw 'metered';
           const assetId = args.selection.sourceId ?? args.selection.assetId;
           window.actions.push([command, assetId]);
           if (window.cachedOriginal) return { path: '/photos/b.jpg', assetId: 'b', offline: true };
@@ -1580,4 +1586,16 @@ test('unrecognizable photo blocks writes until retry decodes a real image', asyn
   await dialog.getByRole('button', { name: 'Favorite' }).click();
   await dialog.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => [...window.favorites]), ['c']);
+});
+
+test('declining a metered original keeps the zoomed preview and downloads no bytes', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.metered = true;
+  });
+  await dialog.getByAltText('b.jpg').waitFor();
+  await dialog.getByRole('button', { name: 'Zoom In' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  assert.deepEqual(await page.evaluate(() => window.actions), []);
+  await dialog.getByRole('button', { name: 'Reset Zoom' }).waitFor();
+  assert.deepEqual(await dialog.evaluate(visiblePixel), [0, 128, 0]);
 });

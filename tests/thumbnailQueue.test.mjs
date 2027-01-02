@@ -94,3 +94,22 @@ test('device and Immich previews share five slots without displacing gallery thu
   await load('a');
   assert.deepEqual(started, ['tile', 'a', 'b', 'c', 'd', 'e', 'local:device', 'a']);
 });
+
+test('visible photos and their adjacent previews take precedence over speculative and idle tiles', async (t) => {
+  const { started, finish } = backend(t);
+  const items = [
+    acquireThumbnail(image('idle'), 'idle'),
+    acquireThumbnail(image('behind'), 'behind'),
+    acquireThumbnail(image('ahead'), 'ahead'),
+    acquireThumbnail({ ...image('next'), preview: true }, 'neighbor'),
+    acquireThumbnail(image('visible')),
+  ];
+  await tick();
+  assert.deepEqual(started, ['visible', 'next', 'ahead', 'behind']);
+  for (let i = 0; i < 5; i++) {
+    finish();
+    await tick();
+  }
+  await Promise.all(items.map((item) => item.promise));
+  assert.equal(started.at(-1), 'idle');
+});

@@ -1,5 +1,9 @@
 {
   "mobile": {
+    "viewer": {
+      "metered": "Original über mobile Daten laden?",
+      "download": "Original laden"
+    },
     "photoInfo": {
       "title": "Fotoinfos",
       "device": "Vorschau auf dem Gerät",

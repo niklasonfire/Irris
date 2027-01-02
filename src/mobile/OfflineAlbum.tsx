@@ -1,3 +1,4 @@
+import { useOriginalDownload } from './originalDownload';
 import { v4 as uuid } from 'uuid';
 import { ActionMenu } from './ImmichActionUI';
 import { connectionError } from './ImmichLibrary';
@@ -101,6 +102,7 @@ type Choice = { choices: Photo[]; select: (id: string) => void };
 
 export function OfflineAlbum({ scope, album, saved, offline, refresh, selection }: Props) {
   const { t } = useTranslation();
+  const original = useOriginalDownload();
   const [progress, setProgress] = useState<string>();
   const [plan, setPlan] = useState<Plan>();
   const [choice, setChoice] = useState<Choice>();
@@ -225,16 +227,20 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh, selection 
           setProgress(value.percent === null ? caption : caption + ' · ' + value.percent + '%');
       };
       try {
-        const result = await invoke<{ choices?: Photo[]; assetId: string }>('mobile_immich_open', {
-          scope,
-          selection: { albumId, assetId: photo.id, sourceId, pin: photo },
-          requestId,
-          progress,
-        });
+        const result = await original.open<{ choices?: Photo[]; assetId: string }>(
+          photo.originalFileName,
+          {
+            scope,
+            selection: { albumId, assetId: photo.id, sourceId, pin: photo },
+            requestId,
+            progress,
+          },
+          signal,
+        );
         if (result.choices) throw new Error();
         finished++;
       } catch (reason) {
-        if (signal.aborted) break;
+        if (signal.aborted || reason === 'canceled') break;
         setErrors((prev) => [...prev, photo.originalFileName + ' · ' + message(reason)]);
         if (reason === 'offline' || reason === 'storage' || reason === 'unauthorized') break;
       } finally {
@@ -270,6 +276,7 @@ export function OfflineAlbum({ scope, album, saved, offline, refresh, selection 
   const button = 'min-h-touch px-3 text-accent';
   return (
     <div className="max-h-[33dvh] shrink-0 overflow-y-auto px-3 text-sm break-words">
+      {original.dialog}
       {progress ? (
         <>
           <div className="flex items-center justify-between gap-2">

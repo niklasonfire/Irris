@@ -169,7 +169,7 @@ internal class DeviceAlbums(private val host: Context) {
         val preview = args.getBoolean("preview")
         val bitmap = if (!preview && Build.VERSION.SDK_INT >= 29) {
           resolver.loadThumbnail(source, Size(384, 384), null)
-        } else decode(source, if (preview) 2048 else 384)
+        } else decode(source, if (args.optBoolean("detail")) 3072 else if (preview) 2048 else 384)
         try {
           val output = ByteArrayOutputStream()
           check(bitmap.compress(Bitmap.CompressFormat.JPEG, if (preview) 90 else 78, output))

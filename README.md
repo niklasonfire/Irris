@@ -43,6 +43,20 @@ npm run android:dev
 
 Connect an ARM64 Android device with USB debugging enabled for development. For a signed release, create the ignored file `src-tauri/gen/android/keystore.properties` locally. Set `storeFile` to the absolute path of the keystore, `keyAlias` to its signing alias and `password` to the shared key and store password. Run `npm run android:build`. The output is under `src-tauri/gen/android/app/build/outputs/apk/universal/release/`.
 
+### Immich OAuth on Android
+
+In the identity provider's client for Immich, add the exact redirect URI
+`io.github.cybertimon.rapidraw://oauth/callback` alongside any existing
+redirects. Keep the existing Immich app and web URIs. The provider must
+allow custom schemes and S256 PKCE. The built-in Immich mobile redirect
+for its own app cannot return a login to Irris.
+
+Enable OAuth in [Immich's administration settings](https://docs.immich.app/administration/oauth/).
+After entering the server address in Irris, use **Continue** to see its
+available login methods. The browser returns to the pending Irris sign-in.
+Cancelling or closing Irris during sign-in leaves the previous account
+active. Reopen Irris and start a fresh sign-in after a process restart.
+
 ## How the core is integrated
 
 [RapidRAW by Timon Käch and contributors](https://github.com/CyberTimon/RapidRAW) currently ships its renderer and sidecar code inside its Tauri application. The selected revision has no standalone core crate. This project supplies a build adapter.
@@ -57,17 +71,3 @@ For a core upgrade, check out the desired upstream commit in the submodule and s
 ## License
 
 GNU Affero General Public License v3.0. See [LICENSE](LICENSE). The RapidRAW engine, shared components, Android scaffolding and associated assets originate from RapidRAW. The mobile interface, Immich integration and Android adaptations are maintained in this repository. Bundled third-party components retain their respective licenses.
-
-### Immich OAuth on Android
-
-In the identity provider's client for Immich, add the exact redirect URI
-`io.github.cybertimon.rapidraw://oauth/callback` alongside any existing
-redirects. Keep the existing Immich app and web URIs. The provider must
-allow custom schemes and S256 PKCE. The built-in Immich mobile redirect
-for its own app cannot return a login to Irris.
-
-Enable OAuth in [Immich's administration settings](https://docs.immich.app/administration/oauth/).
-After entering the server address in Irris, use **Continue** to see its
-available login methods. The browser returns to the pending Irris sign-in.
-Cancelling or closing Irris during sign-in leaves the previous account
-active. Reopen Irris and start a fresh sign-in after a process restart.

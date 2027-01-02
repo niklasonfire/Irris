@@ -33,6 +33,11 @@ internal fun JSONObject.available() = !optBoolean("paused") && !optBoolean("canc
 internal fun JSONObject.due() = !confirmed() && optString("status") != "failed" &&
   optLong("retryAt") <= System.currentTimeMillis()
 
+internal fun JSONObject.retryLater() {
+  val attempts = optInt("attempts").coerceIn(0, 8) + 1
+  put("attempts", attempts).put("retryAt", System.currentTimeMillis() + (15000L shl attempts))
+}
+
 internal object TransferRunner {
   private const val ID = 5101
   private const val CHANNEL = "irris-transfers"
@@ -243,9 +248,7 @@ internal class TransferWorker(private val app: Context) {
         when (reason) {
           "wifi", "interrupted" -> it.put("status","queued")
           "offline" -> {
-            val attempts = (it.optInt("attempts") + 1).coerceAtMost(9)
-            it.put("status","queued").put("attempts",attempts)
-              .put("retryAt", System.currentTimeMillis() + (15000L shl attempts))
+            it.put("status","queued").retryLater()
           }
           else -> {
             if (reason == "permission") it.remove("verifyFirst")

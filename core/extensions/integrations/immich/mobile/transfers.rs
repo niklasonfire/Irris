@@ -4,15 +4,20 @@ use super::{AppHandle, STORAGE, Value, active_session, json};
 use crate::platform::documents::Documents;
 use tauri::Manager;
 
+#[derive(serde::Serialize)]
+pub(super) struct TransferSession<'a> {
+    pub server: &'a str,
+    pub token: &'a str,
+    pub user: &'a str,
+    pub scope: &'a str,
+}
+
 pub(super) async fn transfer_session(
     app: &AppHandle,
-    credentials: Option<(&str, &str, &str, &str)>,
+    credentials: Option<TransferSession<'_>>,
 ) -> Result<(), &'static str> {
-    let binding = credentials.map(|(server, token, user, scope)| {
-        json!({"server":server,"token":token,"user":user,"scope":scope})
-    });
     app.state::<Documents>()
-        .transfer(json!({"session":binding}))
+        .transfer(json!({"session":credentials}))
         .await
         .map(|_| ())
         .map_err(|_| STORAGE)

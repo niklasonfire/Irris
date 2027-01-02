@@ -111,10 +111,7 @@ internal class TransferAlbums(
       when (reason) {
         "unauthorized" -> { TransferStore.expire(app,session); throw e }
         "interrupted", "wifi" -> return
-        "offline" -> commit {
-          val attempts = (it.optInt("attempts") + 1).coerceAtMost(9)
-          it.put("attempts",attempts).put("retryAt",System.currentTimeMillis() + (15000L shl attempts))
-        }
+        "offline" -> commit { it.retryLater() }
         else -> commit { it.put("error",reason).put("remaining",JSONArray(album.pending(job))) }
       }
     }

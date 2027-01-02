@@ -384,12 +384,12 @@ pub async fn mobile_immich_connect(
                 }
                 transfers::transfer_session(
                     &app_handle,
-                    Some((
-                        &credentials.server_url,
-                        &credentials.token,
-                        &account.user_id,
-                        &account.scope,
-                    )),
+                    Some(transfers::TransferSession {
+                        server: &credentials.server_url,
+                        token: &credentials.token,
+                        user: &account.user_id,
+                        scope: &account.scope,
+                    }),
                 )
                 .await?;
                 if credentials.account.as_ref() != Some(&account) {

@@ -1,6 +1,7 @@
 {
   "mobile": {
     "viewer": {
+      "edited": "Edited",
       "metered": "Download the original over mobile data?",
       "download": "Download original"
     },

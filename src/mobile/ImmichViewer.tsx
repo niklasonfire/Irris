@@ -2,7 +2,7 @@ import { useOriginalDownload } from './originalDownload';
 import type { SelectionTools } from './SelectionTools';
 import type { ImageFile } from '@rapidraw/types/library';
 import { captureMoment } from '@rapidraw/utils/exif';
-import { rememberVersion } from './recentEdits';
+import { EditPreviews, rememberVersion } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { isDevicePath, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
@@ -20,6 +20,7 @@ import {
   Layers,
   ArrowLeft,
   LoaderCircle,
+  SlidersHorizontal,
   Info,
   X,
   Cloud,
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 import {
   useEffectEvent,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -620,6 +622,7 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
   return {
     handlers: { ref: area, onPointerDown: down, onPointerMove: move, onPointerUp: end, onPointerCancel: end },
     imageRatio,
+    fit: () => setView(fitView),
     zoomed: view.scale > 1,
     toggleZoom: () => {
       const { rect, image } = geometry();
@@ -675,6 +678,18 @@ function PhotoView({
   const leaving = phase === 'leaving';
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
+  const projects = useContext(EditPreviews);
+  const project = projects.get(visit?.path ?? photo.id) ?? projects.get(photo.id);
+  const [confirmed, setConfirmed] = useState<{ url: string; frame: Blob }>();
+  const frame = project?.preview;
+  useLayoutEffect(() => {
+    if (!frame) return;
+    const url = URL.createObjectURL(frame);
+    setConfirmed({ url, frame });
+    return () => URL.revokeObjectURL(url);
+  }, [frame]);
+  if (frame && confirmed?.frame === frame)
+    candidate = { path: visit?.path ?? photo.id, ...candidate, editUrl: confirmed.url };
   const [openedWithSavedFrame] = useState(!!savedFrame);
   if (openedWithSavedFrame) candidate = undefined;
   const [hash] = useState(() => placeholder(photo.thumbhash));
@@ -910,13 +925,19 @@ function PhotoView({
       );
     }
   }
-  const { handlers, imageRatio, zoomed, toggleZoom, imageStyle } = usePhotoGestures(photo, (x, y) => {
+  const { handlers, imageRatio, zoomed, fit, toggleZoom, imageStyle } = usePhotoGestures(photo, (x, y) => {
     if (loadingStack || choices || plan || request.current || original) return;
     if (info) setInfo(false);
     else if (Math.abs(x) > Math.abs(y)) navigate(x < 0 ? 1 : -1);
     else if (y > 0) dismiss();
     else if (!leaving) setInfo(true);
   });
+  const framing = project?.framing ?? '[null,0]';
+  const previousFraming = useRef(framing);
+  useLayoutEffect(() => {
+    if (previousFraming.current !== framing) fit();
+    previousFraming.current = framing;
+  }, [framing]);
   const [detail, setDetail] = useState<string>();
   const requestOriginal = useEffectEvent(download.open<Original>);
   const deviceId = local?.device?.id;
@@ -1055,7 +1076,9 @@ function PhotoView({
             src={previewImage}
             alt={previewState.ready ? displayName : ''}
             onLoad={({ currentTarget }) => {
-              imageRatio.current = setPreviewAspect(currentTarget);
+              const aspect = setPreviewAspect(currentTarget);
+              if (local?.editUrl && imageRatio.current && Math.abs(imageRatio.current - aspect) > 0.01) fit();
+              imageRatio.current = aspect;
               previewState.onLoad();
               if (savedFrame) releaseFrame();
             }}
@@ -1110,7 +1133,12 @@ function PhotoView({
           <ArrowLeft className="rtl:rotate-180" />
         </button>
         <div className="min-w-0">
-          <div className="truncate">{displayName}</div>
+          <div className="flex items-center gap-1">
+            {local?.editUrl && (
+              <SlidersHorizontal size={16} className="shrink-0" role="img" aria-label={t('mobile.viewer.edited')} />
+            )}
+            <span className="truncate">{displayName}</span>
+          </div>
           {offline && ready && (
             <span role="status" className="block text-xs text-muted [overflow-wrap:anywhere]">
               {t('immich.sync.offline')}
@@ -1250,7 +1278,12 @@ function PhotoView({
         </div>
       )}
       {/* Preserve the exact space used by the bar, review and any wrapped labels during downloads. */}
-      {!editorOpen && (
+      {visit?.unavailable && !target && !isDevicePath(visit.path) && !visit.path.includes('/external-edits/') && (
+        <p role="alert" className="px-gutter py-3">
+          {t('mobile.openFailed')}
+        </p>
+      )}
+      {!editorOpen && (!visit?.unavailable || target || visit.path.includes('/external-edits/')) && (
         <div
           className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}
           inert={downloading || info || leaving || !ready}

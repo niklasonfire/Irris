@@ -76,6 +76,7 @@ import {
 interface MobileEditorProps extends OutputActions {
   path?: string;
   remote?: EditSource;
+  devicePath?: string;
   startup?: { filename: string; progress?: OpenProgress; choosing: boolean };
   onCopyCreated?: (path: string) => void;
   preview?: string;
@@ -642,6 +643,7 @@ function Studio({
   onClose,
   onPersist,
   remote,
+  devicePath,
   onCopyCreated,
   onSave,
   ...actions
@@ -666,6 +668,7 @@ function Studio({
   const [sheet, setSheet] = useState<Sheet>();
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const save = useRef<{ leave: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<number>();
   const [original, setOriginal] = useState(false);
@@ -787,6 +790,10 @@ function Studio({
     setScale(view.scale);
   }
   function cancel() {
+    if (save.current) {
+      save.current.leave = true;
+      return;
+    }
     if (saving) return;
     stop();
     setSaveFailed(false);
@@ -826,11 +833,12 @@ function Studio({
     }
   }, [opening, toolbox]);
   async function commit(target?: number) {
-    if (saving || gesture.current) return;
+    if (saving || save.current || gesture.current) return;
     if (target === undefined) {
       if (!confirmable) return;
       if (isSameValue(draft, base)) return cancel();
     }
+    save.current = { leave: false };
     setSaving(true);
     setSaveFailed(false);
     try {
@@ -845,7 +853,17 @@ function Studio({
         historyKind: entry ? 'tool' : (tool?.historyKind ?? 'tool'),
         historyLabel: label,
       });
-      await rememberEdit(path, remote, entry || showClipping ? undefined : frame?.blob);
+      const confirmed =
+        entry || showClipping || tool?.uncropped
+          ? await render({
+              analytics: false,
+              adjustments: next,
+              interactive: false,
+              original: false,
+              resolution,
+            }).catch(() => undefined)
+          : frame?.blob;
+      await rememberEdit(path, remote, confirmed, devicePath, JSON.stringify([next.crop, next.rotation]));
       const updated =
         target === undefined
           ? [...steps.slice(0, cursor + 1), { label, state: next }].slice(-MAX_HISTORY)
@@ -880,9 +898,11 @@ function Studio({
       setTool(undefined);
       setSheet(undefined);
       await onPersist?.();
+      if (save.current.leave) onClose();
     } catch {
       setSaveFailed(true);
     } finally {
+      save.current = null;
       setSaving(false);
     }
   }

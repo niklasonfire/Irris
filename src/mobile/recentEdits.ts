@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useMemo, useState } from 'react';
 import type { GalleryItem } from './gallery';
 import type { ImageFile } from '@rapidraw/types/library';
 import type { Photo } from './ImmichThumbnail';
@@ -13,6 +13,8 @@ interface RecentEdit {
   localPath?: string;
   trashed?: boolean;
   preview?: Blob;
+  devicePath?: string;
+  framing?: string;
 }
 
 export interface EditSource {
@@ -70,14 +72,22 @@ async function preview(frame: Blob) {
   );
 }
 
-export async function rememberEdit(path: string, remote?: EditSource, frame?: Blob) {
+export async function rememberEdit(
+  path: string,
+  remote?: EditSource,
+  frame?: Blob,
+  devicePath?: string,
+  framing?: string,
+) {
   const edit: RecentEdit = {
     scope: remote?.scope ?? '',
     key: remote?.sourceId ?? path,
     photo: remote?.photo,
+    devicePath,
+    framing,
     edited: Date.now(),
   };
-  if (frame && (remote || externalEdit(path))) edit.preview = await preview(frame).catch(() => undefined);
+  if (frame) edit.preview = await preview(frame).catch(() => undefined);
   return change((records) => records.put(edit));
 }
 
@@ -169,6 +179,8 @@ function combine(local: RecentEdit[], remote: RecentEdit[]) {
     });
 }
 
+export const EditPreviews = createContext<ReadonlyMap<string, RecentEdit>>(new Map());
+
 export function useRecentEdits(scope: string | undefined, active: boolean) {
   const [snapshot, setSnapshot] = useState<{ scope?: string; entries: RecentEdit[] }>();
   useEffect(() => {
@@ -210,7 +222,16 @@ export function useRecentEdits(scope: string | undefined, active: boolean) {
     setPreviews(urls);
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [active, entries]);
-  return { entries: entries ?? [], previews };
+  const projects = useMemo(() => {
+    const map = new Map<string, RecentEdit>();
+    for (const entry of entries ?? []) {
+      if (!entry.preview) continue;
+      map.set(entry.photo?.id ?? entry.key, entry);
+      if (entry.devicePath) map.set(entry.devicePath, entry);
+    }
+    return map;
+  }, [entries]);
+  return { entries: entries ?? [], previews, projects };
 }
 
 function absentLocal(path: string): ImageFile {

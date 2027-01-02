@@ -44,10 +44,12 @@ function release({ token }: OpenDocument) {
 
 function DocumentEditor({
   document,
+  devicePath,
   device,
   close,
 }: {
   document?: OpenDocument;
+  devicePath?: string;
   device?: DevicePhoto;
   close: () => void;
 }) {
@@ -64,6 +66,7 @@ function DocumentEditor({
     <>
       <MobileEditor
         path={document?.path}
+        devicePath={devicePath}
         preview={preview ?? undefined}
         startup={device && { filename: device.name, progress: { phase: 'preparing' }, choosing: false }}
         exportPair
@@ -118,7 +121,15 @@ export function ReopenPhoto({ path, device, close }: { path: string; device?: De
     window.addEventListener('mobile-back', back);
     return () => window.removeEventListener('mobile-back', back);
   }, [close, editing]);
-  if (editing) return <DocumentEditor document={document ?? undefined} device={device} close={close} />;
+  if (editing)
+    return (
+      <DocumentEditor
+        document={document ?? undefined}
+        devicePath={device ? path : undefined}
+        device={device}
+        close={close}
+      />
+    );
   return (
     <div className="photo-screen z-20 grid place-content-center gap-4 text-center">
       {document === null ? (

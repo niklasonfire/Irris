@@ -1,6 +1,7 @@
 {
   "mobile": {
     "viewer": {
+      "edited": "Bearbeitet",
       "metered": "Original über mobile Daten laden?",
       "download": "Original laden"
     },

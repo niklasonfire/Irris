@@ -379,6 +379,7 @@ export default function LocalLibrary({
                         <MobileEditor
                           key={selected}
                           path={selected}
+                          startup={{ filename: nameOf(selected), choosing: false, progress: { phase: 'preparing' } }}
                           preview={photo ? convertFileSrc(photo.previewPath) : undefined}
                           onPersist={virtual ? undefined : onPersist}
                           onCopyCreated={(path) => {

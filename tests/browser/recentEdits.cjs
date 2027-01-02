@@ -102,6 +102,10 @@ function backend() {
         case 'calculate_auto_adjustments':
           return { exposure: window.exposure ?? 1 };
         case 'save_metadata_and_update_thumbnail':
+          if (window.delaySave)
+            await new Promise((resolve) => {
+              window.finishSave = resolve;
+            });
           if (window.saveFailed) throw 'storage';
           localStorage.setItem(args.path, JSON.stringify(args.adjustments));
           return;
@@ -306,4 +310,40 @@ test('a failed save creates no entry and a missing original cannot be edited', a
   assert.equal(await button('Edit Image').count(), 0);
   await back();
   await button('other.jpg').waitFor();
+});
+
+test('Back waits for a confirmed save, keeps a failure open and returns to a marked edit after retry', async (t) => {
+  const { page, button, back } = await start(t);
+  await button('local.jpg').tap();
+  await button('Zoom In').tap();
+  const preview = page.getByAltText('local.jpg', { exact: true });
+  const zoom = await preview.boundingBox();
+  await button('Edit Image').tap();
+  await page.evaluate(() => {
+    window.delaySave = true;
+    window.saveFailed = true;
+  });
+  for (const name of ['Tools', 'Auto Adjust', 'Confirm']) await button(name).tap();
+  await page.waitForFunction(() => !!window.finishSave);
+  await back();
+  await page.evaluate(() => window.finishSave());
+  await page.getByText('Could not save changes').waitFor();
+  await page.evaluate(() => {
+    window.saveFailed = false;
+    window.finishSave = undefined;
+  });
+  await button('Confirm').tap();
+  await page.waitForFunction(() => !!window.finishSave);
+  await back();
+  await page.evaluate(() => window.finishSave());
+  await button('Edit Image').waitFor();
+  await page.getByRole('dialog', { name: 'local.jpg' }).getByRole('img', { name: 'Edited', exact: true }).waitFor();
+  assert.deepEqual(await preview.boundingBox(), zoom);
+  await back();
+  await back();
+  await page.reload();
+  await page.getByRole('img', { name: 'Edited', exact: true }).waitFor();
+  await button('local.jpg').tap();
+  await preview.evaluate((img) => img.decode());
+  assert.equal(await preview.evaluate((img) => img.naturalWidth), 120);
 });

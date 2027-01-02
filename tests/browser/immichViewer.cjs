@@ -45,6 +45,7 @@ function installBackend(offline = false) {
               .map((photo) => ({
                 ...photo,
                 ...(window.metered && { width: 4000, height: 3000 }),
+                checksum: window.checksums?.[photo.id],
                 favorite: window.cachedFavorite,
                 rating: window.cachedRating,
               })),
@@ -64,6 +65,11 @@ function installBackend(offline = false) {
           const { scope, assetId, rating } = args;
           if (window.holdDetails === assetId && rating === undefined) {
             await new Promise((resolve) => (window.finishRatingRead = resolve));
+          }
+          if (window.removedId === assetId) {
+            window.deletedChecks ??= [];
+            window.deletedChecks.push([scope, assetId, args.checksum, rating ?? null]);
+            throw 'changed';
           }
           if (window.ratingReadError) throw window.ratingReadError;
           if (rating !== undefined) {
@@ -1720,4 +1726,43 @@ test('rapid Android Back consumes each layer once and tab changes add no history
   await button('Library').click();
   assert.deepEqual(await press(2), [true, false]);
   await button('b.jpg').waitFor();
+});
+
+test('a deleted rating target is named once after an account switch and later ratings still sync', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedRating = 2;
+    window.testScope = sessionStorage.getItem('scope') ?? 'photos';
+    window.reconnected = !!sessionStorage.getItem('scope');
+    // On reconnect, a byte-identical copy survives under a different ID.
+    window.checksums = { a: (window.reconnected ? 'b' : 'a').repeat(40), b: 'b'.repeat(40), c: 'c'.repeat(40) };
+    window.ratings.c ??= 2;
+    if (window.reconnected) window.removedId = 'b';
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Review').click();
+  await button('5 Stars').click();
+  await page.getByRole('dialog', { name: 'c.jpg' }).waitFor();
+  await dialog.getByRole('status').filter({ hasText: 'b.jpg' }).waitFor();
+  await button('3 Stars').click();
+  await dialog.getByRole('status').filter({ hasText: 'c.jpg' }).waitFor();
+  await page.evaluate(() => sessionStorage.setItem('scope', 'other'));
+  await page.reload();
+  await button('a.jpg').waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  await page.evaluate(() => sessionStorage.setItem('scope', 'photos'));
+  await page.reload();
+  const notice = page.getByRole('alert').filter({ hasText: 'Could not sync rating' });
+  await notice.filter({ hasText: 'b.jpg' }).waitFor();
+  await page.waitForFunction(() => window.ratings.c === 3);
+  assert.equal(await notice.count(), 1);
+  assert.deepEqual(await page.evaluate(() => window.deletedChecks), [['photos', 'b', 'b'.repeat(40), null]]);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [['photos', 'c', 3]]);
+  await page.reload();
+  await button('c.jpg').click();
+  await dialog.getByRole('img', { name: '3 Stars' }).waitFor();
+  await button('Close').click();
+  assert.equal(await notice.count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  assert.equal(await page.evaluate(() => window.deletedChecks), undefined);
 });

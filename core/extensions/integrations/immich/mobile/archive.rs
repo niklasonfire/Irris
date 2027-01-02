@@ -122,9 +122,9 @@ pub async fn mobile_immich_archive(
     if asset.is_trashed || (checksum.is_some() && super::gallery::checksum(&asset) != checksum) {
         return Err("changed");
     }
-    let Some(desired) = archived else {
-        return Ok(value);
-    };
+    // A replay can find an already-archived photo after a lost response.
+    // Reconcile the local projections even when no server write is needed.
+    let desired = archived.unwrap_or(value);
     if value != desired {
         online.ensure_current(&scope)?;
         let visibility = if desired { "archive" } else { "timeline" };

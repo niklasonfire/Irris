@@ -28,6 +28,15 @@ struct ServerAlbum {
     album_users: Vec<AlbumUser>,
 }
 
+impl ServerAlbum {
+    fn editable_by(&self, user: &str) -> bool {
+        self.owner_id.as_deref() == Some(user)
+            || self.album_users.iter().any(|entry| {
+                entry.user.id == user && matches!(entry.role.as_str(), "owner" | "editor")
+            })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct MobileAlbum {
     #[serde(flatten)]
@@ -123,11 +132,7 @@ pub async fn mobile_immich_albums(
     let mut albums = albums
         .into_iter()
         .map(|item| {
-            let editable = item.owner_id.as_deref() == Some(online.user_id.as_ref())
-                || item.album_users.iter().any(|entry| {
-                    entry.user.id == online.user_id.as_ref()
-                        && matches!(entry.role.as_str(), "owner" | "editor")
-                });
+            let editable = item.editable_by(&online.user_id);
             MobileAlbum {
                 album: item.album,
                 editable,
@@ -152,13 +157,56 @@ pub async fn mobile_immich_membership(
     scope: String,
     album_id: String,
     asset_id: String,
-    member: bool,
+    member: Option<bool>,
+    checksum: Option<String>,
 ) -> Result<bool, &'static str> {
     if !is_asset_id(&album_id) || !is_asset_id(&asset_id) {
         return Err("invalid");
     }
     let online = connection(&scope)?.ok_or("offline")?;
     let client = &online.client;
+    let asset = client.asset(&asset_id).await.map_err(action_error)?;
+    online.check_asset(&asset_id, &asset)?;
+    if checksum.is_some() && super::gallery::checksum(&asset) != checksum {
+        return Err("changed");
+    }
+    online.ensure_current(&scope)?;
+    // Read the current memberships rather than trusting a cached picker row.
+    // The target album may not appear in the list yet when adding an asset.
+    let memberships: Vec<ServerAlbum> = client
+        .json(
+            client.request(Method::GET, &format!("/albums?assetId={asset_id}")),
+            "photo albums",
+        )
+        .await
+        .map_err(action_error)?;
+    let found = memberships
+        .into_iter()
+        .find(|item| item.album.id == album_id);
+    let current = found.is_some();
+    let destination = if let Some(item) = found {
+        item
+    } else {
+        online.ensure_current(&scope)?;
+        let albums: Vec<ServerAlbum> = client
+            .json(
+                client.request(Method::GET, &format!("/albums?id={album_id}")),
+                "album permissions",
+            )
+            .await
+            .map_err(action_error)?;
+        albums
+            .into_iter()
+            .find(|item| item.album.id == album_id)
+            .ok_or("changed")?
+    };
+    if !destination.editable_by(&online.user_id) {
+        return Err("forbidden");
+    }
+    online.ensure_current(&scope)?;
+    // Reads and already-applied changes repair local membership and pin
+    // projections too. They never issue a mutating HTTP request.
+    let member = member.unwrap_or(current);
     let mut db = timeline::index(&app_handle)?;
     let pinned = member
         && db
@@ -168,37 +216,31 @@ pub async fn mobile_immich_membership(
                 |row| row.get::<_, bool>(0),
             )
             .map_err(|_| STORAGE)?;
-    // Prepare the offline entry before changing Immich. A failed asset read
-    // must not leave the server updated and the pinned album out of sync.
     let photo = if pinned {
-        let asset = client.asset(&asset_id).await.map_err(action_error)?;
-        if asset.id != asset_id || asset.kind != "IMAGE" || asset.is_trashed {
-            return Err("changed");
-        }
         Some(serde_json::to_string(&online.photo(asset)).map_err(|_| STORAGE)?)
     } else {
         None
     };
-    online.ensure_current(&scope)?;
-    let method = if member { Method::PUT } else { Method::DELETE };
-    let request = client
-        .request(method, &format!("/albums/{album_id}/assets"))
-        .json(&serde_json::json!({ "ids": [asset_id] }));
-    let results: Vec<Change> = client
-        .json(request, "album membership")
-        .await
-        .map_err(action_error)?;
-    online.ensure_current(&scope)?;
-    // Immich may return HTTP 200 with a per-asset error. Replaying a write
-    // whose response was lost must also succeed when already at the target.
-    let change = results
-        .iter()
-        .find(|item| item.id == asset_id)
-        .ok_or("changed")?;
-    match (member, change.success, change.error.as_deref()) {
-        (_, true, _) | (true, _, Some("duplicate")) | (false, _, Some("not_found")) => {}
-        (_, _, Some("no_permission")) => return Err("forbidden"),
-        _ => return Err("changed"),
+    if current != member {
+        online.ensure_current(&scope)?;
+        let method = if member { Method::PUT } else { Method::DELETE };
+        let request = client
+            .request(method, &format!("/albums/{album_id}/assets"))
+            .json(&serde_json::json!({ "ids": [asset_id] }));
+        let results: Vec<Change> = client
+            .json(request, "album membership")
+            .await
+            .map_err(action_error)?;
+        online.ensure_current(&scope)?;
+        let change = results
+            .iter()
+            .find(|item| item.id == asset_id)
+            .ok_or("changed")?;
+        match (member, change.success, change.error.as_deref()) {
+            (_, true, _) | (true, _, Some("duplicate")) => {}
+            (_, _, Some("no_permission")) => return Err("forbidden"),
+            _ => return Err("changed"),
+        }
     }
 
     let tx = db
@@ -206,13 +248,11 @@ pub async fn mobile_immich_membership(
         .map_err(|_| STORAGE)?;
     if let Some(mut albums) = cached(&tx, &scope, &asset_id)? {
         albums.retain(|entry| entry.album.id != album_id);
-        if member
-            && let Some(album) = cached(&tx, &scope, "")?
-                .unwrap_or_default()
-                .into_iter()
-                .find(|entry| entry.album.id == album_id)
-        {
-            albums.push(album);
+        if member {
+            albums.push(MobileAlbum {
+                album: destination.album,
+                editable: true,
+            });
         }
         remember(&tx, &scope, &asset_id, &albums)?;
     }

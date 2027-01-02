@@ -11,8 +11,8 @@ export type Album = ImmichAlbum & { editable: boolean };
 const changes = createImmichMutation({
   action: 'album',
   valid: (value): value is boolean => typeof value === 'boolean',
-  request: (scope, assetId, member, albumId) =>
-    invoke<boolean>('mobile_immich_membership', { scope, assetId, albumId, member }),
+  request: (scope, assetId, member, albumId, _previous, checksum) =>
+    invoke<boolean>('mobile_immich_membership', { scope, assetId, albumId, member, checksum }),
 });
 
 function createAlbum(scope: string, name: string) {
@@ -65,7 +65,6 @@ interface Membership {
   byPhoto: Map<string, Map<string, Album>>;
   albums?: Album[];
   pending: boolean;
-  rejected?: Notice;
 }
 
 interface Notice extends ActionNotice {
@@ -100,7 +99,6 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
         }
       }
       let pending = false;
-      let rejected: Notice | undefined;
       let catalog: Promise<Album[]> | undefined;
       await forEachPhoto(photos, async (photo) => {
         const assetId = photo.id;
@@ -109,26 +107,21 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
         const members = new Map(items.map((item) => [item.id, item]));
         if (offline) for (const album of items) if (!options.has(album.id)) options.set(album.id, album);
         const queued = await changes.pending(scope, assetId);
-        if (queued.pending.size || queued.errors.size) {
-          if (queued.pending.size) pending = true;
-          if (!picker && [...queued.pending.keys(), ...queued.errors.keys()].some((id) => !members.has(id))) {
+        if (queued.size) {
+          pending = true;
+          if (!picker && [...queued.keys()].some((id) => !members.has(id))) {
             catalog ??= invoke<Album[]>('mobile_immich_albums', { scope, offline: true });
             for (const album of await catalog) options.set(album.id, album);
           }
-          for (const [albumId, desired] of queued.pending) {
+          for (const [albumId, desired] of queued) {
             const album = options.get(albumId) ?? members.get(albumId);
             if (desired && album) members.set(albumId, album);
             else members.delete(albumId);
           }
-          for (const [albumId, reason] of queued.errors) {
-            const name = (options.get(albumId) ?? members.get(albumId))?.albumName ?? t('immich.export.album');
-            rejected ??= { message: name + ' · ' + t(albumError(reason)), error: true, failed: [] };
-            rejected.failed!.push(photo);
-          }
         }
         byPhoto.set(assetId, members);
       });
-      if (current) setData({ byPhoto, albums: picker ? [...options.values()] : undefined, pending, rejected });
+      if (current) setData({ byPhoto, albums: picker ? [...options.values()] : undefined, pending });
     }
     void read().catch((reason) => {
       if (current) setError(albumError(reason));
@@ -163,6 +156,7 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
           const result = await changes.write(scope, photo.id, member, offline, {
             target: album.id,
             knownValue: !member,
+            photo,
           });
           if (result.pending) pending = true;
           changed.push(photo);
@@ -196,7 +190,7 @@ export function useAlbumMembership(scope: string, photos: Photo[], offline: bool
   const first = photos.length ? data?.byPhoto.get(photos[0].id) : undefined;
   const recent = notice?.pending && data && !data.pending ? undefined : notice;
   return {
-    notice: recent ?? data?.rejected ?? (data?.pending ? { message: t('mobile.sync.pending') } : undefined),
+    notice: recent ?? (data?.pending ? { message: t('mobile.sync.pending') } : undefined),
     busy,
     context:
       first && (Array.from(first.values(), ({ albumName }) => albumName).join(' · ') || t('immich.export.noAlbum')),

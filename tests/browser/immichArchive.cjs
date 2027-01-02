@@ -98,6 +98,8 @@ function installBackend({
         case 'mobile_immich_archive': {
           if (!window.online) throw 'offline';
           const asset = server.find(({ id }) => id === args.assetId);
+          if (args.archived === undefined) window.archiveCheck = [args.scope, args.assetId, args.checksum];
+          if (window.archivedElsewhere && args.archived === undefined) return true;
           if (args.archived !== undefined) {
             window.writes.push([args.scope, args.assetId, args.archived]);
             if (failures[args.assetId] === 'forbidden') throw 'forbidden';
@@ -551,4 +553,23 @@ test('archive confirms only the currently open stack copy and cancellation leave
   await button('Undo').waitFor();
   await button('original.jpg').waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'cover', true]]);
+});
+
+test('an offline archive already applied by another client needs no new write', async (t) => {
+  const { page, button, tap } = await library(t, { offline: true, catalog: true });
+  await tap('a.jpg');
+  await tap('More');
+  await tap('Archive');
+  await button('Undo').waitFor();
+  await page.evaluate(() => {
+    window.archivedElsewhere = true;
+    window.online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(() => window.archiveCheck);
+  await tap('Library');
+  await tap('Archive');
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.archiveCheck), ['photos', 'a', 'a'.repeat(40)]);
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
 });

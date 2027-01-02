@@ -17,12 +17,15 @@ function installBackend(mixed) {
   }
   const ambiguous = mixed === 'ambiguous';
   if (ambiguous) items[0].checksum = 'd'.repeat(40);
+  if (!mixed) items[0].checksum = 'a'.repeat(40);
   window.albumWrites = [];
+  window.albumChecks = [];
   const albums = JSON.parse(localStorage.getItem('testServer')) ?? [
     { id: 'travel', albumName: 'Travel', editable: true, ids: ['lake', 'peak'] },
     { id: 'prints', albumName: 'Prints', editable: true, ids: ['peak'] },
     { id: 'archive', albumName: 'Archive', editable: false, ids: ['lake'] },
   ];
+  window.changedMembership = (id) => albums.find((album) => album.id === id).ids.push('lake');
   window.revokeAlbum = (id) => {
     albums.find((album) => album.id === id).editable = false;
   };
@@ -104,7 +107,10 @@ function installBackend(mixed) {
         case 'mobile_immich_membership': {
           if (offline()) throw 'offline';
           const album = albums.find(({ id }) => id === args.albumId);
+          if (args.member === undefined) window.albumChecks.push([args.scope, args.albumId, args.assetId, args.checksum]);
+          if (window.replaced === args.assetId && args.checksum) throw 'changed';
           if (!album?.editable || args.scope !== 'photos' || window.denied === args.assetId) throw 'forbidden';
+          if (args.member === undefined) return album.ids.includes(args.assetId);
           window.albumWrites.push([args.albumId, args.assetId]);
           if (args.member) album.ids.push(args.assetId);
           else album.ids = album.ids.filter((id) => id !== args.assetId);
@@ -348,6 +354,8 @@ test('revoked rights during replay report the rejected change and restore actual
     .filter({ hasText: /required permissions/ })
     .waitFor();
   await page.getByText('Travel · Archive').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.albumChecks), [['photos', 'travel', 'lake', 'a'.repeat(40)]]);
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
   await page.reload();
   await button('Library').tap();
   await button('Travel').getByText('2 photos', { exact: true }).waitFor();
@@ -698,3 +706,38 @@ test('ambiguous album target is chosen explicitly and stays separate from the th
     ['10', '3', '4', '5', '6', '7', '8', '9', 'copy', 'peak'],
   );
 });
+
+for (const replaced of [false, true]) {
+  test('offline album replay skips a ' + (replaced ? 'replaced original' : 'membership already applied'), async (t) => {
+    const { page, button } = await start(t);
+    await button('lake.jpg').tap();
+    await button('Album').tap();
+    await button('Prints').waitFor();
+    await page.evaluate(() => window.__handleAndroidBack());
+    await page.evaluate(() => {
+      localStorage.setItem('testOffline', 'true');
+      window.dispatchEvent(new Event('offline'));
+    });
+    await page.getByRole('dialog').getByText('Offline').waitFor();
+    await button('Album').tap();
+    await button('Prints').tap();
+    await page.getByText('Prints · Pending sync').waitFor();
+    await page.reload();
+    await button('lake.jpg').waitFor();
+    await page.evaluate((replaced) => {
+      if (replaced) window.replaced = 'lake';
+      else window.changedMembership('prints');
+      localStorage.setItem('testOffline', 'false');
+      window.dispatchEvent(new Event('online'));
+    }, replaced);
+    if (replaced) await page.getByRole('alert').filter({ hasText: 'lake.jpg' }).waitFor();
+    else {
+      await page.waitForFunction(() => window.albumChecks.length);
+      await button('lake.jpg').tap();
+      await button('Album').tap();
+      await page.getByRole('button', { name: 'Prints', pressed: true }).waitFor();
+    }
+    assert.deepEqual(await page.evaluate(() => window.albumChecks), [['photos', 'prints', 'lake', 'a'.repeat(40)]]);
+    assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
+  });
+}

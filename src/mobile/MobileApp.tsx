@@ -19,6 +19,7 @@ import { PhotoUpload } from './PhotoUpload';
 import type { UploadCard } from './uploadSource';
 import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
+import { ReplayFeedback } from './ReplayFeedback';
 import { TransferFeedback, type Receipt } from './TransferFeedback';
 import { useUploads } from './useUploads';
 import { jobDone, type TransferOptions } from './uploadQueue';
@@ -458,6 +459,7 @@ export default function MobileApp() {
         value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}
       >
         <Transfers.Provider value={{ uploads, enqueue }}>
+          {timeline && <ReplayFeedback key={timeline.scope} scope={timeline.scope} />}
           {receipt && receipt.owner === uploads && <TransferFeedback receipt={receipt} dismiss={dismissTransfer} />}
           <SelectionMode.Provider value={setSelecting}>
             <ImmichArchive timeline={timeline}>

@@ -108,14 +108,40 @@ type Change<T> =
 
 const discarded = new Set<string>();
 
-async function save<T>(change: Change<T>) {
+export type ReplayFailure = Key & {
+  action: 'notice';
+  status: 'rejected';
+  property: 'rating' | 'album';
+  name: string;
+  reason: string;
+};
+
+export function nextFailure(scope: string) {
+  return lookup<ReplayFailure | undefined>((changes) => changes.index('status').get([scope, 'notice', 'rejected']));
+}
+
+export async function acknowledgeFailure({ scope, action, assetId, target }: ReplayFailure) {
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
+  tx.objectStore(store).delete([scope, action, assetId, target]);
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+async function save<T>(change: Change<T>, failure?: ReplayFailure) {
   const db = await open();
   if (discarded.has(change.scope)) throw 'changed';
   const tx = db.transaction(store, 'readwrite', { durability: 'strict' });
   tx.objectStore(store).put(change);
+  // A deleted target will never be read from its viewer again. Preserve
+  // feedback separately so a later successful read cannot erase it.
+  if (failure) tx.objectStore(store).put(failure);
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => {
       window.dispatchEvent(new CustomEvent('immich-changes', { detail: change.scope }));
+      if (failure) window.dispatchEvent(new CustomEvent('immich-failure', { detail: change.scope }));
       resolve();
     };
     tx.onabort = () => reject(tx.error);
@@ -271,8 +297,9 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     const key = { scope, assetId, action, target };
     const property = action === 'rating' || action === 'favorite';
     if (!change.attempted) await save({ ...change, attempted: true });
+    if (connected !== scope) return { value, pending: true };
     try {
-      if (background && property) {
+      if (background) {
         const remote = await request(scope, assetId, undefined, target, undefined, change.photo?.checksum);
         if (!valid(remote)) throw 'changed';
         if (connected !== scope) return { value, pending: true };
@@ -280,7 +307,7 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
           await save({ ...key, value, status: 'confirmed', synced: Date.now() });
           return { value, changed: true };
         }
-        if (change.previous !== undefined && remote !== change.previous) {
+        if (property && change.previous !== undefined && remote !== change.previous) {
           await save({ ...change, conflict: remote });
           return { value, pending: true };
         }
@@ -296,7 +323,19 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
           return { value, pending: true, changed: true };
         }
       }
-      await save({ ...key, status: 'rejected', error: String(reason), unseen: background });
+      const failure: ReplayFailure | undefined =
+        background && (action === 'rating' || action === 'album')
+          ? {
+              ...key,
+              action: 'notice',
+              property: action,
+              target: crypto.randomUUID(),
+              status: 'rejected',
+              name: change.photo?.originalFileName ?? assetId,
+              reason: String(reason),
+            }
+          : undefined;
+      await save({ ...key, status: 'rejected', error: String(reason), unseen: background && !failure }, failure);
       throw reason;
     }
     await save({ ...key, value, status: 'confirmed', synced: background ? Date.now() : undefined });
@@ -373,12 +412,10 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
     const prefix = [scope, action, assetId];
     const records = await lookup<Change<T>[]>((changes) => changes.getAll(IDBKeyRange.bound(prefix, [...prefix, []])));
     const pending = new Map<string, T>();
-    const errors = new Map<string, string>();
     for (const record of records) {
       if (record.status === 'pending') pending.set(record.target, record.value);
-      if (record.status === 'rejected') errors.set(record.target, record.error);
     }
-    return { pending, errors };
+    return pending;
   }
 
   function queuedPhotos(scope: string) {

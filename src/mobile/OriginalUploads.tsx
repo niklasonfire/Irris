@@ -148,6 +148,7 @@ function status(job: UploadJob, queue: Queue) {
     !job.items.some((item) => item.status === 'queued' || item.status === 'uploading')
   ) {
     if (job.card && job.items.some((item) => item.error === 'source')) return 'mobile.transfers.missing';
+    if (job.stage && job.items.some((item) => !item.copy && !confirmed(item))) return 'mobile.cardCopy.failed';
     return job.items.filter((item) => item.status === 'failed').length === 1
       ? 'mobile.transfers.failed'
       : 'mobile.transfers.error';
@@ -269,8 +270,7 @@ export function UploadDetails({
   const access = queue.access(job);
   const blocked = needsCard(job) && access;
   const missing = blocked || (job.tree && failed.some((row) => row.error === 'source'));
-  const cardBusy =
-    job.stage && !copying && queue.jobs().some((other) => other.volume === job.volume && needsCard(other));
+  const cardBusy = !queue.cardSafe(job.volume);
   async function restore() {
     const source = await pickUploadSource(job.volume).catch(() => null);
     if (!source || source.tree !== job.tree) return;
@@ -319,7 +319,9 @@ export function UploadDetails({
                   total={total}
                   detail={t(
                     !copying
-                      ? 'mobile.cardCopy.complete'
+                      ? failed.some((item) => !item.copy)
+                        ? 'mobile.cardCopy.failed'
+                        : 'mobile.cardCopy.complete'
                       : blocked
                         ? 'mobile.transfers.missing'
                         : stopped
@@ -459,7 +461,7 @@ export function UploadDetails({
                 )
               }
             />
-          ) : job.stage && !copying && !queue.storageError && !cardBusy ? (
+          ) : job.stage && !copying && !cardBusy ? (
             <TransferNote
               Icon={CheckCheck}
               title={t(access === 'missing' ? 'mobile.removable.removed' : 'mobile.cardCopy.safe')}

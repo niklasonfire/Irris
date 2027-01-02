@@ -146,11 +146,14 @@ export function canRemoveCopies(job: UploadJob) {
 }
 
 export function needsCopy(job: UploadJob) {
-  return job.stage && !job.items.every((item) => confirmed(item) || copied(item));
+  return (
+    !!job.stage &&
+    job.items.some((row) => row.verifying || (!row.copy && (row.status === 'queued' || row.status === 'copying')))
+  );
 }
 
 export function needsCard(job: UploadJob) {
-  return job.card && job.items.some((item) => !confirmed(item) && !item.copy && !item.verifying);
+  return !!job.card && job.items.some((item) => !confirmed(item) && !copied(item));
 }
 
 export function createUploadQueue(upload: Upload, options: Options = {}) {
@@ -354,9 +357,10 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
             continue;
           }
         }
-        // A staged job never starts sending until every local file has been verified.
+        // Finish the local pass, including interrupted receipts. Failed reads
+        // stay open but never prevent verified siblings from being sent.
         const job = jobs.find((job) => {
-          if (needsCard(job) && job.volume && (!cards || access(job))) return false;
+          if (needsCard(job) && job.volume && (!cards || access(job)) && !job.stage && !readyAlbum(job)) return false;
           return needsCopy(job)
             ? !job.paused && job.items.some(needsStaging)
             : allowed(job) && (job.items.some(({ status }) => status === 'queued') || readyAlbum(job));
@@ -521,6 +525,9 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
   return {
     jobs: () => jobs,
     access,
+    cardSafe(volume?: string) {
+      return !storageError && !jobs.some((job) => job.volume === volume && needsCard(job));
+    },
     get cards() {
       return cards;
     },

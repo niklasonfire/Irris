@@ -237,7 +237,7 @@ test('offline card transfer withholds release on low storage and resumes from ph
   await button('Foto Upload').tap();
   await text('4 Dateien ausgewählt · 10 MB').waitFor();
   await button('Weiter').tap();
-  await text('Erst aufs Handy kopieren').tap();
+  await text('Kopieren').tap();
   await back();
   await button('Weiter').tap();
   await text('Kopieren ist möglich. Der Upload wartet auf WLAN.').waitFor();
@@ -293,7 +293,7 @@ test('card copy controls and permission recovery stay reachable at 320px with la
     await button('Foto Upload').tap();
     await text('4 Dateien ausgewählt · 10 MB').waitFor();
     await button('Weiter').tap();
-    await text('Erst aufs Handy kopieren').tap();
+    await text('Kopieren').tap();
     const start = button('Kopieren und hochladen');
     const bounds = await start.boundingBox();
     assert.ok(bounds.y + bounds.height <= 640 - inset);
@@ -434,7 +434,7 @@ for (const stage of [false, true]) {
       await button('Foto Upload').tap();
       await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
       await button('Weiter').tap();
-      if (stage) await page.getByText('Erst aufs Handy kopieren', { exact: true }).tap();
+      if (stage) await page.getByText('Kopieren', { exact: true }).tap();
       await target.tap();
       await button('Reise').waitFor();
       assert.equal(await button('Archiv').count(), 0);
@@ -642,7 +642,7 @@ for (const automatic of [true, false]) {
     await page.getByText('15 Dateien ausgewählt · 120 MB').waitFor();
     await tap('Weiter');
     assert.equal(await toggle.count(), 0);
-    await page.getByText('Erst aufs Handy kopieren', { exact: true }).tap();
+    await page.getByText('Kopieren', { exact: true }).tap();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
     if (!automatic) await toggle.tap();
     await back();
@@ -716,7 +716,7 @@ test('switching library views preserves a staged selection, its destination and 
   await page.getByText('4 Dateien ausgewählt · 10 MB').waitFor();
   await button('letzte.DNG').tap();
   await button('Weiter').tap();
-  const copy = page.getByRole('button', { name: /^Erst aufs Handy kopieren/ });
+  const copy = page.getByRole('button', { name: "Kopieren",exact:true });
   await copy.tap();
   const target = page.getByRole('button', { name: /^Immich-Album/ });
   await target.tap();

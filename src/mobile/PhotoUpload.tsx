@@ -526,51 +526,9 @@ function TransferSetup({
         <div className="px-gutter pt-2 pb-4">
           <TransferSummary paths={paths} options={options} />
           {!!plan.queued && <OverlapSummary plan={plan} name={album?.name} />}
-          {card && (
-            <>
-              <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
-              <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-                {[false, true].map((copy) => {
-                  const Icon = copy ? Smartphone : SdCard;
-                  const selected = stage === copy;
-                  return (
-                    <button
-                      key={String(copy)}
-                      aria-pressed={selected}
-                      className="flex w-full items-center gap-3 px-3 py-3.5 text-start text-[0.9375rem] aria-pressed:bg-marker/5"
-                      onClick={() => setStage(copy)}
-                    >
-                      <Icon size={23} className="shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <b>{t(copy ? 'mobile.cardCopy.method' : 'mobile.uploadSource.direct')}</b>
-                        <small className="mt-1 block text-sm text-muted">
-                          {t(copy ? 'mobile.cardCopy.hint' : 'mobile.uploadSource.directHint')}
-                        </small>
-                      </span>
-                      <span
-                        aria-hidden
-                        className={`size-5 shrink-0 rounded-full border-2 p-0.5 ${selected ? 'border-marker' : 'border-muted'}`}
-                      >
-                        {selected && <span className="block size-full rounded-full bg-marker" />}
-                      </span>
-                    </button>
-                  );
-                })}
-                {stage && (
-                  <SettingSwitch
-                    checked={autoRemove}
-                    onChange={setAutoRemove}
-                    title={t('mobile.copyCleanup.title')}
-                    hint={t('mobile.copyCleanup.hint')}
-                  />
-                )}
-              </div>
-            </>
-          )}
-          <h2 className="mt-6 mb-3.5 text-[1.0625rem] font-bold">{t('mobile.uploadSource.target')}</h2>
-          <div className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+          <div className="my-4 border-b border-line">
             <button
-              className="flex w-full items-center gap-3 px-3 py-3.5 text-start text-[0.9375rem]"
+              className="flex w-full items-center gap-3 py-3.5 text-start text-[0.9375rem]"
               onClick={() => setChoosing(true)}
             >
               <Album size={23} className="shrink-0" />
@@ -593,6 +551,51 @@ function TransferSetup({
                 close={() => setChoosing(false)}
               />
             )}
+          </div>
+          {card && (
+            <>
+              <h2 className="mt-6 mb-3 text-[1.0625rem] font-bold">{t('mobile.uploadSource.method')}</h2>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-control p-1">
+                {[false, true].map((copy) => {
+                  const Icon = copy ? Smartphone : SdCard;
+                  return (
+                    <button
+                      key={String(copy)}
+                      aria-pressed={stage === copy}
+                      className="flex min-h-touch items-center justify-center gap-2 rounded-md p-1 text-[0.94rem] [overflow-wrap:anywhere] aria-pressed:bg-marker aria-pressed:text-canvas"
+                      onClick={() => setStage(copy)}
+                    >
+                      <Icon size={18} className="shrink-0" />
+                      {t(copy ? 'mobile.transfers.copy' : 'mobile.transfers.direct')}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[0.94rem] font-bold">
+                {stage
+                  ? t('mobile.transfers.storageNeed', {
+                      amount: formatBytes(
+                        selected.reduce((bytes, file) => bytes + (file.size ?? 0), 0),
+                        t,
+                        0,
+                      ),
+                    })
+                  : t('mobile.uploadSource.direct')}
+              </p>
+              <p className="mt-1 mb-2 text-sm text-muted">
+                {t(stage ? 'mobile.cardCopy.hint' : 'mobile.uploadSource.directHint')}
+              </p>
+              {stage && (
+                <SettingSwitch
+                  checked={autoRemove}
+                  onChange={setAutoRemove}
+                  title={t('mobile.copyCleanup.title')}
+                  hint={t('mobile.copyCleanup.hint')}
+                />
+              )}
+            </>
+          )}
+          <div className="mb-3 border-t border-line">
             <MobileDataSwitch
               checked={mobile}
               onChange={setMobile}

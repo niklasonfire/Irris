@@ -265,7 +265,7 @@ test('after restart with no card the staged files are revalidated, then retried 
   );
 });
 
-test('partial card reads and space errors withhold all uploads, then recover only missing copies', async () => {
+test('partial card reads and space errors allow verified uploads, then recover only missing copies', async () => {
   for (const reason of ['source', 'no-space', 'missing-copy']) {
     let blocked = true;
     const copies = [];
@@ -284,7 +284,7 @@ test('partial card reads and space errors withhold all uploads, then recover onl
       },
     );
     await queue.add(['a', 'b', 'c'], { stage: true });
-    assert.deepEqual(sent, []);
+    assert.deepEqual(sent, ['a', 'c']);
     assert.deepEqual(queue.items()[1], { path: 'b', status: 'failed', error: reason });
     blocked = false;
     await queue.retry(queue.jobs()[0].id, 'b');
@@ -435,7 +435,7 @@ test('a lost create response requires explicit target selection and never trigge
   assert.deepEqual(events, ['create', ['found', 'remote'], ['found', 'original']]);
 });
 
-test('a different checksum after restart blocks the whole staged job until the missing original is copied again', async () => {
+test('a different checksum after restart blocks only the damaged copy until the original is copied again', async () => {
   let saved;
   const sent = [];
   const upload = async (path) => {
@@ -462,7 +462,7 @@ test('a different checksum after restart blocks the whole staged job until the m
     stage: async (path) => (damaged && path === 'b' ? 'wrong-file' : 'digest-' + path),
   });
   await resumed.connection('wifi');
-  assert.deepEqual(sent, []);
+  assert.deepEqual(sent, ['a']);
   assert.equal(resumed.items()[1].error, 'missing-copy');
   damaged = false;
   await resumed.retryJob(saved.id);
@@ -930,4 +930,47 @@ test('overlap through another grant preserves both jobs and assigns every origin
   assert.equal(new Set(memberships).size, 150);
   assert.equal(memberships.includes('family:79'), false);
   assert.equal(memberships.includes('family:80'), true);
+});
+
+test('249 verified originals send after the copy pass and no job can release a card still needed by another job', async () => {
+  const paths = Array.from({ length: 250 }, (_, i) => String(i));
+  const source = { volume: 'CARD', tree: 'camera', card: true };
+  const attached = [{ volume: 'CARD', sources: [source] }];
+  const sent = [];
+  const copied = [];
+  const removed = [];
+  let readable = false;
+  const queue = createUploadQueue(
+    async (path) => {
+      assert.equal(copied.length >= 250, true);
+      sent.push(path);
+      return { status: 'uploaded', assetId: path };
+    },
+    {
+      stage: async (path) => {
+        copied.push(path);
+        if (path === '7' && !readable) throw 'source';
+        return 'hash:' + path;
+      },
+      removeCopies: async (job) => removed.push(job.id),
+    },
+  );
+  await queue.mount(attached);
+  await queue.add(paths, { ...source, stage: true });
+  assert.equal(sent.length, 249);
+  assert.equal(sent.includes('7'), false);
+  assert.deepEqual(removed, []);
+  const id = queue.jobs()[0].id;
+  assert.equal(queue.cardSafe('CARD'), false);
+  await queue.connection('offline');
+  await queue.add(['250'], source);
+  await queue.pause(queue.jobs()[1].id, true);
+  readable = true;
+  await queue.retry(id, '7');
+  assert.equal(queue.cardSafe('CARD'), false);
+  await queue.connection('wifi');
+  assert.deepEqual(removed, [id]);
+  assert.equal(sent.length, 250);
+  await queue.pause(queue.jobs()[1].id, false);
+  assert.equal(queue.cardSafe('CARD'), true);
 });

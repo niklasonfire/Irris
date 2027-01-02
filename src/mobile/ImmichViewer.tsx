@@ -1579,24 +1579,26 @@ function PhotoView({
             )}
             <span className="truncate">{displayName}</span>
           </div>
-          {stack ? (
-            <div className="truncate text-sm text-muted">
-              <span className="max-[380px]:sr-only">{t('mobile.versions.stack')} · </span>
-              {stack.photos.findIndex((p) => p.id === version?.id) + 1} / {stack.photos.length}
-            </div>
-          ) : (
-            position &&
-            position[1] > 1 && (
-              <div className="text-sm text-muted">
-                {position[0]} / {position[1]}
-              </div>
-            )
-          )}
-          {offline && ready && (
-            <span role="status" className="block text-xs text-muted [overflow-wrap:anywhere]">
-              {t('immich.sync.offline')}
-            </span>
-          )}
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+            {stack ? (
+              <span className="truncate">
+                <span className="max-[380px]:sr-only">{t('mobile.versions.stack')} · </span>
+                {stack.photos.findIndex((p) => p.id === version?.id) + 1} / {stack.photos.length}
+              </span>
+            ) : (
+              position &&
+              position[1] > 1 && (
+                <span className="whitespace-nowrap">
+                  {position[0]} / {position[1]}
+                </span>
+              )
+            )}
+            {offline && ready && (
+              <span role="status" className="text-xs [overflow-wrap:anywhere]">
+                {t('immich.sync.offline')}
+              </span>
+            )}
+          </div>
         </div>
         {(leaving || (!waiting && !ready && !missing)) && <PhotoLoadingIndicator />}
         <button

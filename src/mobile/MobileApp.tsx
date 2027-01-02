@@ -13,7 +13,7 @@ import PhotoLibrary, { CollectionRow, type LibraryPage } from './Library';
 import type { GalleryItem } from './gallery';
 import type { Saved } from './ImmichViewer';
 import LocalLibrary from './LocalLibrary';
-import { useRecentEdits, recentItems } from './recentEdits';
+import { EditPreviews, useRecentEdits, recentItems } from './recentEdits';
 import { PhotoUpload } from './PhotoUpload';
 import type { UploadCard } from './uploadSource';
 import { OpenPhoto } from './OpenPhoto';
@@ -110,7 +110,10 @@ export default function MobileApp() {
       return true;
     } catch (reason) {
       if (navigation.current === origin)
-        setReceipt({owner: uploads, error: reason instanceof Error && reason.message === 'source' ? 'source' : 'storage'});
+        setReceipt({
+          owner: uploads,
+          error: reason instanceof Error && reason.message === 'source' ? 'source' : 'storage',
+        });
       return false;
     } finally {
       accepting.current = false;
@@ -203,13 +206,31 @@ export default function MobileApp() {
 
   const interruptedScan = useRef<string | undefined>(undefined);
   const connectedScope = timeline?.offline ? undefined : timeline?.scope;
+  const sessionId = timeline?.sessionId;
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    const stop = listen<string>('immich-catalog', ({ payload }) => {
+      if (active && payload === sessionId)
+        window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: false } }));
+    });
+    return () => {
+      active = false;
+      void stop.then((release) => release()).catch(() => {});
+    };
+  }, [sessionId]);
   useImmichSync(timeline);
   useEffect(() => {
     const stop = listen<string>('immich-expired', ({ payload }) => {
-      setTimeline((current) => current && current.sessionId === payload
-        ? { ...current, offline: true, connectionError: 'unauthorized' } : current);
+      setTimeline((current) =>
+        current && current.sessionId === payload
+          ? { ...current, offline: true, connectionError: 'unauthorized' }
+          : current,
+      );
     });
-    return () => { void stop.then((release) => release()).catch(() => {}); };
+    return () => {
+      void stop.then((release) => release()).catch(() => {});
+    };
   }, []);
   useEffect(() => {
     if (!connectedScope) return;
@@ -253,7 +274,7 @@ export default function MobileApp() {
       active = false;
       window.removeEventListener('immich-resume', scan);
     };
-  }, [connectedScope]);
+  }, [connectedScope, sessionId]);
 
   const currentTimeline = useEffectEvent(() => timeline);
   useLayoutEffect(() => {
@@ -389,12 +410,10 @@ export default function MobileApp() {
         value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}
       >
         <Transfers.Provider value={{ uploads, enqueue }}>
-          {receipt && receipt.owner === uploads && (
-            <TransferFeedback receipt={receipt} dismiss={dismissTransfer} />
-          )}
+          {receipt && receipt.owner === uploads && <TransferFeedback receipt={receipt} dismiss={dismissTransfer} />}
           <SelectionMode.Provider value={setSelecting}>
             <ImmichArchive timeline={timeline}>
-              <ImmichStacks timeline={timeline}>
+              <EditPreviews.Provider value={recent.projects}><ImmichStacks timeline={timeline}>
                 <section hidden={!showGrid} className="min-h-0 flex-1 overflow-y-auto">
                   <LocalLibrary
                     device={device}
@@ -451,7 +470,7 @@ export default function MobileApp() {
                     <ImmichSearch timeline={timeline} selection={search} onSelect={setSearch} />
                   </section>
                 )}
-              </ImmichStacks>
+              </ImmichStacks></EditPreviews.Provider>
             </ImmichArchive>
           </SelectionMode.Provider>
           {!timeline && tab === 'search' && !page && (
@@ -510,6 +529,7 @@ export default function MobileApp() {
                   )}
                   {entry === 'account' && (
                     <ImmichProfile
+                      browse={() => navigate('photos')}
                       key={timeline?.scope}
                       serverUrl={server}
                       timeline={timeline}

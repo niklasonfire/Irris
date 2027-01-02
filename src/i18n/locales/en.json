@@ -91,7 +91,12 @@
       "pending": "{{number}} pending",
       "expired": "Session expired",
       "expireHint": "Local photos, downloads and edits remain available. Sign in to this account again to sync.",
-      "again": "Sign in again"
+      "again": "Sign in again",
+      "catalog": "Catalog sync",
+      "current": "Catalog up to date",
+      "checked": "{{number}} photos checked",
+      "unchecked": "You can keep browsing. Unchecked photos may already have a backup.",
+      "browse": "View photos"
     },
     "removable": {
       "detected": "SD card detected",

@@ -91,7 +91,12 @@
       "pending": "{{number}} offen",
       "expired": "Sitzung abgelaufen",
       "expireHint": "Lokale Fotos, Downloads und Bearbeitungen bleiben verfügbar. Zum Abgleichen erneut mit diesem Konto anmelden.",
-      "again": "Erneut anmelden"
+      "again": "Erneut anmelden",
+      "catalog": "Katalogabgleich",
+      "current": "Katalog aktuell",
+      "checked": "{{number}} Fotos geprüft",
+      "unchecked": "Du kannst weiterblättern. Bei ungeprüften Fotos ist noch offen, ob eine Sicherung existiert.",
+      "browse": "Fotos ansehen"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

@@ -26,12 +26,41 @@ interface ProfileProps {
   onConnect: (serverUrl: string, signIn: SignIn) => void;
   onLogout: () => void;
   pending: number;
+  browse: () => void;
 }
 
-export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onLogout, pending }: ProfileProps) {
+export function ImmichProfile({
+  serverUrl,
+  timeline,
+  error,
+  busy,
+  onConnect,
+  onLogout,
+  pending,
+  browse,
+}: ProfileProps) {
   const { t } = useTranslation();
   const { openPage } = useContext(MobileNavigation)!;
   const [address, setAddress] = useState(serverUrl);
+  const [progress, setProgress] = useState<{ complete: boolean; count: number }>();
+  useEffect(() => {
+    if (!timeline) return;
+    let version = 0;
+    const update = () => {
+      const current = ++version;
+      void invoke<{ complete: boolean; count: number }>('mobile_immich_catalog', { scope: timeline.scope })
+        .then((result) => {
+          if (version === current && typeof result?.complete === 'boolean') setProgress(result);
+        })
+        .catch(() => {});
+    };
+    update();
+    window.addEventListener('immich-indexed', update);
+    return () => {
+      version++;
+      window.removeEventListener('immich-indexed', update);
+    };
+  }, [timeline]);
   const expired = !!timeline?.connectionError;
   const [same, setSame] = useState(false);
   const [editing, setEditing] = useState(!timeline);
@@ -73,7 +102,9 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
                 ? 'mobile.connection.expired'
                 : timeline.offline
                   ? 'immich.sync.offline'
-                  : 'mobile.connection.connected',
+                  : progress?.complete === false
+                    ? 'mobile.connection.syncing'
+                    : 'mobile.connection.connected',
             )}
           </h2>
           <p className="relative mt-2 text-sm [overflow-wrap:anywhere]">
@@ -102,10 +133,37 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
                   {t('mobile.connection.again')}
                 </button>
               </>
+            ) : progress?.complete === false ? (
+              <section className="flex flex-col gap-3">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span>{t('mobile.connection.catalog')}</span>
+                  <b>{t('mobile.connection.checked', { number: progress.count })}</b>
+                </div>
+                {!timeline.offline && (
+                  <progress className="h-2 w-full accent-marker" aria-label={t('mobile.connection.catalog')} />
+                )}
+                <p className="text-sm text-muted">{t('mobile.connection.unchecked')}</p>
+                <button className="primary-button" onClick={browse}>
+                  {t('mobile.connection.browse')}
+                </button>
+              </section>
             ) : (
-              <div className="flex items-center gap-3 rounded-lg bg-panel p-3">
-                {timeline.offline ? <CloudOff /> : <CloudCheck />}
-                {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.syncing')}
+              <div className="flex items-center gap-3 rounded-lg bg-green-400/10 p-3">
+                {timeline.offline ? <CloudOff /> : <CloudCheck className="text-green-300" />}
+                <span>
+                  {t(
+                    timeline.offline
+                      ? 'immich.sync.offline'
+                      : progress?.complete
+                        ? 'mobile.connection.current'
+                        : 'mobile.connection.syncing',
+                  )}
+                  {progress && (
+                    <small className="block text-muted">
+                      {t('mobile.connection.checked', { number: progress.count })}
+                    </small>
+                  )}
+                </span>
               </div>
             )}
             <button className="flex min-h-touch items-center gap-3 text-start" onClick={() => openPage('transfers')}>

@@ -388,7 +388,7 @@ async fn connect(
         // Immich added PATCH for asset updates in v3.
         patch_assets: version.0 >= 3,
     };
-    let page = timeline::first_page(app, &online, &scope).await?;
+    let page = timeline::cached_page(app, &scope, None, 1)?;
     Ok((
         Account {
             session_id: session_id.to_owned(),
@@ -434,6 +434,16 @@ pub(super) async fn expire_session(client: &ImmichClient) {
     };
     let _ = transfers::transfer_session(&app, None).await;
     let _ = app.emit("immich-expired", id);
+}
+
+fn session_id(scope: &str) -> Result<String, &'static str> {
+    ACTIVE
+        .read()
+        .unwrap()
+        .as_ref()
+        .filter(|s| s.scope == scope)
+        .map(|s| s.id.clone())
+        .ok_or("unauthorized")
 }
 
 fn connection(scope: &str) -> Result<Option<Connection>, &'static str> {

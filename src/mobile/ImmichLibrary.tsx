@@ -1,4 +1,4 @@
-import { reconcileVersions } from './recentEdits';
+import { EditPreviews, reconcileVersions } from './recentEdits';
 import { ActionNotices, ActionFeedback } from './ImmichActionUI';
 import { useFavoriteRejections } from './immichFavorites';
 import { useAlbumRevision } from './albumMembership';
@@ -14,7 +14,7 @@ import { hashScreens, preparePlaceholders } from './thumbHashes';
 import { useGalleryViewport, headingHeight } from './useGalleryViewport';
 import { displayLocal, mergeGallery, type GalleryItem } from './gallery';
 import clsx from 'clsx';
-import { CloudOff, Images, LoaderCircle, Layers } from 'lucide-react';
+import { SlidersHorizontal, CloudOff, Images, LoaderCircle, Layers } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -45,6 +45,7 @@ interface Replay {
 
 export interface Timeline extends Page {
   sessionId?: string;
+  userId?: string;
   serverUrl: string;
   userName: string;
   version: string;
@@ -168,6 +169,7 @@ export function ImmichLibrary({
   const view = collection ?? (filtered && (!local || local.editPreviews) ? 'results' : 'timeline');
   const { t, i18n } = useTranslation();
   const scope = timeline?.scope ?? '';
+  const edits = useContext(EditPreviews);
   const { stacks: allStacks, applySaved } = useContext(StackContext)!;
   const stacks = useMemo(() => archive.visibleStacks(allStacks, view), [archive, allStacks, view]);
   const [months, setMonths] = useState<string[]>([]);
@@ -621,6 +623,7 @@ export function ImmichLibrary({
                         {photos.map((item) => {
                           const { key, cloud, remote: photo } = item;
                           const image = displayLocal(item);
+                          const project = edits.get(image?.path ?? key) ?? edits.get(key);
                           return (
                             <div
                               className="relative aspect-square select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
@@ -656,6 +659,7 @@ export function ImmichLibrary({
                                       </button>
                                     )}
                               </div>
+                              {project?.preview && <EditedTile frame={project.preview} />}
                               {timeline && !cloud && image && (
                                 <CloudOff
                                   aria-label={t('mobile.selection.localOnly')}
@@ -800,4 +804,25 @@ export function connectionError(reason: unknown): ConnectionError {
     default:
       return 'immich.section.error';
   }
+}
+
+function EditedTile({ frame }: { frame: Blob }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string>();
+  useLayoutEffect(() => {
+    const src = URL.createObjectURL(frame);
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [frame]);
+  return (
+    <div className="pointer-events-none absolute inset-0 bg-control">
+      <img className="size-full object-cover" alt="" src={url} />
+      <SlidersHorizontal
+        role="img"
+        aria-label={t('mobile.viewer.edited')}
+        size={23}
+        className="absolute end-1 bottom-1 rounded bg-black/75 p-1 text-white"
+      />
+    </div>
+  );
 }

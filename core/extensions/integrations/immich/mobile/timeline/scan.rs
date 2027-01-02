@@ -28,9 +28,17 @@ pub struct Page {
 
 pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS timeline_scan (
-            scope TEXT PRIMARY KEY, next_page INTEGER NOT NULL, cutoff INTEGER NOT NULL
+        "CREATE TABLE IF NOT EXISTS catalog_cursor (
+            scope TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL, ack TEXT NOT NULL,
+            PRIMARY KEY(scope,session,kind)
         );
+        CREATE TABLE IF NOT EXISTS catalog_assets (
+            scope TEXT NOT NULL, session TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
+            checksum TEXT, photo TEXT NOT NULL, state TEXT NOT NULL, edited INTEGER NOT NULL, stack TEXT,
+            PRIMARY KEY(scope,id)
+        );
+        CREATE INDEX IF NOT EXISTS catalog_match ON catalog_assets(scope,checksum);
+        CREATE INDEX IF NOT EXISTS catalog_progress ON catalog_assets(scope,session);
         CREATE TABLE IF NOT EXISTS timeline (
             scope TEXT NOT NULL, id TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,
             PRIMARY KEY (scope, id)
@@ -238,70 +246,6 @@ pub(crate) fn store(tx: &Connection, scope: &str, items: &[Photo]) -> Result<(),
     Ok(())
 }
 
-pub(super) fn next(db: &Connection, scope: &str) -> Result<u32, &'static str> {
-    db.query_row(
-        "SELECT COALESCE((SELECT next_page FROM timeline_scan WHERE scope=?),1)",
-        [scope],
-        |row| row.get(0),
-    )
-    .map_err(|_| STORAGE)
-}
-
-// Offset pages may have shifted during an interruption. A negative cutoff
-// suppresses pruning until the saved tail and a fresh pass have both run.
-pub(super) fn resume(db: &Connection, scope: &str) -> Result<(), &'static str> {
-    db.execute("UPDATE timeline_scan SET cutoff=-1 WHERE scope=?", [scope])
-        .map_err(|_| STORAGE)?;
-    Ok(())
-}
-
-pub(super) fn record(
-    db: &mut Connection,
-    scope: &str,
-    page: u32,
-    items: &[Photo],
-    more: bool,
-) -> Result<(), &'static str> {
-    let tx = db.transaction().map_err(|_| STORAGE)?;
-    if next(&tx, scope)? != page || page == 0 {
-        return Err("invalid");
-    }
-    // Each replacement acquires a new rowid. Remember the high-water mark
-    // before page one so concurrent saves and pins are also protected.
-    if page == 1 {
-        tx.execute(
-            "INSERT INTO timeline_scan(scope,next_page,cutoff)
-            SELECT ?,1,COALESCE(MAX(rowid),0) FROM timeline",
-            [scope],
-        )
-        .map_err(|_| STORAGE)?;
-    }
-    // A server-side restore supersedes an old cached archive/trash entry.
-    {
-        let mut remove = tx
-            .prepare("DELETE FROM mobile_hidden WHERE scope=? AND id=?")
-            .map_err(|_| STORAGE)?;
-        for photo in items {
-            remove
-                .execute(params![scope, photo.id])
-                .map_err(|_| STORAGE)?;
-        }
-    }
-    store(&tx, scope, items)?;
-    update_favorites(&tx, scope, items)?;
-    let next_page = if more {
-        page.checked_add(1).ok_or("invalid")?
-    } else {
-        0
-    };
-    tx.execute(
-        "UPDATE timeline_scan SET next_page=?2 WHERE scope=?1",
-        params![scope, next_page],
-    )
-    .map_err(|_| STORAGE)?;
-    tx.commit().map_err(|_| STORAGE)
-}
-
 pub(super) fn read(
     db: &Connection,
     scope: &str,
@@ -348,50 +292,4 @@ pub(crate) fn cached_photos(
     let more = items.len() > limit as usize;
     items.truncate(limit as usize);
     Ok(Page { items, more })
-}
-
-// Reaching the last search page is not proof of deletion. Offset pagination
-// can skip valid rows when the server library changes during a scan.
-pub(super) fn missing(db: &Connection, scope: &str) -> Result<Vec<String>, &'static str> {
-    let mut statement = db
-        .prepare(
-            "SELECT id FROM timeline WHERE scope=?1
-        AND rowid <= (SELECT cutoff FROM timeline_scan WHERE scope=?1 AND next_page=0)
-        AND NOT EXISTS (SELECT 1 FROM offline_photos WHERE scope=?1 AND cover=timeline.id)
-        AND NOT EXISTS (SELECT 1 FROM originals WHERE scope=?1 AND cover=timeline.id)
-        ORDER BY id",
-        )
-        .map_err(|_| STORAGE)?;
-    statement
-        .query_map([scope], |row| row.get(0))
-        .map_err(|_| STORAGE)?
-        .collect::<Result<_, _>>()
-        .map_err(|_| STORAGE)
-}
-
-pub(super) fn finish(
-    db: &mut Connection,
-    scope: &str,
-    removed: &[&str],
-) -> Result<bool, &'static str> {
-    let tx = db.transaction().map_err(|_| STORAGE)?;
-    for id in removed {
-        tx.execute(
-            "DELETE FROM timeline WHERE scope=?1 AND id=?2
-            AND rowid <= (SELECT cutoff FROM timeline_scan WHERE scope=?1 AND next_page=0)
-            AND NOT EXISTS (SELECT 1 FROM offline_photos WHERE scope=?1 AND cover=?2)
-            AND NOT EXISTS (SELECT 1 FROM originals WHERE scope=?1 AND cover=?2)",
-            params![scope, id],
-        )
-        .map_err(|_| STORAGE)?;
-    }
-    let repeat = tx
-        .query_row(
-            "DELETE FROM timeline_scan WHERE scope=? AND next_page=0 RETURNING cutoff < 0",
-            [scope],
-            |row| row.get::<_, bool>(0),
-        )
-        .map_err(|_| STORAGE)?;
-    tx.commit().map_err(|_| STORAGE)?;
-    Ok(repeat)
 }

@@ -7,6 +7,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
+pub(super) mod catalog;
 pub(super) mod scan;
 use scan::PAGE_SIZE;
 pub use scan::{Page, Photo};
@@ -97,85 +98,115 @@ pub(super) fn cached_page(
 
 pub(super) static SCAN: Mutex<()> = Mutex::const_new(());
 
-async fn timeline_page(online: &super::Connection, page: u32) -> Result<Page, &'static str> {
-    let query = json!({"type":"IMAGE","order":"desc","visibility":"timeline","withExif":true});
-    let (assets, more) = online
-        .client
-        .search_page(&query, page, PAGE_SIZE)
-        .await
-        .map_err(request_error)?;
-    if more && assets.len() != PAGE_SIZE as usize {
-        return Err("offline");
-    }
-    let items = assets
-        .into_iter()
-        .filter(|asset| {
-            asset.kind == "IMAGE"
-                && !asset.is_trashed
-                && asset.visibility.as_deref().is_none_or(|v| v == "timeline")
-        })
-        .map(|asset| online.photo(asset))
-        .collect();
-    Ok(Page { items, more })
+#[tauri::command]
+pub async fn mobile_immich_catalog(
+    app_handle: AppHandle,
+    scope: String,
+) -> Result<catalog::Progress, &'static str> {
+    let id = super::session_id(&scope)?;
+    catalog::progress(&index(&app_handle)?, &scope, &id)
 }
 
-pub(super) async fn first_page(
-    app: &AppHandle,
+static STREAM: Mutex<()> = Mutex::const_new(());
+
+async fn sync_response(
     online: &super::Connection,
-    scope: &str,
-) -> Result<Page, &'static str> {
-    let result = timeline_page(online, 1).await?;
-    let _guard = SCAN.lock().await;
-    let mut db = index(app)?;
-    if scan::next(&db, scope)? == 1 {
-        scan::record(&mut db, scope, 1, &result.items, result.more)?;
-    } else {
-        // Reconnecting refreshes the newest photos without losing the saved cursor.
-        scan::resume(&db, scope)?;
-        remember(app, scope, &result.items, None)?;
+    path: &str,
+    body: serde_json::Value,
+) -> Result<reqwest::Response, &'static str> {
+    let reply = online
+        .client
+        .request(reqwest::Method::POST, path)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| "offline")?;
+    if reply.status() == reqwest::StatusCode::UNAUTHORIZED {
+        super::expire_session(&online.client).await;
+        return Err("unauthorized");
     }
-    scan::read(&db, scope, None, 1, 1)
+    if !reply.status().is_success() {
+        return Err(if reply.status().is_client_error() {
+            "version"
+        } else {
+            "offline"
+        });
+    }
+    Ok(reply)
+}
+
+async fn commit_events(
+    app: &AppHandle,
+    scope: &str,
+    online: &super::Connection,
+    batch: &[serde_json::Value],
+) -> Result<(), &'static str> {
+    use tauri::Emitter;
+    let acks = {
+        let _guard = SCAN.lock().await;
+        online.ensure_current(scope)?;
+        catalog::apply_batch(
+            &mut index(app)?,
+            scope,
+            &online.session_id,
+            &online.user_id,
+            batch,
+        )?
+    };
+    let _ = app.emit("immich-catalog", &online.session_id);
+    online.ensure_current(scope)?;
+    sync_response(online, "/sync/ack", json!({ "acks":acks })).await?;
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn mobile_immich_scan(
     app_handle: AppHandle,
     scope: String,
-    retry: Option<bool>,
 ) -> Result<bool, &'static str> {
-    let _guard = SCAN.lock().await;
+    let _stream = STREAM.lock().await;
     let online = connection(&scope)?.ok_or("offline")?;
-    let client = &online.client;
-    let current = || online.ensure_current(&scope).map_err(|_| "unauthorized");
-    let mut db = index(&app_handle)?;
-    if retry == Some(true) {
-        scan::resume(&db, &scope)?;
-    }
-    let page = scan::next(&db, &scope)?;
-    if page != 0 {
-        let result = timeline_page(&online, page).await?;
-        current()?;
-        scan::record(&mut db, &scope, page, &result.items, result.more)?;
-        return Ok(true);
-    }
-
-    let pending = scan::missing(&db, &scope)?;
-    let mut removed = Vec::new();
-    for id in &pending {
-        current()?;
-        if !super::is_asset_id(id) {
-            continue;
+    let mut response = sync_response(
+        &online,
+        "/sync/stream",
+        json!({"types":["AssetsV2","AssetExifsV1"]}),
+    )
+    .await?;
+    let mut pending = Vec::new();
+    let mut batch = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "offline")? {
+        online.ensure_current(&scope)?;
+        for part in chunk.split_inclusive(|c| *c == b'\n') {
+            pending.extend_from_slice(part);
+            if pending.len() > 4 * 1024 * 1024 {
+                return Err("invalid");
+            }
+            if !pending.ends_with(b"\n") {
+                continue;
+            }
+            let mut event: serde_json::Value =
+                serde_json::from_slice(&pending).map_err(|_| "invalid")?;
+            pending.clear();
+            if let Some(hash) = event["data"]["checksum"].as_str() {
+                let bytes = super::super::files::decode_sha1_checksum(hash).ok_or("invalid")?;
+                event["data"]["checksum"] = json!(hex::encode(bytes));
+            }
+            let complete = event["type"] == "SyncCompleteV1";
+            batch.push(event);
+            if batch.len() >= 256 || complete {
+                commit_events(&app_handle, &scope, &online, &batch).await?;
+                batch.clear();
+            }
+            if complete {
+                return Ok(false);
+            }
         }
-        if client
-            .removed_from_timeline(id)
-            .await
-            .map_err(request_error)?
-        {
-            removed.push(id.as_str());
-        }
     }
-    current()?;
-    scan::finish(&mut db, &scope, &removed)
+    // A disconnected stream is never evidence that every copy was seen.
+    if !batch.is_empty() {
+        commit_events(&app_handle, &scope, &online, &batch).await?;
+    }
+    Err("offline")
 }
 
 async fn search_photos(

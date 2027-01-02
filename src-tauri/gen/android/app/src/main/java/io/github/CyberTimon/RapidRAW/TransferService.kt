@@ -73,9 +73,10 @@ internal object TransferRunner {
   @Synchronized fun cards(app: Context, scope: String, jobs: List<JSONObject>) {
     val uses = jobs.filterNot { it.optBoolean("cancelled") }.flatMap { job ->
       job.items().mapNotNull { item ->
-        val source = job.optJSONObject("files")?.optJSONObject(item.getString("path"))?.optJSONObject("origin") ?: job
-        if (!source.optBoolean("card")) return@mapNotNull null
-        CardUse(source.optString("volume", "card"), job.getString("id"),
+        val path = item.getString("path")
+        val source = job.optJSONObject("files")?.optJSONObject(path)?.optJSONObject("origin") ?: job
+        if (!source.optBoolean("card", path.startsWith("device:"))) return@mapNotNull null
+        CardUse(source.optString("volume").takeIf { it.isNotBlank() }, job.getString("id"),
           item.confirmed() || (item.has("copy") && !item.optBoolean("verifying")))
       }
     }

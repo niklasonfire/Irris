@@ -13,6 +13,7 @@ export interface DevicePhoto {
   album: string;
   name: string;
   version: string;
+  volume?: string;
   modified: number;
   original: boolean;
   taken: number;

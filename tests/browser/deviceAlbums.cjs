@@ -1096,6 +1096,7 @@ test('one offline edit, two upload entries and a native receipt keep one project
         ).join('');
       window.readOriginal = () => Array.from(original);
       window.online = false;
+      window.photos[0].volume = '1234-ABCD';
       window.jobs = [];
       window.scans = [];
       window.opens = [];
@@ -1202,6 +1203,7 @@ test('one offline edit, two upload entries and a native receipt keep one project
   await page.getByText('1 new · 0 already queued').waitFor();
   await proof('viewer');
   const first = await page.evaluate(() => window.jobs[0].id);
+  assert.deepEqual(await page.evaluate(() => window.jobs[0].files['device:1:1'].origin), { card: true, volume: '1234-ABCD' });
   await back();
   await page.getByRole('dialog', { name: 'camera.jpg' }).getByRole('button', { name: 'Zoom In' }).waitFor();
   assert.match(await page.getByAltText('camera.jpg').evaluate((image) => image.style.transform), /scale\(1\)$/);

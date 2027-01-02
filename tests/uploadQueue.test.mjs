@@ -1210,3 +1210,28 @@ test('a later album request keeps exactly its shared staged originals when the f
   assert.equal(await queue.forget(first), true);
   assert.equal(await queue.forget(second), true);
 });
+
+test('a paused MediaStore original prevents releasing a copied folder on the same SD card', async () => {
+  const folder = {
+    id: 'folder',
+    card: true,
+    stage: true,
+    volume: '1234-ABCD',
+    items: [{ path: 'source:folder', copy: 'a'.repeat(40), status: 'queued' }],
+  };
+  const path = 'device:77:true:1';
+  const camera = { id: 'camera', paused: true, items: [{ path, status: 'queued' }] };
+  const safe = (origin, volume = '1234-ABCD') =>
+    createUploadQueue(async () => 'uploaded', {
+      external: true,
+      jobs: [folder, { ...camera, files: { [path]: { name: 'camera.jpg', origin } } }],
+    }).cardSafe(volume);
+  assert.equal(safe({ card: true, volume: '1234-abcd' }), false);
+  assert.equal(safe({ card: true, volume: '9876-FFFF' }), true);
+  assert.equal(safe({ card: false }), true);
+  assert.equal(safe({ card: true }), false);
+  // A pre-upgrade MediaStore job has no volume evidence at all.
+  assert.equal(safe(undefined), false);
+  camera.items[0].status = 'uploaded';
+  assert.equal(safe(undefined), true);
+});

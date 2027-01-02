@@ -10,6 +10,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.provider.MediaStore.Images.Media
 import android.util.Base64
@@ -51,11 +52,25 @@ internal class DeviceAlbums(private val host: Context) {
     val columns = mutableListOf(Media._ID, Media.BUCKET_ID, Media.BUCKET_DISPLAY_NAME,
       Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.SIZE, Media.DATE_TAKEN, Media.WIDTH, Media.HEIGHT)
     if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
+    // Resolve MediaStore names against the same StorageVolume UUIDs as SAF.
+    // Older Android releases and unknown volumes provide no safe exclusion.
+    val volumes = mutableMapOf<String,String>()
+    if (Build.VERSION.SDK_INT >= 29) {
+      columns.add(Media.VOLUME_NAME)
+      for (disk in host.getSystemService(StorageManager::class.java).storageVolumes) {
+        val name = if (Build.VERSION.SDK_INT >= 30) disk.mediaStoreVolumeName
+          else if (disk.isPrimary) MediaStore.VOLUME_EXTERNAL_PRIMARY else disk.uuid
+        if (name.isNullOrBlank()) continue
+        val id = if (disk.isRemovable) disk.uuid?.uppercase() ?: continue else "internal"
+        volumes[name.lowercase()] = id
+      }
+    }
     if (access != "denied") {
       val filter = if (Build.VERSION.SDK_INT >= 29) "${Media.IS_PENDING}=0" else null
       // Count only rows visible to the app. A hidden album needs a cover, not its entire photo list.
       val order = "${Media.DATE_MODIFIED} DESC, ${Media._ID} DESC"
       requireNotNull(resolver.query(images, columns.toTypedArray(), filter, null, order)).use { cursor ->
+        val volumeColumn = if (Build.VERSION.SDK_INT >= 29) cursor.getColumnIndex(Media.VOLUME_NAME) else -1
         while (cursor.moveToNext()) {
           val bucket = cursor.getString(1) ?: continue
           val album = albums[bucket]
@@ -71,7 +86,9 @@ internal class DeviceAlbums(private val host: Context) {
             Album(cursor.getString(2) ?: bucket, mapOf("id" to id, "version" to version))
           }.count++
           if (bucket !in selected) continue
+          val volume = if (volumeColumn >= 0) cursor.getString(volumeColumn)?.lowercase()?.let(volumes::get) else null
           photos.add(mapOf(
+            "volume" to (volume ?: ""),
             "id" to id, "name" to (cursor.getString(3) ?: id), "album" to bucket,
             "original" to original, "version" to version,
             "taken" to cursor.getLong(6), "width" to cursor.getInt(7), "height" to cursor.getInt(8),

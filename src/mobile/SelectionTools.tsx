@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DevicePhoto } from './DeviceAlbums';
 import { displayLocal, type GalleryItem } from './gallery';
-import type { TransferOptions } from './uploadQueue';
+import type { FileOrigin, TransferOptions } from './uploadQueue';
 import { ActionMenu } from './ImmichActionUI';
 
 export interface SelectionTools {
@@ -25,10 +25,10 @@ export function selectionName(item: GalleryItem, local?: SelectionTools) {
     : item.remote?.originalFileName;
 }
 
-export type SelectionOriginal = { path: string; name: string; checksum?: string };
+export type SelectionOriginal = { path: string; name: string; checksum?: string; origin?: FileOrigin };
 
 export function originalFiles(originals: SelectionOriginal[]) {
-  return Object.fromEntries(originals.map(({ path, name, checksum }) => [path, { name, checksum }]));
+  return Object.fromEntries(originals.map(({ path, name, checksum, origin }) => [path, { name, checksum, origin }]));
 }
 
 const merges = [
@@ -55,12 +55,20 @@ export function useSelectionTools(
     const path = file.path;
     const device = local.devices?.get(path);
     const name = selectionName(item, local);
+    const origin = device ? { card: device.volume !== 'internal', volume: device.volume || undefined } : undefined;
     const original =
       (item.match ? !item.match.blockedUpload : !item.cloud && !item.uncertainMatch) &&
       !file.is_virtual_copy &&
       !path.includes('?vc=');
     return [
-      { path, name: name ?? path, checksum: local.checksums?.[path], original, redacted: device?.original === false },
+      {
+        path,
+        name: name ?? path,
+        checksum: local.checksums?.[path],
+        origin,
+        original,
+        redacted: device?.original === false,
+      },
     ];
   });
   const originals = sources.filter(({ original }) => original);

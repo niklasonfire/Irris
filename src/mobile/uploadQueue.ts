@@ -4,6 +4,7 @@ import type { UploadCard, UploadSource } from './uploadSource';
 type Result = 'uploaded' | 'existing';
 type Network = 'wifi' | 'mobile' | 'offline';
 export type AlbumTarget = { id?: string; name: string; assets?: string[] };
+export type FileOrigin = Pick<UploadSource, 'card' | 'volume'> & Partial<Pick<UploadSource, 'tree' | 'name'>>;
 export type TransferOptions = {
   album?: AlbumTarget;
   source?: string;
@@ -14,7 +15,7 @@ export type TransferOptions = {
   stage?: boolean;
   autoRemove?: boolean;
   mobile?: boolean;
-  files?: Record<string, { name: string; size?: number; checksum?: string; origin?: UploadSource }>;
+  files?: Record<string, { name: string; size?: number; checksum?: string; origin?: FileOrigin }>;
 };
 
 export type UploadItem = {
@@ -194,7 +195,15 @@ export function needsCard(job: UploadJob, volume?: string) {
   if (job.cancelled) return false;
   return job.items.some((item) => {
     const source = job.files?.[item.path]?.origin ?? job;
-    return source.card && (!volume || source.volume === volume) && !confirmed(item) && !copied(item);
+    // Older MediaStore jobs have no volume. Treat that uncertainty like
+    // Android does and withhold all releases until this original is safe.
+    const card = source.card ?? item.path.startsWith('device:');
+    return (
+      card &&
+      (!volume || !source.volume || source.volume.toUpperCase() === volume.toUpperCase()) &&
+      !confirmed(item) &&
+      !copied(item)
+    );
   });
 }
 

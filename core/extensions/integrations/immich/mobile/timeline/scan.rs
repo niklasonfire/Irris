@@ -36,6 +36,11 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             scope TEXT NOT NULL, checksum TEXT NOT NULL, asset TEXT NOT NULL,
             PRIMARY KEY(scope,checksum)
         );
+        CREATE TABLE IF NOT EXISTS catalog_links (
+           scope TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, other TEXT NOT NULL, value TEXT NOT NULL,
+           PRIMARY KEY(scope,kind,id,other)
+        );
+        CREATE INDEX IF NOT EXISTS catalog_reverse ON catalog_links(scope,kind,other);
         CREATE TABLE IF NOT EXISTS catalog_assets (
             scope TEXT NOT NULL, session TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
             checksum TEXT, photo TEXT NOT NULL, state TEXT NOT NULL, edited INTEGER NOT NULL, stack TEXT,
@@ -46,6 +51,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
         CREATE TRIGGER IF NOT EXISTS catalog_revalidate AFTER INSERT ON catalog_assets
           BEGIN UPDATE catalog_preference SET asset='' WHERE scope=NEW.scope AND asset=NEW.id
                AND (checksum IS NOT NEW.checksum OR NEW.state NOT IN ('timeline','archive') OR NEW.edited); END;
+        CREATE INDEX IF NOT EXISTS catalog_stack ON catalog_assets(scope,stack);
         CREATE INDEX IF NOT EXISTS catalog_match ON catalog_assets(scope,checksum);
         CREATE INDEX IF NOT EXISTS catalog_capture ON catalog_assets(scope,lower(json_extract(photo,'$.originalFileName')));
         CREATE INDEX IF NOT EXISTS catalog_progress ON catalog_assets(scope,session);

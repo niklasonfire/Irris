@@ -234,3 +234,66 @@ fn chosen_copy_is_scoped_and_invalidated_without_silent_retargeting() {
     assert_eq!(get("acct")["hash"], "");
     assert!(prefer(&mut open(), "acct", "me", "hash", "b", &candidates).is_err());
 }
+
+#[test]
+fn reset_and_late_deltas_preserve_known_evidence_until_the_new_catalog_is_complete() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    let send = |db: &mut Connection, kind: &str, seq: &str, data: serde_json::Value| {
+        let event = serde_json::json!({"type":kind,"ack":format!("{kind}|{seq}"),"data":data});
+        apply_batch(db, "mine", "s", "owner", &[event]).unwrap();
+    };
+    let get = |db: &Connection| matches(db, "mine", "s", "owner", &["abcd".into()], &[]).unwrap();
+    let image = serde_json::json!({"id":"a","ownerId":"owner","type":"IMAGE","originalFileName":"sun.jpg","checksum":"abcd","visibility":"timeline"});
+    send(&mut db, "AssetV2", "10", image.clone());
+    send(&mut db, "SyncCompleteV1", "11", serde_json::json!({}));
+    assert!(get(&db).complete);
+    send(&mut db, "SyncResetV1", "reset", serde_json::json!({}));
+    assert!(!get(&db).complete);
+    assert_eq!(get(&db).copies.len(), 1);
+    send(&mut db, "AssetV2", "12", image.clone());
+    let mut partner = image.clone();
+    partner["ownerId"] = serde_json::json!("partner");
+    partner["id"] = serde_json::json!("b");
+    send(&mut db, "PartnerAssetV2", "13", partner);
+    send(
+        &mut db,
+        "AlbumV3",
+        "14",
+        serde_json::json!({"id":"trip","name":"Travel"}),
+    );
+    send(
+        &mut db,
+        "AlbumToAssetV1",
+        "15",
+        serde_json::json!({"assetId":"a","albumId":"trip"}),
+    );
+    send(
+        &mut db,
+        "AssetExifV1",
+        "16",
+        serde_json::json!({"assetId":"a","rating":4}),
+    );
+    send(
+        &mut db,
+        "AssetExifV1",
+        "15",
+        serde_json::json!({"assetId":"a","rating":1}),
+    );
+    send(&mut db, "SyncCompleteV1", "17", serde_json::json!({}));
+    let evidence = get(&db);
+    assert!(evidence.complete);
+    assert_eq!(evidence.copies.len(), 2);
+    let own = evidence.copies.iter().find(|c| c["owned"] == true).unwrap();
+    assert_eq!(own["albums"][0], "Travel");
+    assert_eq!(own["rating"], 4);
+    send(
+        &mut db,
+        "AssetDeleteV1",
+        "18",
+        serde_json::json!({"assetId":"a"}),
+    );
+    send(&mut db, "AssetV2", "12", image);
+    assert_eq!(get(&db).copies.len(), 1);
+    assert_eq!(get(&db).copies[0]["owned"], false);
+}

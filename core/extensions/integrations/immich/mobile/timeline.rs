@@ -166,10 +166,37 @@ pub async fn mobile_immich_scan(
 ) -> Result<bool, &'static str> {
     let _stream = STREAM.lock().await;
     let online = connection(&scope)?.ok_or("offline")?;
+    #[derive(Deserialize)]
+    struct Checkpoint {
+        ack: String,
+    }
+    let remote: Vec<Checkpoint> = online
+        .client
+        .json(
+            online.client.request(reqwest::Method::GET, "/sync/ack"),
+            "sync checkpoints",
+        )
+        .await
+        .map_err(request_error)?;
+    online.ensure_current(&scope)?;
+    let local = catalog::checkpoints(&index(&app_handle)?, &scope, &online.session_id)?;
+    // If remote progress is ahead, local storage may have been cleared. A
+    // missing or older acknowledgement can safely be replayed via the stream.
+    let gap = remote.iter().any(|checkpoint| {
+        let kind = checkpoint.ack.split('|').next().unwrap_or_default();
+        !kind.contains("Backfill") && local.get(kind).is_none_or(|ack| ack < &checkpoint.ack)
+    });
+    if gap {
+        let mut db = index(&app_handle)?;
+        let tx = db.transaction().map_err(|_| STORAGE)?;
+        catalog::reset(&tx, &scope)?;
+        tx.commit().map_err(|_| STORAGE)?;
+    }
     let mut response = sync_response(
         &online,
         "/sync/stream",
-        json!({"types":["AssetsV2","AssetExifsV1"]}),
+        json!({"reset":gap,"types":["PartnersV1","AssetsV2","AssetExifsV1","PartnerAssetsV2","StacksV1",
+            "PartnerStacksV1","AlbumsV3","AlbumAssetsV2","AlbumToAssetsV1","AssetEditsV1"]}),
     )
     .await?;
     let mut pending = Vec::new();
@@ -192,13 +219,14 @@ pub async fn mobile_immich_scan(
                 event["data"]["checksum"] = json!(hex::encode(bytes));
             }
             let complete = event["type"] == "SyncCompleteV1";
+            let reset = event["type"] == "SyncResetV1";
             batch.push(event);
-            if batch.len() >= 256 || complete {
+            if batch.len() >= 256 || complete || reset {
                 commit_events(&app_handle, &scope, &online, &batch).await?;
                 batch.clear();
             }
-            if complete {
-                return Ok(false);
+            if complete || reset {
+                return Ok(reset);
             }
         }
     }

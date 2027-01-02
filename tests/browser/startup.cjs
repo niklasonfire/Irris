@@ -559,7 +559,7 @@ test('OAuth-only and mixed servers allow cancelling and retrying an account swit
   assert.equal(sessions[0].password,undefined);
 });
 
-test('photo info and account compare the same edits, cancel safely and confirm the explicit choice', async (t) => {
+test('photo info and account compare the same edits, cancel safely and restore the saved snapshot after restart', async (t) => {
   const page = await start(t, 'online');
   const button = buttons(page);
   await page.evaluate(() => {
@@ -585,7 +585,10 @@ test('photo info and account compare the same edits, cancel safely and confirm t
       }
       if (command === 'mobile_check_resources') return null;
       if (command === 'generate_preview_for_path') return invoke('mobile_immich_thumbnail', {});
-      if (command === 'mobile_immich_resolve') return window.resolutions.push(args);
+      if (command === 'mobile_immich_resolve') {
+        sessionStorage.setItem('resolved', JSON.stringify(args));
+        return window.resolutions.push(args);
+      }
       return invoke(command, args);
     };
     window.finishConnect();
@@ -620,6 +623,41 @@ test('photo info and account compare the same edits, cancel safely and confirm t
   assert.deepEqual([writes[0].scope, writes[0].assetId, writes[0].token, writes[0].remote], ['first', '0', 'revision1', true]);
   assert.match(writes[0].name, /^This device/);
   await page.getByRole('button', { name: /Two edits/ }).waitFor({ state: 'detached' });
+
+  // Reopen the project in a new WebView. The native fixture returns the
+  // selected edit and the saved snapshot through the normal editor commands.
+  await page.reload();
+  await page.waitForFunction(() => !!window.finishConnect);
+  await page.evaluate(() => {
+    const host = window.__TAURI_INTERNALS__;
+    const invoke = host.invoke;
+    const saved = JSON.parse(sessionStorage.getItem('resolved'));
+    const path = '/first/0/cached-0.jpg';
+    host.invoke = async (command, args) => {
+      if (command === 'mobile_immich_open' && args.scope === saved.scope && args.selection.assetId === saved.assetId)
+        return { path, assetId: saved.assetId, offline: true };
+      if (command === 'load_metadata') return { adjustments: { exposure: saved.remote ? -1 : 2 } };
+      if (command === 'load_image') return { width: 100, height: 75, is_raw: false };
+      if (command === 'apply_adjustments') return invoke('mobile_immich_thumbnail', {});
+      if (command === 'snapshot_list' && args.path === path) return [{ id: 'preserved', name: saved.name }];
+      if (command === 'snapshot_state' && args.path === path && args.id === 'preserved')
+        return { exposure: saved.remote ? 2 : -1 };
+      if (command === 'save_metadata_and_update_thumbnail') {
+        window.restored = [args.path, args.adjustments.exposure, args.historyKind];
+        return;
+      }
+      return invoke(command, args);
+    };
+    window.finishConnect();
+  });
+  await button('cached-0.jpg').tap();
+  await button('Edit Image').tap();
+  await button('History').tap();
+  await button('Snapshots').tap();
+  await button(writes[0].name).tap();
+  await button('Confirm').tap();
+  await page.waitForFunction(() => !!window.restored);
+  assert.deepEqual(await page.evaluate(() => window.restored), ['/first/0/cached-0.jpg', 2, 'snapshot']);
 });
 
 test('expired account retains open work on Back and removal requires a current review and separate copy consent', async (t) => {

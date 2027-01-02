@@ -403,5 +403,30 @@ export function createImmichMutation<T extends number | boolean>({ action, reque
 
   syncActions.add(sync);
   refreshActions.add(refresh);
-  return { read, write, pending, sync, useRevision, queuedPhotos };
+  function resolve(change: Pending<number | boolean>, local: boolean) {
+    const { scope, assetId, target } = change;
+    return run(scope, assetId, target, async (current) => {
+      if (
+        scope !== connected ||
+        current?.status !== 'pending' ||
+        current.conflict === undefined ||
+        change.conflict !== current.conflict ||
+        current.value !== change.value
+      )
+        throw 'changed';
+      const remote = await request(scope, assetId, undefined, target, undefined, current.photo?.checksum);
+      if (!valid(remote) || scope !== connected) throw 'changed';
+      if (remote !== current.conflict && remote !== current.value) {
+        await save({ ...current, conflict: remote });
+        throw 'changed';
+      }
+      if (local && remote !== current.value) {
+        const updated = await request(scope, assetId, current.value, target, remote, current.photo?.checksum);
+        if (updated !== current.value) throw 'changed';
+      }
+      await save({ scope, assetId, target, action, status: 'confirmed', value: local ? current.value : remote });
+      refresh(scope);
+    });
+  }
+  return { read, write, pending, sync, resolve, useRevision, queuedPhotos };
 }

@@ -1615,3 +1615,38 @@ test('a queued rating already on the server is acknowledged without another writ
   await pending.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
 });
+
+test('divergent ratings survive cancelling the comparison while independent favorite syncs', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
+    window.cachedFavorite = false;
+    window.cachedRating = 3;
+  });
+  const button = (name) => page.getByRole('button', {name,exact:true});
+  await button('Favorite').click();
+  await dialog.getByRole('status').filter({ hasText: 'Pending sync' }).waitFor();
+  await button('Review').click();
+  await button('5 Stars').click();
+  await page.getByRole('dialog',{name:'c.jpg'}).waitFor();
+  await button('Done').click();
+  await button('Close').click();
+  await page.evaluate(()=>{
+    window.ratings.b=2;
+    window.reconnected=true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.waitForFunction(()=>window.favorites.has('b'));
+  await button('Menu').click();
+  await page.getByRole('dialog',{name:'Menu'}).getByText('test',{exact:true}).click();
+  const open = page.getByRole('button',{name:/Different ratings/});
+  await open.click();
+  const comparison=page.getByRole('dialog',{name:'Choose rating'});
+  await comparison.getByRole('button',{name:'Immich · 2 Stars'}).waitFor();
+  await comparison.getByRole('button',{name:'Back'}).click();
+  await open.click();
+  assert.deepEqual(await page.evaluate(()=>window.ratingWrites),[]);
+  await comparison.getByRole('button',{name:'This device · 5 Stars'}).click();
+  await comparison.getByRole('button',{name:'Use rating'}).click();
+  await open.waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>window.ratingWrites),[['photos','b',5]]);
+  assert.deepEqual(await page.evaluate(()=>[...window.favorites]),['b']);
+});

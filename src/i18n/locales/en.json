@@ -119,7 +119,14 @@
       "waitingRating": "Rating pending",
       "waitingArchive": "Archive change pending",
       "waitingAlbum": "Album assignment pending",
-      "signOutHint": "Keep account data on this device"
+      "signOutHint": "Keep account data on this device",
+      "different": "Different ratings",
+      "resolve": "Resolve rating",
+      "chooseRating": "Choose rating",
+      "ratingHelp": "The rating for this copy changed in two places. Which value should be kept?",
+      "ratingOnly": "Only this rating will change. Your favorite is preserved.",
+      "lastCommon": "Last shared value",
+      "useRating": "Use rating"
     },
     "removable": {
       "detected": "SD card detected",

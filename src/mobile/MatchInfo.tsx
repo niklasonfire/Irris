@@ -1,3 +1,5 @@
+import { usePendingChanges, type Pending } from './immichMutations';
+import { resolveRating } from './useRatings';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft, ChevronRight, Circle, CircleCheck, CloudCheck, CloudOff, Star } from 'lucide-react';
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -168,7 +170,11 @@ export function MatchInfo({ item, scope }: { item?: GalleryItem; scope: string }
   const { t } = useTranslation();
   const [choosing, setChoosing] = useState(false);
   const match = item?.match;
-  if (!match) return null;
+  const target = match?.target ?? (!match ? item?.remote : undefined);
+  const conflict = usePendingChanges(scope).find(
+    (c) => c.action === 'rating' && c.assetId === target?.id && c.conflict !== undefined,
+  );
+  if (!match) return conflict ? <RatingConflict change={conflict} /> : null;
   const Icon = match.backedUp ? CloudCheck : CloudOff;
   const canChoose = eligibleCopies(match).length > 0;
   return (
@@ -203,7 +209,108 @@ export function MatchInfo({ item, scope }: { item?: GalleryItem; scope: string }
           <ChevronRight size={18} />
         </button>
       )}
+      {conflict && <RatingConflict change={conflict} />}
       {choosing && canChoose && <CopyChoice match={match} scope={scope} close={() => setChoosing(false)} />}
+    </>
+  );
+}
+
+export function RatingConflict({ change, account = false }: { change: Pending<number | boolean>; account?: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [local, setLocal] = useState<boolean>();
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const label = (n: number) =>
+    n > 0
+      ? t('contextMenus.editor.ratingLabel', { count: n })
+      : t(n === 0 ? 'contextMenus.editor.noRating' : 'contextMenus.editor.flagReject');
+  const sides = [
+    { name: t('mobile.compare.device'), value: Number(change.value), device: true },
+    { name: t('immich.settings.title'), value: Number(change.conflict), device: false },
+  ];
+  async function save() {
+    if (local === undefined || busy) return;
+    setBusy(true);
+    try {
+      await resolveRating(change, local);
+      setOpen(false);
+    } catch {
+      setLocal(undefined);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="flex min-h-touch w-full items-center gap-3 py-3 text-start"
+        onClick={() => {
+          setLocal(undefined);
+          setOpen(true);
+          setFailed(false);
+        }}
+      >
+        <Star className="shrink-0" size={22} />
+        <span className="min-w-0 flex-1">
+          {t(account ? 'mobile.connection.different' : 'mobile.connection.resolve')}
+          <small className="block text-muted">
+            {sides.map((side) => side.name + ' · ' + label(side.value)).join(' / ')}
+          </small>
+        </span>
+        <ChevronRight size={18} />
+      </button>
+      {open && (
+        <MatchScreen
+          title={t('mobile.connection.chooseRating')}
+          subtitle={change.photo?.originalFileName ?? change.assetId}
+          close={() => setOpen(false)}
+          footer={
+            <>
+              <p>{t('mobile.connection.ratingOnly')}</p>
+              {failed && (
+                <p role="alert" className="text-error">
+                  {t('mobile.connection.recheck')}
+                </p>
+              )}
+              <button className="primary-button" disabled={local === undefined || busy} onClick={() => void save()}>
+                {t('mobile.connection.useRating')}
+              </button>
+            </>
+          }
+        >
+          <p className="p-gutter">{t('mobile.connection.ratingHelp')}</p>
+          <div className="relative grid aspect-[1.4] min-h-44 grid-cols-2 overflow-hidden bg-panel">
+            {change.photo && (
+              <div className="absolute inset-x-0 top-1/2 -translate-y-1/2">
+                <Thumbnail photo={change.photo} scope={change.scope} />
+              </div>
+            )}
+            {sides.map(({ name, value, device }) => (
+              <button
+                key={name}
+                className="relative flex min-w-0 flex-col items-center justify-end gap-2 border border-transparent bg-linear-to-b from-transparent to-black p-3 text-white first-of-type:border-e-line aria-pressed:border-marker"
+                aria-label={name + ' · ' + label(value)}
+                aria-pressed={local === device}
+                onClick={() => setLocal(device)}
+              >
+                {name}
+                <span className="flex w-full justify-center text-marker">
+                  {value > 0
+                    ? [1, 2, 3, 4, 5].map((n) => <Star key={n} size={20} fill={n <= value ? 'currentColor' : 'none'} />)
+                    : label(value)}
+                </span>
+              </button>
+            ))}
+          </div>
+          {change.previous !== undefined && (
+            <p className="p-gutter text-sm text-muted">
+              {t('mobile.connection.lastCommon')} · {label(Number(change.previous))}
+            </p>
+          )}
+        </MatchScreen>
+      )}
     </>
   );
 }

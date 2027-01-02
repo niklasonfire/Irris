@@ -119,7 +119,14 @@
       "waitingRating": "Bewertung wartet",
       "waitingArchive": "Archivänderung wartet",
       "waitingAlbum": "Albumzuordnung wartet",
-      "signOutHint": "Kontodaten auf dem Gerät behalten"
+      "signOutHint": "Kontodaten auf dem Gerät behalten",
+      "different": "Unterschiedliche Bewertungen",
+      "resolve": "Bewertung klären",
+      "chooseRating": "Bewertung wählen",
+      "ratingHelp": "Die Bewertung dieser Immich-Kopie wurde zweimal geändert. Welcher Wert soll bleiben?",
+      "ratingOnly": "Der Favorit bleibt erhalten. Nur die Bewertung ändert sich.",
+      "lastCommon": "Zuletzt gemeinsam",
+      "useRating": "Bewertung übernehmen"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

@@ -21,6 +21,8 @@ const ratings = createImmichMutation<Rating>({
     invoke('mobile_immich_rating', { scope, assetId, rating, previous, checksum }),
 });
 
+export const resolveRating = ratings.resolve;
+
 interface Change {
   photo: Photo;
   before: Rating;

@@ -1,3 +1,4 @@
+import { RatingConflict } from './MatchInfo';
 import { usePendingChanges } from './immichMutations';
 import { OAuthButton } from './OAuthButton';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
@@ -167,28 +168,32 @@ export function ImmichProfile({
             {work.length > 0 && (
               <section>
                 <h3 className="my-3 font-semibold">{t('mobile.connection.openWork')}</h3>
-                {work.map((change) => (
-                  <div
-                    key={JSON.stringify([change.action, change.assetId, change.target])}
-                    className="flex min-h-touch items-center gap-3 py-2"
-                  >
-                    <CloudOff className="shrink-0" size={22} />
-                    <div className="min-w-0">
-                      {t(
-                        change.action === 'rating'
-                          ? 'mobile.connection.waitingRating'
-                          : change.action === 'favorite'
-                            ? 'mobile.connection.waitingFavorite'
-                            : change.action === 'archive'
-                              ? 'mobile.connection.waitingArchive'
-                              : 'mobile.connection.waitingAlbum',
-                      )}
-                      <small className="block truncate text-muted">
-                        {change.photo?.originalFileName ?? change.assetId}
-                      </small>
+                {work.map((change) =>
+                  change.action === 'rating' && change.conflict !== undefined ? (
+                    <RatingConflict key={change.assetId} change={change} account />
+                  ) : (
+                    <div
+                      key={JSON.stringify([change.action, change.assetId, change.target])}
+                      className="flex min-h-touch items-center gap-3 py-2"
+                    >
+                      <CloudOff className="shrink-0" size={22} />
+                      <div className="min-w-0">
+                        {t(
+                          change.action === 'rating'
+                            ? 'mobile.connection.waitingRating'
+                            : change.action === 'favorite'
+                              ? 'mobile.connection.waitingFavorite'
+                              : change.action === 'archive'
+                                ? 'mobile.connection.waitingArchive'
+                                : 'mobile.connection.waitingAlbum',
+                        )}
+                        <small className="block truncate text-muted">
+                          {change.photo?.originalFileName ?? change.assetId}
+                        </small>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ),
+                )}
               </section>
             )}
             <button

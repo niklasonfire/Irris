@@ -127,7 +127,16 @@
       "ratingHelp": "The rating for this copy changed in two places. Which value should be kept?",
       "ratingOnly": "Only this rating will change. Your favorite is preserved.",
       "lastCommon": "Last shared value",
-      "useRating": "Use rating"
+      "useRating": "Use rating",
+      "mixedCount": "{{number}} of {{total}} photos",
+      "eligible": "Selected",
+      "skipped": "Skipped",
+      "readOnly": "Read only",
+      "checking": "Checking backup",
+      "rateSelected": "Rate {{number}} photos",
+      "rateOne": "Rate 1 photo",
+      "noUpload": "Rating will not start an upload.",
+      "copyNumber": "Copy {{number}}"
     },
     "removable": {
       "detected": "SD card detected",

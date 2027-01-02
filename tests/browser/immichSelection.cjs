@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { longPress, center } = require('./selectionGesture.cjs');
 
-function installBackend({ local, paged, many, late, language = 'en' }) {
+function installBackend({ local, paged, many, late, plan, language = 'en' }) {
   const items = ['a', 'b', 'c'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
@@ -25,6 +25,10 @@ function installBackend({ local, paged, many, late, language = 'en' }) {
     items.push({ ...items[1], id: 'duplicate' });
   }
   if (late) items[1].checksum = 'b'.repeat(40);
+  if(plan) {
+    for(const item of items) item.checksum=item.id.repeat(40);
+    items.push({...items[0],id:'forest',checksum:'f'.repeat(40),originalFileName:'forest.jpg'});
+  }
   const favorites = new Set(JSON.parse(localStorage.getItem('server') ?? '["a"]'));
   window.writes = [];
   window.ratingWrites = [];
@@ -43,13 +47,24 @@ function installBackend({ local, paged, many, late, language = 'en' }) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org' };
         case 'mobile_immich_connect':
+          if(plan) return {scope:'photos',sessionId:'client',items,offline:false,more:false};
           return { items: paged ? items.slice(0, 2) : items, scope: 'photos', more: !!paged, offline: false };
+        case 'mobile_immich_matches':
+          return {complete:true,preferences:window.preferred,copies:[
+            ...items.map(item=>({...item,owned:item.id!=='c',state:'timeline'})),
+            {...items.at(-1),id:'copy',owned:true,state:'timeline',originalFileName:'woods.jpg',albums:['Travel']},
+          ]};
+        case 'mobile_immich_preference':
+          window.preferred={[args.checksum]:args.assetId};
+          return;
         case 'list_images_recursive':
+          if(plan) return ['one','two'].map(name=>({path:'/photos/'+name+'.jpg',modified:100}));
           if (late) return [{path:'/photos/late.jpg',modified:100}];
           return local
             ? ['local', 'merged'].map((name) => ({ path: '/photos/' + name + '.jpg', modified: 1760000000 }))
             : [];
         case 'mobile_gallery_checksums':
+          if(plan) return {'/photos/one.jpg':'d'.repeat(40),'/photos/two.jpg':'e'.repeat(40)};
           if (late) return new Promise(resolve=>{window.finishMatch=()=>resolve({'/photos/late.jpg':'b'.repeat(40)});});
           return { '/photos/local.jpg': 'd'.repeat(40), '/photos/merged.jpg': 'b'.repeat(40) };
         case 'mobile_immich_stacks':
@@ -651,4 +666,45 @@ test('a late import match preserves the second tile as range anchor when reversi
   assert.deepEqual(await page.evaluate(()=>window.writes.map(row=>row[1]).sort()),['4','5','b','c']);
   await page.evaluate(()=>window.__handleAndroidBack());
   await button('late.jpg').waitFor();
+});
+
+test('mixed rating returns from a copy choice, cancels and writes the confirmed subset only',async(t)=>{
+  const {page,button}=await openLibrary(t,{plan:true});
+  await button('one.jpg').waitFor();
+  await longPress(page,button('a.jpg'));
+  await button('Select All').tap();
+  await button('Rate').tap();
+  await button('Rate 2 photos').waitFor();
+  await button('Choose a copy').tap();
+  await page.getByRole('button',{name:/Travel.*woods.jpg/}).tap();
+  await button('Use this copy').tap();
+  await button('Rate 3 photos').waitFor();
+  await button('4 Stars').tap();
+  await page.evaluate(()=>window.__handleAndroidBack());
+  assert.deepEqual(await page.evaluate(()=>window.ratingWrites),[]);
+  await button('Rate').tap();
+  await button('4 Stars').tap();
+  await button('Rate 3 photos').tap();
+  await page.waitForFunction(()=>window.ratingWrites.length===3);
+  assert.deepEqual(await page.evaluate(()=>window.ratingWrites.sort()),[['photos','a',4],['photos','b',4],['photos','copy',4]]);
+  assert.deepEqual(await page.evaluate(()=>window.uploads),[]);
+});
+
+test('mixed rating asks again when a copy becomes read-only before confirmation', async (t) => {
+  const { page, button } = await openLibrary(t, { plan: true });
+  await button('one.jpg').waitFor();
+  await longPress(page, button('a.jpg'));
+  await button('Select All').tap();
+  await button('Rate').tap();
+  await button('Rate 2 photos').waitFor();
+  await button('4 Stars').tap();
+  await page.evaluate(() => (window.foreign = 'b'));
+  await button('Rate 2 photos').tap();
+  await button('Rate 1 photo').waitFor();
+  await page.getByRole('dialog').getByRole('alert').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), []);
+  await button('Rate 1 photo').tap();
+  await page.waitForFunction(() => window.ratingWrites.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.ratingWrites), [['photos', 'a', 4]]);
+  assert.deepEqual(await page.evaluate(() => window.uploads), []);
 });

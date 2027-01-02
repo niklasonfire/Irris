@@ -117,7 +117,11 @@ export function CopyChoice({ match, scope, close }: { match: PhotoMatch; scope: 
               {t('mobile.connection.recheck')}
             </p>
           )}
-          <button className="primary-button" disabled={!selection || busy} onClick={() => void save()}>
+          <button
+            className="primary-button w-full bg-marker text-canvas disabled:opacity-45"
+            disabled={!selection || busy}
+            onClick={() => void save()}
+          >
             {t('mobile.connection.useCopy')}
           </button>
         </>
@@ -125,7 +129,7 @@ export function CopyChoice({ match, scope, close }: { match: PhotoMatch; scope: 
     >
       <div className="flex flex-col gap-3 p-gutter">
         <p>{t('mobile.connection.chooseHint')}</p>
-        {candidates.map((copy) => {
+        {candidates.map((copy, index) => {
           const chosen = copy === selection;
           const Mark = chosen ? CircleCheck : Circle;
           const date = copy.fileCreatedAt ? new Date(copy.fileCreatedAt) : null;
@@ -146,7 +150,9 @@ export function CopyChoice({ match, scope, close }: { match: PhotoMatch; scope: 
               <span className="relative min-w-0 flex-1">
                 <b className="block">{copy.albums?.join(' · ') || copy.originalFileName}</b>
                 <span className="block text-sm">
-                  {copy.albums?.length ? copy.originalFileName : copy.id.slice(0, 8)}
+                  {copy.albums?.length
+                    ? copy.originalFileName
+                    : t('mobile.connection.copyNumber', { number: index + 1 })}
                   {date && Number.isFinite(date.getTime()) && ' · ' + date.toLocaleDateString(i18n.language)}
                 </span>
                 {copy.rating != null && (
@@ -274,7 +280,11 @@ export function RatingConflict({ change, account = false }: { change: Pending<nu
                   {t('mobile.connection.recheck')}
                 </p>
               )}
-              <button className="primary-button" disabled={local === undefined || busy} onClick={() => void save()}>
+              <button
+                className="primary-button w-full bg-marker text-canvas disabled:opacity-45"
+                disabled={local === undefined || busy}
+                onClick={() => void save()}
+              >
                 {t('mobile.connection.useRating')}
               </button>
             </>

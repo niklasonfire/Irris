@@ -286,7 +286,10 @@ export function ImmichProfile({
               </>
             )}
             {(!methods || methods.passwordLogin) && (
-              <button disabled={busy || checking || waiting} className="primary-button">
+              <button
+                disabled={busy || checking || waiting}
+                className="primary-button w-full bg-marker text-canvas disabled:opacity-45"
+              >
                 {busy || checking ? (
                   <LoaderCircle className="animate-spin" />
                 ) : (
@@ -317,7 +320,7 @@ export function ImmichProfile({
         <div className="sticky bottom-0 z-10 border-t border-line bg-panel p-gutter">
           {expired ? (
             <button
-              className="primary-button"
+              className="primary-button w-full bg-marker text-canvas disabled:opacity-45"
               disabled={busy}
               onClick={() => {
                 setSame(true);
@@ -328,7 +331,7 @@ export function ImmichProfile({
               {t('mobile.connection.again')}
             </button>
           ) : (
-            <button className="primary-button" onClick={browse}>
+            <button className="primary-button w-full bg-marker text-canvas disabled:opacity-45" onClick={browse}>
               {t('mobile.connection.browse')}
             </button>
           )}

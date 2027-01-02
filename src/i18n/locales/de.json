@@ -127,7 +127,16 @@
       "ratingHelp": "Die Bewertung dieser Immich-Kopie wurde zweimal geändert. Welcher Wert soll bleiben?",
       "ratingOnly": "Der Favorit bleibt erhalten. Nur die Bewertung ändert sich.",
       "lastCommon": "Zuletzt gemeinsam",
-      "useRating": "Bewertung übernehmen"
+      "useRating": "Bewertung übernehmen",
+      "mixedCount": "{{number}} von {{total}} Fotos",
+      "eligible": "Ausgewählt",
+      "skipped": "Ausgelassen",
+      "readOnly": "Nur Leserechte",
+      "checking": "Abgleich läuft",
+      "rateSelected": "{{number}} Fotos bewerten",
+      "rateOne": "1 Foto bewerten",
+      "noUpload": "Die Bewertung startet keinen Upload.",
+      "copyNumber": "Kopie {{number}}"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

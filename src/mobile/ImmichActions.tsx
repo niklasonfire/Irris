@@ -1,3 +1,5 @@
+import { MixedRating } from './MixedRating';
+import { eligibleCopies } from './MatchInfo';
 import { useSelectionPins } from './OfflineAlbum';
 import { overlap, type AlbumTarget } from './uploadQueue';
 import { OverlapSummary, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
@@ -190,6 +192,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const tools = useSelectionTools(items, group?.local, group?.finish, !!localViewer);
   const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
   const total = items?.length ?? 1;
+  const needsChoice = !!items?.some((item) => !item.match?.target && eligibleCopies(item.match).length);
+  const [compareRating, setCompareRating] = useState(false);
   const [albumTarget, setAlbumTarget] = useState<AlbumTarget | 'pick'>();
   const mixed = tools.originals.length > 0 && tools.originals.length + photos.length === total;
   const single = items?.length === 1 ? items[0] : undefined;
@@ -231,11 +235,16 @@ function ActionBar(props: Props & { rating: Ratings }) {
       slot: review?.active ? undefined : 2,
       icon: Star,
       label: t('mobile.rating.rate'),
-      disabled: remoteDisabled || (!!photos.length && rating.disabled),
+      disabled: remoteDisabled || (!needsChoice && !!photos.length && rating.disabled),
       reading: !!viewer && rating.reading,
       pressed: rating.mixed ? 'mixed' : (rating.value ?? 0) > 0,
       expanded: ratingMenu,
-      run: () => (photos.length ? setRatingMenu(true) : setConfirm('local')),
+      run: () =>
+        group && (needsChoice || (total > 1 && rating.eligible.length < total && photos.length))
+          ? setCompareRating(true)
+          : photos.length
+            ? setRatingMenu(true)
+            : setConfirm('local'),
     },
   ];
   if (!localViewer)
@@ -405,6 +414,15 @@ function ActionBar(props: Props & { rating: Ratings }) {
         <RatingControls photo={viewer.photo} review={viewer.review} rate={rate}>
           {albums.context && <span className="min-w-0 flex-1 truncate text-sm text-muted">{albums.context}</span>}
         </RatingControls>
+      )}
+      {compareRating && group && (
+        <MixedRating
+          items={group.items}
+          scope={props.scope}
+          local={group.local}
+          rating={rating}
+          close={() => setCompareRating(false)}
+        />
       )}
       {ratingMenu && (
         <ActionMenu

@@ -111,6 +111,31 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
     return success;
   }
 
+  async function revalidate() {
+    if (offline) return true;
+    const updated = new Map(values);
+    let unchanged = true;
+    await forEachPhoto(eligible, async ({ photo, before }) => {
+      try {
+        const value = await invoke<Rating>('mobile_immich_rating', {
+          scope,
+          assetId: photo.id,
+          checksum: photo.checksum,
+        });
+        if (!isRating(value)) throw 'changed';
+        if (value !== before) {
+          unchanged = false;
+          updated.set(photo.id, { value });
+        }
+      } catch (reason) {
+        unchanged = false;
+        updated.set(photo.id, { error: ratingError(reason) });
+      }
+    });
+    if (!unchanged) setValues(updated);
+    return unchanged;
+  }
+
   function retry() {
     if (retries.length) return void apply(retries, 'retry');
     const next = new Map(values);
@@ -119,6 +144,7 @@ export function useRatings(scope: string, photos: Photo[], offline: boolean) {
   }
 
   return {
+    revalidate,
     value,
     reading,
     mixed,

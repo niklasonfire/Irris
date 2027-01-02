@@ -40,7 +40,7 @@ export const SdCard = createLucideIcon('SdCard', [
 
 export const Transfers = createContext<{
   uploads?: Queue;
-  enqueue: (paths: string[], options?: TransferOptions) => void;
+  enqueue: (paths: string[], options?: TransferOptions) => Promise<boolean>;
 } | null>(null);
 
 export const useTransfers = () => useContext(Transfers)!;

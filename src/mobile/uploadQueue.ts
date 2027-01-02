@@ -61,22 +61,27 @@ export function confirmed(item: UploadItem) {
   return item.status === 'uploaded' || item.status === 'existing';
 }
 
-// Scoped to a single account's queue. Different grants can refer to the
-// same bytes and a provider can reuse a path for a different original.
-export function reservedUploads(jobs: UploadJob[]) {
-  const reserved = new Map<string, UploadItem>();
+export interface Acceptance {
+  ids: string[];
+  added: number;
+  queued: number;
+  originals: { checksum: string; id: string; path: string; decision?: string }[];
+}
+
+function reservations(jobs: UploadJob[]) {
+  const reserved = new Map<string, { job: UploadJob; item: UploadItem }>();
   for (const job of jobs) {
+    if (jobDone(job)) continue;
     for (const item of job.items) {
-      reserved.set(job.files?.[item.path]?.checksum ?? item.copy ?? item.path, item);
+      reserved.set(job.files?.[item.path]?.checksum ?? item.copy ?? item.path, { job, item });
     }
   }
-  return (path: string, checksum?: string) => {
-    const item = reserved.get(checksum ?? path) ?? reserved.get(path);
-    // A broken grant must not prevent a new read of the same original
-    // through a different grant. Keep working and staged copies reserved.
-    if (item?.status === 'failed' && !item.copy && item.path !== path) return;
-    return item;
-  };
+  return reserved;
+}
+
+export function reservedUploads(jobs: UploadJob[]) {
+  const reserved = reservations(jobs);
+  return (path: string, checksum?: string) => reserved.get(checksum ?? path)?.item;
 }
 
 export function jobDone(job: UploadJob) {
@@ -357,6 +362,62 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
     return drain();
   }
 
+  // Admission is serialized separately from long running I/O. Only committed
+  // jobs may be observed, paused, looked up or picked up by the executor.
+  let accepting = Promise.resolve();
+  function admit(paths: string[], settings: TransferOptions) {
+    if (closed || storageError) throw Error('storage');
+    const reserved = reservations(jobs);
+    const id = uuid();
+    const additions: UploadItem[] = [];
+    const originals = new Map<string, Acceptance['originals'][number]>();
+    for (const path of paths) {
+      const checksum = settings.files?.[path]?.checksum ?? path;
+      if (originals.has(checksum)) continue;
+      const owner = reserved.get(checksum);
+      if (!owner) additions.push({ path, status: 'queued' });
+      originals.set(checksum, { checksum, path, id: owner?.job.id ?? id, decision: owner?.item.error });
+    }
+    const result: Acceptance = {
+      ids: [...new Set(Array.from(originals.values(), (row) => row.id))],
+      originals: [...originals.values()],
+      added: additions.length,
+      queued: originals.size - additions.length,
+    };
+    if (!additions.length) return { result, done: undefined };
+    const job: UploadJob = {
+      ...settings,
+      files: settings.files && Object.fromEntries(additions.map(({ path }) => [path, settings.files![path]])),
+      autoRemove: settings.stage && (settings.autoRemove ?? true),
+      id,
+      created: Date.now(),
+      paused: false,
+      mobile: settings.mobile ?? mobile,
+      items: additions,
+    };
+    function commit() {
+      if (closed) throw Error('closed');
+      jobs = [...jobs, job];
+      notify();
+      return { result, done: drain() };
+    }
+    return options.save
+      ? options.save(job).then(commit, () => {
+          throw Error('storage');
+        })
+      : commit();
+  }
+
+  function submit(paths: string[], settings: TransferOptions) {
+    if (!options.save) return Promise.resolve(admit(paths, settings));
+    const request = accepting.then(() => admit(paths, settings));
+    accepting = request.then(
+      () => {},
+      () => {},
+    );
+    return request;
+  }
+
   return {
     jobs: () => jobs,
     access,
@@ -442,38 +503,15 @@ export function createUploadQueue(upload: Upload, options: Options = {}) {
         items: [...job.items.filter((row) => row !== item), requeue(item)],
       });
     },
-    add(paths: string[], options: TransferOptions = {}) {
-      if (closed) return;
-      const reserved = reservedUploads(jobs);
-      const additions: UploadItem[] = [];
-      const seen = new Set<string>();
-      for (const path of paths) {
-        const key = options.files?.[path]?.checksum ?? path;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const prior = reserved(path, key);
-        if (!prior) additions.push({ path, status: 'queued' });
-        else if (options.album) {
-          // A second destination can reuse an earlier confirmation. Never
-          // silently shrink an album selection to the non-reserved subset.
-          if (!confirmed(prior) || !prior.assetId) return;
-          additions.push({ path, status: 'existing', assetId: prior.assetId });
-        }
-      }
-      if (!additions.length) return;
-      const job: UploadJob = {
-        ...options,
-        autoRemove: options.stage && (options.autoRemove ?? true),
-        id: uuid(),
-        created: Date.now(),
-        paused: false,
-        mobile: options.mobile ?? mobile,
-        items: additions,
-      };
-      jobs = [...jobs, job];
-      persist(job);
-      notify();
-      return drain();
+    async accept(paths: string[], settings: TransferOptions = {}) {
+      if (!paths.length || paths.some((path) => !/^[0-9a-f]{40}$/.test(settings.files?.[path]?.checksum ?? '')))
+        throw Error('source');
+      return (await submit(paths, settings)).result;
+    },
+    async add(paths: string[], settings: TransferOptions = {}) {
+      const { result, done } = await submit(paths, settings);
+      await done;
+      return result;
     },
   };
 }

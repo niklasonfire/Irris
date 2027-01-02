@@ -304,6 +304,7 @@
       "connection": "Verbindung"
     },
     "transfers": {
+      "accepted": "{{added}} neu · {{queued}} bereits eingeplant",
       "title": "Übertragung",
       "mobile": "Mobile Daten erlauben",
       "defaultMobile": "Mobile Daten für Foto Upload",

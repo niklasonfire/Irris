@@ -13,7 +13,7 @@ export interface SelectionTools {
   checksums?: Record<string, string>;
   tile?: (image: ImageFile) => ReactNode;
   actions: {
-    upload?: (paths: string[], options?: TransferOptions) => void;
+    upload?: (paths: string[], options?: TransferOptions) => Promise<boolean>;
     compose: (kind: MergeKind | 'collage', paths: string[], finish: () => void) => void;
   };
 }
@@ -142,8 +142,12 @@ export function useSelectionTools(
               onClick={() => {
                 if (dialog === 'upload') {
                   if (!upload || needsAccess) return;
-                  finish();
-                  upload(paths, { files: originalFiles(originals) });
+                  void upload(paths, { files: originalFiles(originals) }).then((accepted) => {
+                    if (accepted) {
+                      close();
+                      if (!viewer) finish();
+                    }
+                  });
                 } else if (dialog === 'merge') setDialog('choose');
                 else start('collage');
               }}

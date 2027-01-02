@@ -17,10 +17,11 @@ import { PhotoUpload } from './PhotoUpload';
 import type { UploadCard } from './uploadSource';
 import { OpenPhoto } from './OpenPhoto';
 import { Transfers, UploadList, UploadDetails, MobileDataSwitch } from './OriginalUploads';
+import { TransferFeedback, type Receipt } from './TransferFeedback';
 import { useUploads } from './useUploads';
 import { jobDone, type TransferOptions } from './uploadQueue';
 import { LibraryHeader, ImmichStacks, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { AppMenu, MobileNavigation, MenuScreen, Help, type MenuPage } from './MobileNavigation';
@@ -86,16 +87,33 @@ export default function MobileApp() {
     });
   }
 
-  function enqueue(paths: string[], options?: TransferOptions) {
-    if (!uploads || !paths.length) return;
-    const index = uploads.jobs().length;
-    void uploads.add(paths, options);
-    const job = uploads.jobs()[index] ?? jobs.find((job) => job.items.some((item) => item.path === paths[0]));
-    if (!job) return;
-    navigation.current++;
-    if (page === 'upload') setTab('albums');
-    setJobId(job.id);
-    setPages(['transfers', 'transfer']);
+  const [receipt, setReceipt] = useState<Receipt>();
+  const accepting = useRef(false);
+  const dismissTransfer = useCallback(() => setReceipt(undefined), []);
+  async function enqueue(paths: string[], options?: TransferOptions) {
+    if (!uploads || !paths.length || accepting.current) return false;
+    accepting.current = true;
+    const origin = navigation.current;
+    try {
+      const result = await uploads.accept(paths, options);
+      if (navigation.current !== origin) return false;
+      if (page === 'upload') {
+        navigation.current++;
+        setTab('albums');
+        setLibrary([]);
+        const single = result.ids.length === 1;
+        setJobId(single ? result.ids[0] : undefined);
+        setPages(single ? ['transfers', 'transfer'] : ['transfers']);
+      }
+      if (page !== 'upload' || result.ids.length > 1) setReceipt({ owner: uploads, result });
+      return true;
+    } catch (reason) {
+      if (navigation.current === origin)
+        setReceipt({owner: uploads, error: reason instanceof Error && reason.message === 'source' ? 'source' : 'storage'});
+      return false;
+    } finally {
+      accepting.current = false;
+    }
   }
 
   function navigate(next: Tab) {
@@ -359,6 +377,9 @@ export default function MobileApp() {
         value={{ openMenu: () => setMenu(true), openPage, notice: !!updates.notice || pending > 0 }}
       >
         <Transfers.Provider value={{ uploads, enqueue }}>
+          {receipt && receipt.owner === uploads && (
+            <TransferFeedback receipt={receipt} dismiss={dismissTransfer} />
+          )}
           <SelectionMode.Provider value={setSelecting}>
             <ImmichArchive timeline={timeline}>
               <ImmichStacks timeline={timeline}>

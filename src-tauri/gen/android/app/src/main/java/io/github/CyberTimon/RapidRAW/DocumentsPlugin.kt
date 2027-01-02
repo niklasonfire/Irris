@@ -51,6 +51,11 @@ class DocumentsPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun transfer(invoke: Invoke) = run(invoke) {
+    TransferStore.request(host.applicationContext, invoke.getArgs())
+  }
+
+  @Command
   fun unmeteredWifi(invoke: Invoke) {
     val connectivity = host.getSystemService(ConnectivityManager::class.java)
     invoke.resolveObject(connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.unmeteredWifi() == true)

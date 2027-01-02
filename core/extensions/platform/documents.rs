@@ -14,6 +14,13 @@ pub struct Documents {
 }
 
 impl Documents {
+    pub(crate) async fn transfer(&self, args: serde_json::Value) -> Result<serde_json::Value, String> {
+        self.handle
+            .run_mobile_plugin_async("transfer", args)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     pub(crate) async fn copy_device(
         &self,
         path: &str,

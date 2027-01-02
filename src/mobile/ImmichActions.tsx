@@ -396,7 +396,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
           originals={tools.originals}
           target={albumTarget}
           choose={setAlbumTarget}
-          finish={group.finish}
+          finish={localViewer ? () => setMore(false) : group.finish}
         />
       )}
       {viewer && (
@@ -565,8 +565,12 @@ function MixedAlbum({
   const total = assets.length + paths.length;
   const start = (album: AlbumTarget) => {
     if (uploads?.scope !== scope || reserved) return;
-    finish();
-    enqueue(paths, { album: { ...album, assets }, files: originalFiles(originals) });
+    void enqueue(paths, { album: { ...album, assets }, files: originalFiles(originals) }).then((accepted) => {
+      if (accepted) {
+        close();
+        finish();
+      }
+    });
   };
   if (target === 'pick')
     return <AlbumTargetPicker scope={scope} offline={offline} choose={number ? choose : start} close={close} />;

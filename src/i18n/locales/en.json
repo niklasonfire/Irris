@@ -304,6 +304,7 @@
       "connection": "Connection"
     },
     "transfers": {
+      "accepted": "{{added}} new · {{queued}} already queued",
       "title": "Transfer",
       "mobile": "Allow mobile data",
       "defaultMobile": "Mobile data for Photo Upload",

@@ -50,7 +50,7 @@ interface LocalLibraryProps extends Pick<OutputActions, 'localTarget'> {
   active: boolean;
   device: ReturnType<typeof useDeviceAlbums>;
   subset?: LocalSubset;
-  onUpload?: (paths: string[]) => void;
+  onUpload?: SelectionTools['actions']['upload'];
   timeline?: Timeline;
   selected: string | null;
   onSelect: (path: string | null) => void;

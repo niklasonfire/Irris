@@ -41,7 +41,6 @@ test('a disconnect does not block later files and only the failed file can be re
   await queue.retry(queue.jobs()[0].id, 'a');
   await queue.retry(queue.jobs()[0].id, 'b');
   await queue.retry(queue.jobs()[0].id, 'b');
-  await queue.add(['a', 'b', 'c']);
   assert.deepEqual(calls, ['a', 'b', 'c', 'b']);
   assert.deepEqual(
     queue.items().map((row) => row.status),
@@ -154,13 +153,14 @@ test('no bytes are sent until durable storage succeeds and mobile data requires 
       },
     },
   );
-  await queue.add(['a', 'b']);
-  const { id } = queue.jobs()[0];
-  await queue.allowMobile(id, true);
-  assert.equal(queue.storageError, true);
+  await assert.rejects(queue.add(['a', 'b']), /storage/);
+  assert.deepEqual(queue.jobs(), []);
   assert.deepEqual(calls, []);
   full = false;
-  await queue.retrySave();
+  await queue.add(['a', 'b']);
+  const { id } = queue.jobs()[0];
+  assert.deepEqual(calls, []);
+  await queue.allowMobile(id, true);
   assert.deepEqual(calls, ['a', 'b']);
   await queue.retryJob(id, 'source');
   assert.deepEqual(calls, ['a', 'b', 'a']);
@@ -308,12 +308,15 @@ test('one account queues a source checksum only once, even through different gra
   await first.add(['source:folder', 'source:card'], { files: photos });
   await first.add(['source:card', 'source:second'], { files: photos });
   assert.equal(first.jobs().length, 2);
-  await first.connection('wifi');
-  const next = createUploadQueue(upload, { jobs: first.jobs() });
+  const next = createUploadQueue(upload, { jobs: first.jobs(), network: 'offline' });
   await next.add(['source:card'], { files: photos });
+  await next.connection('wifi');
   // Some providers don't change the path or timestamp when a file is replaced.
   await next.add(['source:folder'], { files: { 'source:folder': { name: 'same.JPG', checksum: 'c'.repeat(40) } } });
   assert.deepEqual(calls, ['source:folder', 'source:second', 'source:folder']);
+  // A subsequent eligible request (e.g. after permanent deletion) cannot be vetoed by history.
+  await next.add(['source:card'], { files: photos });
+  assert.equal(calls.length, 4);
   await createUploadQueue(upload).add(['source:card'], { files: photos });
   assert.equal(calls.at(-1), 'source:card');
 });
@@ -466,7 +469,7 @@ test('a different checksum after restart blocks the whole staged job until the m
   assert.deepEqual(sent, ['a', 'b']);
 });
 
-test('album-only jobs reuse confirmed assets from another grant without reading the originals', async () => {
+test('completed history does not authorize an album write without renewed confirmation', async () => {
   const events = [];
   const files = { card: { name: 'one', checksum: 'a' }, phone: { name: 'two', checksum: 'a' } };
   const queue = createUploadQueue(
@@ -478,7 +481,7 @@ test('album-only jobs reuse confirmed assets from another grant without reading 
   );
   await queue.add(['card'], { files });
   await queue.add(['phone'], { files, album: { id: 'existing', name: 'Trip', assets: ['remote'] } });
-  assert.deepEqual(events, ['card', ['existing', 'remote'], ['existing', 'original']]);
+  assert.deepEqual(events, ['card', 'phone', ['existing', 'remote'], ['existing', 'original']]);
 });
 
 test('card removal blocks outstanding reads until the same grant returns, without replacing the job', async () => {
@@ -810,7 +813,7 @@ test('a same-card refresh after background removal retries only source errors, w
   );
 });
 
-test('a failed source read does not block a verified original under a different grant', async () => {
+test('a failed source read returns the existing job for recovery through another grant', async () => {
   const calls = [];
   const files = Object.fromEntries(
     ['lost', 'other', 'later'].map((path) => [path, { name: 'same.JPG', checksum: 'a'.repeat(40) }]),
@@ -821,10 +824,10 @@ test('a failed source read does not block a verified original under a different 
     return { status: 'uploaded', assetId: 'original' };
   });
   await queue.add(['lost'], { files });
-  await queue.add(['other'], { files });
-  await queue.add(['later'], { files });
-  assert.deepEqual(calls, ['lost', 'other']);
-  assert.equal(queue.items()[1].assetId, 'original');
+  const other = await queue.accept(['other'], { files });
+  assert.deepEqual(other.ids, [queue.jobs()[0].id]);
+  assert.equal(other.originals[0].decision, 'source');
+  assert.deepEqual(calls, ['lost']);
 });
 
 test('retry targets the requested job when a document path was reused for different content', async () => {
@@ -843,4 +846,46 @@ test('retry targets the requested job when a document path was reused for differ
     queue.items().map((row) => row.status),
     ['failed', 'uploaded'],
   );
+});
+
+test('acceptance returns durable job identities across grants, preserves a pause and fails closed on write failure', async () => {
+  const events = [];
+  const persisted = new Map();
+  let full = true;
+  const save = async (job) => {
+    if (full) throw Error('full');
+    persisted.set(job.id, structuredClone(job));
+  };
+  const upload = async (path) => {
+    events.push(path);
+    return { status: 'uploaded', assetId: path };
+  };
+  const files = {
+    card: { name: 'one.JPG', checksum: 'a'.repeat(40) },
+    phone: { name: 'two.JPG', checksum: 'a'.repeat(40) },
+  };
+  const first = createUploadQueue(upload, { save, network: 'mobile' });
+  await assert.rejects(first.accept(['card'], { files, mobile: true }), /storage/);
+  assert.deepEqual(first.jobs(), []);
+  assert.deepEqual(events, []);
+  full = false;
+  const [accepted, repeat] = await Promise.all([
+    first.accept(['card'], { files }),
+    first.accept(['phone'], { files, mobile: true }),
+  ]);
+  assert.equal(accepted.added, 1);
+  assert.equal(repeat.queued, 1);
+  assert.deepEqual(repeat.ids, accepted.ids);
+  const [id] = accepted.ids;
+  assert.equal(persisted.get(id).items[0].path, 'card');
+  await first.pause(id, true);
+  first.clear();
+  const next = createUploadQueue(upload, { save, jobs: [...persisted.values()], network: 'offline' });
+  assert.deepEqual((await next.accept(['phone'], { files, mobile: true })).ids, [id]);
+  assert.equal(next.jobs()[0].paused, true);
+  assert.equal(next.jobs()[0].mobile, false);
+  files.card.checksum = 'c'.repeat(40);
+  assert.notDeepEqual((await next.accept(['card'], { files })).ids, [id]);
+  await assert.rejects(next.accept(['unverified']), /source/);
+  assert.deepEqual(events, []);
 });

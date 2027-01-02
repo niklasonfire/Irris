@@ -586,7 +586,8 @@ function ViewerSession({
   });
   const key = props.identity ?? photo.id;
   const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
-  const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
+  const previous =
+    shown && shown.key !== key && !props.savedFrame && !!shown.props.stack === !!props.stack ? shown : undefined;
   // On reversal the same photo is still on screen. Prefer its last confirmed
   // rating to the timeline, which can predate an edit made in this session.
   const cachedRating = shown?.key === key ? shown.review.rating.value : photo.rating;
@@ -1374,7 +1375,7 @@ function PhotoView({
       document.removeEventListener('visibilitychange', stop);
     };
   }, []);
-  function dismiss() {
+  function dismiss(systemBack = false) {
     if (picker) setPicker(undefined);
     else if (more) setMore(false);
     else if (loadingStack) {
@@ -1386,6 +1387,7 @@ function PhotoView({
     } else if (choices) setOperation(undefined);
     else if (plan) setPlan(undefined);
     else if (info) setInfo(false);
+    else if (systemBack && zoomed) fit();
     else if (stack) close();
     else if (review.active) review.toggle();
     else close();
@@ -1396,13 +1398,13 @@ function PhotoView({
     target.showModal();
     return () => target.close();
   }, [waiting]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (waiting || (editorOpen && !choices) || conflict) return;
     function back(event: Event) {
       if (dialog.current?.querySelector('dialog[open]') || document.querySelector('dialog[data-match][open]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      dismiss();
+      dismiss(true);
     }
     window.addEventListener('mobile-back', back, true);
     return () => window.removeEventListener('mobile-back', back, true);
@@ -1418,7 +1420,7 @@ function PhotoView({
       onCancel={(event) => {
         event.preventDefault();
         if (editorOpen) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
-        else dismiss();
+        else dismiss(true);
       }}
       aria-label={displayName}
       className="photo-screen size-full max-h-none max-w-none overflow-hidden text-ink open:flex"
@@ -1563,7 +1565,7 @@ function PhotoView({
         className="viewer-header"
         onPointerDown={handlers.onPointerDown}
       >
-        <button className={button} aria-label={t('modals.culling.close')} onClick={dismiss}>
+        <button className={button} aria-label={t('modals.culling.close')} onClick={() => dismiss()}>
           <ArrowLeft className="rtl:rotate-180" />
         </button>
         <div className="min-w-0">
@@ -1693,7 +1695,7 @@ function PhotoView({
       {(!editorOpen || choices) && !info && downloading && (
         <div className="viewer-sheet z-30 mb-4 flex max-h-[60%] w-fit max-w-[90%] flex-col rounded-sheet">
           {operation && !choices ? (
-            <button className="flex min-h-touch items-center gap-2 px-5" onClick={dismiss}>
+            <button className="flex min-h-touch items-center gap-2 px-5" onClick={() => dismiss()}>
               <LoaderCircle size={18} className="animate-spin" />
               {typeof percent === 'number' && percent + '%'} {t('library.jobs.cancelDownload')}
               <X />
@@ -1702,7 +1704,7 @@ function PhotoView({
             <>
               <div className="flex items-center justify-between ps-gutter text-accent">
                 <h2>{t('modals.transform.original')}</h2>
-                <button className={button} onClick={dismiss} aria-label={t('modals.confirm.cancel')}>
+                <button className={button} onClick={() => dismiss()} aria-label={t('modals.confirm.cancel')}>
                   <X />
                 </button>
               </div>
@@ -1722,7 +1724,7 @@ function PhotoView({
                 <span>
                   {t('modals.transform.original')} · {plan.size === null ? '?' : formatBytes(plan.size, t)}
                 </span>
-                <button className={button} aria-label={t('modals.confirm.cancel')} onClick={dismiss}>
+                <button className={button} aria-label={t('modals.confirm.cancel')} onClick={() => dismiss()}>
                   <X />
                 </button>
               </div>

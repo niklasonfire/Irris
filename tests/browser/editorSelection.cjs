@@ -224,3 +224,19 @@ test('Back dismisses gesture help, clears a preselected tool, then returns to th
   await page.getByAltText('a.jpg').waitFor();
   assert.deepEqual(await page.evaluate(() => window.saves), []);
 });
+
+test('Android Back hides the keyboard before tools, editor and viewer even on rapid presses', async (t) => {
+  const { page, button } = await open(t);
+  await button('Tools').tap();
+  const search = page.getByRole('searchbox');
+  await search.fill('expos');
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '280px'));
+  assert.equal(await page.evaluate(() => window.__handleAndroidBack()), true);
+  assert.equal(await search.inputValue(), 'expos');
+  assert.equal(await search.evaluate((input) => input === document.activeElement), false);
+  await page.evaluate(() => document.documentElement.style.setProperty('--ime-bottom', '0px'));
+  const presses = await page.evaluate(() => Array.from({ length: 4 }, () => window.__handleAndroidBack()));
+  assert.deepEqual(presses, [true, true, true, false]);
+  await button('a.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});

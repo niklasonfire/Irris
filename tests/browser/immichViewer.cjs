@@ -1670,3 +1670,50 @@ test('the two-column versions picker marks the current member and restores outer
   await swipePhoto(page,-120);
   await page.getByRole('dialog',{name:'c.jpg'}).waitFor();
 });
+
+test('Android Back fits a zoomed version, leaves its stack, ends review, then closes the viewer', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.stacked = true;
+  });
+  const button = (name) => dialog.getByRole('button', { name, exact: true });
+  const back = async () => assert.equal(await page.evaluate(() => window.__handleAndroidBack()), true);
+  await button('Review').click();
+  await button('Stack').click();
+  await button('y.jpg').click();
+  await button('Zoom In').click();
+  await back();
+  await page.getByRole('dialog', { name: 'y.jpg' }).waitFor();
+  await button('Zoom In').waitFor();
+  await back();
+  await page.getByRole('dialog', { name: 'b.jpg' }).waitFor();
+  await button('Done').waitFor();
+  await back();
+  await button('Review').waitFor();
+  await back();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => window.__handleAndroidBack()), false);
+});
+
+test('rapid Android Back consumes each layer once and tab changes add no history', async (t) => {
+  const { page, dialog } = await openNarrowViewer(t, false, () => {
+    window.stacked = true;
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const press = (count) => page.evaluate((n) => Array.from({ length: n }, () => window.__handleAndroidBack()), count);
+  await button('Review').click();
+  await dialog.getByRole('button', { name: 'Stack', exact: true }).click();
+  await dialog.getByRole('button', { name: 'y.jpg', exact: true }).click();
+  await button('Zoom In').click();
+  await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
+  assert.deepEqual(await press(6), [true, true, true, true, true, false]);
+  await dialog.waitFor({ state: 'detached' });
+  await button('b.jpg').press('Shift+Space');
+  await page.getByRole('button', { name: 'b.jpg', exact: true, pressed: true }).waitFor();
+  assert.deepEqual(await press(2), [true, false]);
+  await button('Library').click();
+  await button('Search').click();
+  assert.deepEqual(await press(2), [true, false]);
+  await button('Library').click();
+  assert.deepEqual(await press(2), [true, false]);
+  await button('b.jpg').waitFor();
+});

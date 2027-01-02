@@ -23,6 +23,7 @@ import { useUploads } from './useUploads';
 import { jobDone, type TransferOptions } from './uploadQueue';
 import { LibraryHeader, ImmichStacks, connectionError, type Timeline, type ConnectionError } from './ImmichLibrary';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { AppMenu, MobileNavigation, MenuScreen, Help, type MenuPage } from './MobileNavigation';
@@ -383,9 +384,19 @@ export default function MobileApp() {
     };
   }, [server, busy]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = window as Window & { __handleAndroidBack?: () => boolean };
-    host.__handleAndroidBack = () => {
+    function backOne() {
+      const field = document.activeElement;
+      if (
+        (field instanceof HTMLInputElement ||
+          field instanceof HTMLTextAreaElement ||
+          (field instanceof HTMLElement && field.isContentEditable)) &&
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ime-bottom')) > 0
+      ) {
+        field.blur();
+        return true;
+      }
       if (menu) {
         setMenu(false);
         return true;
@@ -398,6 +409,11 @@ export default function MobileApp() {
       else if (tab !== 'photos') navigate('photos');
       else return false;
       return true;
+    }
+    host.__handleAndroidBack = () => {
+      // The WebView may deliver several presses before the next animation frame.
+      // Commit each destination and its Back listeners before handling the next.
+      return flushSync(backOne);
     };
     return () => {
       delete host.__handleAndroidBack;

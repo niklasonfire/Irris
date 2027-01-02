@@ -259,10 +259,12 @@ export default function MobileEditor(props: MobileEditorProps) {
       active = false;
     };
   }, [path, t]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (session && !opening) return;
     function back(event: Event) {
+      if (event.defaultPrevented) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       if (toolbox.dialog) toolbox.cancel();
       else if (toolbox.selected) toolbox.clear();
       else onClose();
@@ -824,10 +826,12 @@ function Studio({
       setTool(undefined);
     } else onClose();
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (opening) return;
     function back(event: Event) {
+      if (event.defaultPrevented) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       cancel();
     }
     window.addEventListener('mobile-back', back);

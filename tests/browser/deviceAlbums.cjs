@@ -902,3 +902,43 @@ test('a late match preserves the viewer framing and open More sheet at phone wid
   await page.evaluate(() => window.__handleAndroidBack());
   assert.deepEqual(await image.boundingBox(), fit);
 });
+
+test('a zoomed device photo survives rotation and only returns after Android revalidates access', async (t) => {
+  const page = await cameraPage(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('irris-device-albums', '["a"]');
+    window.signedOut = true;
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
+  await button('camera.jpg').click();
+  await button('Zoom In').click();
+  await page.setViewportSize({ width: 720, height: 360 });
+  await button('Reset Zoom').waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.getByAltText('camera.jpg').waitFor({ state: 'hidden' });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.getByAltText('camera.jpg').waitFor();
+  await button('Reset Zoom').waitFor();
+  await button('Edit Image').click();
+  await button('Tools').click();
+  await button('Auto Adjust').click();
+  await page.evaluate(() => {
+    window.access = 'denied';
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.setViewportSize({ width: 360, height: 720 });
+  await button('Confirm').click();
+  await button('Export').waitFor();
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('/data/external-edits/key/camera.jpg')).exposure),
+    1,
+  );
+  assert.equal(await page.evaluate(() => window.documents.length), 1);
+});

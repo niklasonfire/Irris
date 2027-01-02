@@ -691,6 +691,23 @@ function Studio({
   const [primary, setPrimary] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const photo = fitPreview(size, aspect);
+  const lastSize = useRef(photo);
+  useLayoutEffect(() => {
+    const prior = lastSize.current;
+    if (!photo.width || !photo.height) return;
+    lastSize.current = photo;
+    if (prior.width && prior.height && (prior.width !== photo.width || prior.height !== photo.height)) {
+      setView((current) =>
+        current.scale === 1
+          ? current
+          : {
+              ...current,
+              x: (current.x * photo.width) / prior.width,
+              y: (current.y * photo.height) / prior.height,
+            },
+      );
+    }
+  }, [photo.width, photo.height]);
   // Keep the requested framing when a resize temporarily limits the available pan.
   const view = limitPreviewPan(size, photo, requestedView);
   const props = {

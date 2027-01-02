@@ -57,6 +57,23 @@ function DocumentEditor({
   const preview = useDevicePreview(device);
   const [notice, setNotice] = useState(document?.conflict ? 'conflict' : document?.linked === false ? 'local' : '');
   useEffect(() => {
+    if (!document || device) return;
+    let active = true;
+    function resume() {
+      if (window.document.hidden) return;
+      void invoke<boolean>('mobile_document_status', { path: document!.path, persist: false })
+        .catch(() => false)
+        .then((linked) => {
+          if (active && !linked) setNotice('local');
+        });
+    }
+    window.document.addEventListener('visibilitychange', resume);
+    return () => {
+      active = false;
+      window.document.removeEventListener('visibilitychange', resume);
+    };
+  }, [document, device]);
+  useEffect(() => {
     if (!notice) return;
     const timeout = window.setTimeout(() => setNotice(''), 5000);
     return () => window.clearTimeout(timeout);
@@ -75,7 +92,7 @@ function DocumentEditor({
           const linked = await invoke<boolean>('mobile_document_status', { path: document.path, persist: true }).catch(
             () => false,
           );
-          setNotice(linked ? '' : document.linked || document.conflict ? 'conflict' : 'local');
+          setNotice(linked ? '' : document.conflict ? 'conflict' : 'local');
         }}
         onClose={close}
       />

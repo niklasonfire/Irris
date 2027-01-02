@@ -349,6 +349,7 @@ export default function LocalLibrary({
                     device: camera,
                     file: selectedFile || undefined,
                     unavailable: !external && (unavailable.has(selected) || !selectedFile || !!missingEdit),
+                    checkingAccess: isDevicePath(selected) && device.scanning,
                     provisional: !!provisional,
                     notice:
                       exported !== undefined ? (

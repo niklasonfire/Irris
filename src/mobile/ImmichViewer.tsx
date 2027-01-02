@@ -72,6 +72,7 @@ export interface LocalVisit {
   path: string;
   device?: DevicePhoto;
   file?: ImageFile;
+  checkingAccess: boolean;
   provisional: boolean;
   unavailable: boolean;
   notice?: ReactNode;
@@ -543,14 +544,32 @@ export function usePhotoGestures(photo: Pick<Photo, 'width' | 'height'>, swipe: 
   const pressed = useRef<PointerEvent | null>(null);
   const [view, setView] = useState(fitView);
   const imageRatio = useRef(photo.width && photo.height ? photo.width / photo.height : 0);
-  useEffect(() => {
-    function reset() {
+  useLayoutEffect(() => {
+    const target = area.current!;
+    let previous: DOMRect | undefined;
+    const resize = new ResizeObserver(() => {
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const before = previous;
+      previous = rect;
+      if (!before || (before.width === rect.width && before.height === rect.height)) return;
       pointers.current.clear();
-      start.current = null;
-      setView(fitView);
-    }
-    window.addEventListener('resize', reset);
-    return () => window.removeEventListener('resize', reset);
+      start.current = pressed.current = tap.current = null;
+      const ratio = imageRatio.current || rect.width / rect.height;
+      const old = fitPreview(before, ratio);
+      const next = fitPreview(rect, ratio);
+      setView((current) =>
+        current.scale === 1
+          ? current
+          : limitPreviewPan(rect, next, {
+              x: (current.x * next.width) / old.width,
+              y: (current.y * next.height) / old.height,
+              scale: current.scale,
+            }),
+      );
+    });
+    resize.observe(target);
+    return () => resize.disconnect();
   }, []);
   function down(event: PointerEvent) {
     if (event.target instanceof Element && event.target.closest('button')) return;
@@ -700,9 +719,20 @@ function PhotoView({
       ? undefined
       : candidate;
   useEffect(() => {
-    if (visit?.unavailable && !target && isDevicePath(visit.path) && !visit.device && !visit.editor) visit.close();
+    if (
+      visit?.unavailable &&
+      !visit.checkingAccess &&
+      !target &&
+      isDevicePath(visit.path) &&
+      !visit.device &&
+      !visit.editor
+    )
+      visit.close();
   }, [visit, target]);
-  const pending = local && !local.device && !local.previewPath && !local.editUrl ? local.path : undefined;
+  const pending =
+    local && !isDevicePath(local.path) && !local.device && !local.previewPath && !local.editUrl
+      ? local.path
+      : undefined;
   useEffect(() => {
     if (pending) void invoke('update_thumbnail_queue', { paths: [pending] }).catch(() => setBrokenLocal(pending));
   }, [pending]);
@@ -1278,11 +1308,15 @@ function PhotoView({
         </div>
       )}
       {/* Preserve the exact space used by the bar, review and any wrapped labels during downloads. */}
-      {visit?.unavailable && !target && !isDevicePath(visit.path) && !visit.path.includes('/external-edits/') && (
-        <p role="alert" className="px-gutter py-3">
-          {t('mobile.openFailed')}
-        </p>
-      )}
+      {visit?.unavailable &&
+        !visit.checkingAccess &&
+        !target &&
+        !isDevicePath(visit.path) &&
+        !visit.path.includes('/external-edits/') && (
+          <p role="alert" className="px-gutter py-3">
+            {t('mobile.openFailed')}
+          </p>
+        )}
       {!editorOpen && (!visit?.unavailable || target || visit.path.includes('/external-edits/')) && (
         <div
           className={'viewer-actions items-center' + (downloading || info ? ' invisible' : '')}

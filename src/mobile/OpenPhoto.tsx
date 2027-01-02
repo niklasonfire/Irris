@@ -89,10 +89,14 @@ function DocumentEditor({
         exportPair
         onPersist={async () => {
           if (!document || device) return setNotice('local');
-          const linked = await invoke<boolean>('mobile_document_status', { path: document.path, persist: true }).catch(
-            () => false,
-          );
-          setNotice(linked ? '' : document.conflict ? 'conflict' : 'local');
+          try {
+            const linked = await invoke<boolean>('mobile_document_status', { path: document.path, persist: true });
+            setNotice(linked ? '' : document.conflict ? 'conflict' : 'local');
+          } catch {
+            // The folder grant or the sidecar may have changed since opening.
+            // The confirmed working copy is safe in Irris in either case.
+            setNotice('conflict');
+          }
         }}
         onClose={close}
       />

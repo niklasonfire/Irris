@@ -1203,6 +1203,10 @@ test('one offline edit, two upload entries and a native receipt keep one project
   await proof('viewer');
   const first = await page.evaluate(() => window.jobs[0].id);
   await back();
+  await page.getByRole('dialog', { name: 'camera.jpg' }).getByRole('button', { name: 'Zoom In' }).waitFor();
+  assert.match(await page.getByAltText('camera.jpg').evaluate((image) => image.style.transform), /scale\(1\)$/);
+  await back();
+  await page.getByRole('dialog', { name: 'camera.jpg' }).waitFor({ state: 'detached' });
   await button('Library').click();
   await button('Camera').click();
   await button('camera.jpg').click();

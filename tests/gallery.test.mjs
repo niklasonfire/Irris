@@ -191,3 +191,16 @@ test('camera capture merges before hashing and after Android redacts EXIF, with 
     [shot.path, sync.id],
   ]);
 });
+
+test('Photos retains both folder identities and the import without collapsing the separate RAW', () => {
+  const first = { path: 'device:12:1', modified: 100 };
+  const second = { path: 'device:34:1', modified: 99 };
+  const imported = { path: '/photos/shot.jpg', modified: 90 };
+  const raw = { path: '/photos/shot.dng', modified: 100, is_raw: true };
+  const hashes = { [first.path]: 'jpeg', [second.path]: 'jpeg', [imported.path]: 'jpeg', [raw.path]: 'raw' };
+  const rows = mergeGallery([first, second, imported, raw], hashes, []);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.find((row) => row.local === first).copies, [first, second, imported]);
+  assert.equal(mergeGallery([second], hashes, [])[0].local, second);
+  assert.equal(mergeGallery([first, second], { ...hashes, [second.path]:'new' }, []).length, 2);
+});

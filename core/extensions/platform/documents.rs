@@ -505,10 +505,11 @@ pub async fn mobile_device_image(
 pub async fn mobile_device_checksums(
     documents: State<'_, Documents>,
     ids: Vec<String>,
+    versions: Vec<String>,
 ) -> Result<std::collections::HashMap<String, String>, String> {
     documents
         .handle
-        .run_mobile_plugin_async("deviceChecksums", json!({"ids": ids}))
+        .run_mobile_plugin_async("deviceChecksums", json!({"ids": ids, "versions": versions}))
         .await
         .map_err(|e| e.to_string())
 }

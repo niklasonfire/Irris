@@ -17,6 +17,7 @@ export interface GalleryItem {
   cloud: boolean;
   fileCreatedAt: string | null;
   local?: ImageFile;
+  copies?: ImageFile[];
   remote?: Photo;
   memberOnly?: boolean;
   uncertainMatch?: boolean;
@@ -113,7 +114,7 @@ export function mergeGallery(
       const exact = byChecksum.get(checksums[local.path]);
       if (exact && !local.is_virtual_copy && !local.is_edited) reserved.add(exact);
     }
-  const seen = new Set<string>();
+  const copies = new Map<string, ImageFile[]>();
   for (const local of locals) {
     const checksum = !local.is_virtual_copy && checksums[local.path];
     const exact = checksum && byChecksum.get(checksum);
@@ -121,13 +122,19 @@ export function mergeGallery(
       !local.is_virtual_copy && !(checksum && devices.get(local.path)?.original) && captures.get(local.path);
     const hit = exact || (candidate && !reserved.has(candidate) && candidate);
     if (hit && (local.is_offline || unavailable.has(local.path)) && !local.is_edited) continue;
+    const group = [local];
     if (checksum && !local.is_edited) {
-      if (seen.has(checksum)) continue;
-      seen.add(checksum);
+      const known = copies.get(checksum);
+      if (known) {
+        known.push(local);
+        continue;
+      }
+      copies.set(checksum, group);
     }
     if (hit && !local.is_edited) {
       if (!hit.local || hit.remote?.checksum === checksum) {
         hit.local = local;
+        hit.copies = group;
         hit.memberOnly = !!exact && hit.remote?.checksum !== checksum;
         // A provisional camera match or duplicate original can identify a tile without identifying a write target.
         hit.uncertainMatch = !hit.memberOnly && (!checksum || ambiguous.has(checksum));
@@ -137,6 +144,7 @@ export function mergeGallery(
     const fileCreatedAt = new Date(local.modified * 1000).toISOString();
     items.set(local.path, {
       key: local.path,
+      copies: group,
       cloud: !!hit || (!!checksum && confirmed.has(checksum)),
       fileCreatedAt,
       local,

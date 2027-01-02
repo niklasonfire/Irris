@@ -130,7 +130,7 @@ index 2545f4e8..005587ab 100644
          &self,
          builder: RequestBuilder,
          what: &str,
-@@ -246,6 +289,46 @@
+@@ -246,6 +289,22 @@
              "asset",
          )
          .await
@@ -150,30 +150,6 @@ index 2545f4e8..005587ab 100644
 +            "asset",
 +        )
 +        .await
-+    }
-+
-+    #[cfg(target_os = "android")]
-+    pub async fn removed_from_timeline(&self, id: &str) -> Result<bool, String> {
-+        let response = self
-+            .request(Method::GET, &format!("/assets/{id}"))
-+            .send()
-+            .await
-+            .map_err(|e| format!("Immich is not reachable (asset): {}", with_cause(&e)))?;
-+        let status = response.status();
-+        if status == StatusCode::NOT_FOUND {
-+            return Ok(true);
-+        }
-+        // Search-only keys cannot verify individual assets. Keep those entries.
-+        if status.is_client_error() {
-+            return Ok(false);
-+        }
-+        let asset = Self::accepted(response, "asset")
-+            .await?
-+            .json::<Asset>()
-+            .await
-+            .map_err(|e| format!("Unexpected answer from Immich (asset): {e}"))?;
-+        Ok(asset.id == id
-+            && (asset.is_trashed || asset.visibility.as_deref().is_some_and(|v| v != "timeline")))
      }
  
      pub async fn owns(&self, asset_id: &str) -> Result<bool, String> {

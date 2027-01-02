@@ -160,6 +160,7 @@ export function useDeviceAlbums(browse: boolean, opened: string | undefined, ope
         const batch = remaining.slice(i, i + 32);
         const result = await invoke<Record<string, string>>('mobile_device_checksums', {
           ids: batch.map(([, photo]) => photo.id),
+          versions: batch.map(([, photo]) => photo.version),
         });
         if (!current) return;
         const entries: [string, string, string][] = [];

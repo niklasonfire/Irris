@@ -80,7 +80,7 @@ internal class DeviceAlbums(private val host: Context) {
         }
       }
     }
-    check(access == access())
+    check(access == access() && original == originals())
     val summaries = albums.mapValues { (_, album) ->
       mapOf("title" to album.title, "count" to album.count, "cover" to album.cover)
     }
@@ -130,26 +130,44 @@ internal class DeviceAlbums(private val host: Context) {
       "checksum" to hash.digest().joinToString("") { "%02x".format(it) })
   }
 
+  private fun revision(id: String): String {
+    val columns = mutableListOf(Media.DATE_MODIFIED, Media.SIZE)
+    if (Build.VERSION.SDK_INT >= 30) columns.add(Media.GENERATION_MODIFIED)
+    return requireNotNull(resolver.query(uri(id), columns.toTypedArray(), null, null, null)).use { cursor ->
+      check(cursor.moveToFirst())
+      val generation = if (Build.VERSION.SDK_INT >= 30) cursor.getLong(2) else 0
+      "${originals()}:$generation:${cursor.getLong(0)}:${cursor.getLong(1)}"
+    }
+  }
+
   // Match Immich's original-file checksum without materializing a local copy.
   fun checksums(invoke: Invoke) {
     hashes.execute {
       val ids = invoke.getArgs().getJSONArray("ids")
+      val versions = invoke.getArgs().getJSONArray("versions")
       val result = mutableMapOf<String, String>()
       val buffer = ByteArray(65536)
       for (index in 0 until ids.length()) {
         if (access() == "denied") break
         val id = ids.getString(index)
         try {
+          val version = versions.getString(index)
+          val permission = access()
+          check(permission != "denied" && revision(id) == version)
           val source = if (Build.VERSION.SDK_INT >= 29 && originals()) {
             MediaStore.setRequireOriginal(uri(id))
           } else uri(id)
           resolver.openInputStream(source)?.use { input ->
             val hash = MessageDigest.getInstance("SHA-1")
+            var total = 0L
             while (true) {
               val n = input.read(buffer)
               if (n < 0) break
+              total += n
               hash.update(buffer, 0, n)
             }
+            check(total > 0 && permission == access() && revision(id) == version)
+            if (originals()) check(total == version.substringAfterLast(':').toLong())
             result[id] = hash.digest().joinToString("") { "%02x".format(it) }
           }
         } catch (_: Exception) {

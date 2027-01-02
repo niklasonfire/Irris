@@ -1149,8 +1149,6 @@ function PhotoView({
       });
   }, [deviceEdit, source, target, scope, offline, editorOpen, leaving, waiting, projects]);
   const downloading = !!operation || !!plan;
-  const request = useRef<string | null>(null);
-  function cancel() {
   const queued = useRef<{ jobId?: string; sourceId: string; frame: Blob }>(undefined);
   const completed = useEffectEvent((detail: Publication) => {
     const pending = queued.current;
@@ -1184,6 +1182,8 @@ function PhotoView({
       window.removeEventListener('irris-local-published', local);
     };
   }, []);
+  const request = useRef<string | null>(null);
+  function cancel() {
     const requestId = request.current;
     request.current = null;
     if (requestId) void invoke('mobile_immich_cancel', { requestId });
@@ -1641,8 +1641,6 @@ function PhotoView({
                   assetId: original.assetId,
                   adjustments,
                 });
-                await rememberVersion({ scope, sourceId: original.assetId, photo }, saved.cover);
-                setOriginal(undefined);
                 if ('queued' in saved) {
                   await rememberVersion({ scope, sourceId: original.assetId, photo }, undefined, saved.queued);
                   queued.current = { jobId: saved.queued, sourceId: original.assetId, frame };
@@ -1650,13 +1648,15 @@ function PhotoView({
                   setMessage(t('mobile.queue.saved'), 'status');
                   return;
                 }
+                await rememberVersion({ scope, sourceId: original.assetId, photo }, saved.cover);
+                setOriginal(undefined);
                 if (dialog.current) onSaved(saved, frame);
               } catch (reason) {
                 if (reason === 'queued') {
                   await rememberVersion({ scope, sourceId: original.assetId, photo });
+                  queued.current = { sourceId: original.assetId, frame };
                   setOriginal(undefined);
                   setMessage(t('mobile.queue.saved'), 'status');
-                  queued.current = { sourceId: original.assetId, frame };
                   return;
                 }
                 if (reason === 'conflict' || reason === 'changed') {

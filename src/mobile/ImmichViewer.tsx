@@ -5,7 +5,9 @@ import { captureMoment } from '@rapidraw/utils/exif';
 import { EditPreviews, rememberVersion } from './recentEdits';
 import { useRemovedPhoto } from './ImmichArchive';
 import { isDevicePath, useDeviceImage, type DevicePhoto } from './DeviceAlbums';
-import { displayLocal, type GalleryItem } from './gallery';
+import { MatchInfo } from './MatchInfo';
+import { browse, type Series } from './viewerSeries';
+import { actionTarget, displayLocal, type GalleryItem } from './gallery';
 import { v4 as uuid } from 'uuid';
 import { formatBytes } from '@rapidraw/utils/formatBytes';
 import { Thumbnail, acquireThumbnail, placeholder, type Photo } from './ImmichThumbnail';
@@ -101,11 +103,14 @@ function localPhoto(path: string, device?: DevicePhoto, file?: ImageFile): Photo
 }
 
 interface ViewerProps {
-  series: Photo[];
+  items: GalleryItem[];
+  grid: React.RefObject<HTMLDivElement | null>;
+  page?: Photo[];
+  loadNext: () => void;
+  openLocal?: (path: string | null) => void;
   editPreviews?: ReadonlyMap<string, string>;
   reveal: (id: string) => void;
   albumId?: string;
-  adjacent: (id: string, step: number) => GalleryItem | undefined;
   visit?: LocalVisit;
   tools?: SelectionTools;
   offline?: boolean;
@@ -113,22 +118,23 @@ interface ViewerProps {
   stacks: Map<string, Saved>;
   onSaved: (saved: Saved) => void;
   scope: string;
-  navigate: (id: string, step: number, select: (photo?: Photo) => void) => void;
   children: (open: (photo?: Photo, stack?: boolean) => void, viewing: boolean) => ReactNode;
 }
 
 export function ImmichViewer({
-  series,
+  items,
+  grid,
+  page,
+  loadNext,
+  openLocal,
   editPreviews,
   reveal,
   albumId,
-  adjacent,
   visit,
   tools,
   offline,
   stacks,
   scope,
-  navigate,
   children,
   onSaved,
   localPreview,
@@ -139,20 +145,30 @@ export function ImmichViewer({
   const [stack, setStack] = useState<Stack>();
   const [member, setMember] = useState<Photo>();
   const path = visit?.path;
-  const item = !stack && (path || selected) ? adjacent(path ?? selected!.id, 0) : undefined;
+  const current = path ?? (selected && (stacks.get(selected.id)?.cover.id ?? selected.id));
+  const history = useRef<{ series: Series; page?: Photo[]; top: number; browsed: boolean; id: string }>(undefined);
+  const old = history.current;
+  const order = current ? browse(old?.series, items, current, page !== old?.page ? page : undefined) : undefined;
+  const item = !stack && order ? order.items[order.index] : undefined;
+  function adjacent(step: number) {
+    return order && order.index >= 0 ? order.items[order.index + step] : undefined;
+  }
   const local = useMemo(
     () => (path ? localPhoto(path, visit?.device, visit?.file) : undefined),
     [path, visit?.device, visit?.file],
   );
-  const match = visit?.provisional || item?.uncertainMatch ? undefined : item?.remote;
+  const match = !visit?.provisional && item ? actionTarget(item) : undefined;
   const [last, setLast] = useState<{ path: string; photo: Photo }>();
   if (last && last.path !== path) setLast(undefined);
   else if (path && match && last?.photo !== match) setLast({ path, photo: match });
-  const target = member ?? selected ?? match ?? (visit?.unavailable && last?.path === path ? last?.photo : undefined);
-  const photo = target ?? local;
+  const target =
+    member ??
+    match ??
+    (!item && selected ? selected : undefined) ??
+    (!item && visit?.unavailable && last?.path === path ? last?.photo : undefined);
+  const photo = target ?? selected ?? local;
   if (savedFrame && savedFrame.photo !== photo) setSavedFrame(undefined);
   const cover = (selected ?? target) && stacks.get((selected ?? target)!.id)?.cover;
-  const current = path ?? cover?.id ?? photo?.id;
   const memberIndex = stack?.photos.findIndex((item) => item.id === photo?.id) ?? -1;
   function previewFor(item: GalleryItem | undefined, remote?: Photo) {
     const editUrl = item && editPreviews?.get(item.key);
@@ -166,12 +182,43 @@ export function ImmichViewer({
     setStack(undefined);
     setSelected(item);
   }
-  useRemovedPhoto(target, () => {
-    const id = cover?.id ?? photo!.id;
-    const step = adjacent(id, 1) ? 1 : -1;
-    if (adjacent(id, step)) navigate(id, step, select);
-    else select();
+  function choose(next?: GalleryItem) {
+    const image = next && displayLocal(next);
+    openLocal?.(image?.path ?? null);
+    select(image ? undefined : next?.remote);
+  }
+  useLayoutEffect(() => {
+    const previous = history.current;
+    if (!order || !current) {
+      if (previous && grid.current) {
+        if (previous.browsed) reveal(previous.series.items[previous.series.index]?.key ?? previous.id);
+        else grid.current.scrollTop = previous.top;
+      }
+      history.current = undefined;
+      return;
+    }
+    const browsed = !!previous && (previous.browsed || previous.id !== current);
+    history.current = { series: order, id: current, top: previous?.top ?? grid.current?.scrollTop ?? 0, page, browsed };
+    if (browsed && item) reveal(item.key);
+    if (
+      previous &&
+      order.index < 0 &&
+      previous.series.copies.includes(current) &&
+      !visit?.unavailable &&
+      !visit?.editor &&
+      !savedFrame
+    )
+      choose(order.replacement);
   });
+  const nearEnd = !!order && order.index >= 0 && order.index + 3 >= order.items.length;
+  useEffect(() => {
+    if (nearEnd) loadNext();
+  }, [nearEnd, loadNext]);
+  useRemovedPhoto(target, () => {
+    if (!stack && item && displayLocal(item)) return;
+    choose(adjacent(1) ?? adjacent(-1));
+  });
+  const series = order?.items.flatMap((item) => item.remote ?? []) ?? [];
   return (
     <>
       {children(select, !!photo)}
@@ -181,13 +228,13 @@ export function ImmichViewer({
           series={stack?.photos ?? series}
           choose={(item) => {
             if (stack) return setMember(item);
-            reveal(item.id);
-            select(item);
+            choose(order?.items.find((i) => i.remote?.id === item.id));
           }}
           albumId={albumId}
           scope={scope}
           offline={offline}
           photo={photo}
+          identity={member?.id ?? path ?? selected?.id}
           target={target}
           visit={stack ? undefined : visit}
           item={item}
@@ -217,7 +264,11 @@ export function ImmichViewer({
             select(saved.cover);
           }}
           navigate={(step) => {
-            if (!stack && !visit?.busy) return navigate(current!, step, select);
+            if (!stack && !visit?.busy) {
+              const next = adjacent(step);
+              if (next) choose(next);
+              return;
+            }
             const next = stack && memberIndex >= 0 && stack.photos[memberIndex + step];
             if (next) setMember(next);
           }}
@@ -230,7 +281,7 @@ export function ImmichViewer({
       {current &&
         (!autoStack || stack) &&
         [-1, 1].map((step) => {
-          const item = !stack ? adjacent(current, step) : undefined;
+          const item = !stack ? adjacent(step) : undefined;
           const neighbor = stack ? stack.photos[memberIndex + step] : item?.remote;
           const local = previewFor(item, neighbor);
           if (!local && !neighbor) return null;
@@ -359,6 +410,7 @@ function useDecodedImage(src: string | null | undefined) {
 }
 
 interface PhotoViewProps {
+  identity?: string;
   visit?: LocalVisit;
   target?: Photo;
   item?: GalleryItem;
@@ -397,7 +449,7 @@ function ViewerSession({
     const next = index >= 0 && series[index + step];
     if (next) choose(next);
   }
-  const key = props.visit?.path ?? photo.id;
+  const key = props.identity ?? photo.id;
   const [shown, setShown] = useState<{ key: string; props: PhotoViewProps; review: Review }>();
   const previous = shown && shown.key !== key && !props.savedFrame ? shown : undefined;
   // On reversal the same photo is still on screen. Prefer its last confirmed
@@ -464,6 +516,8 @@ function PhotoLoadingIndicator() {
 }
 
 function PhotoInfo({
+  item,
+  scope,
   photo,
   name,
   local,
@@ -471,6 +525,8 @@ function PhotoInfo({
   versions,
   close,
 }: {
+  item?: GalleryItem;
+  scope: string;
   photo: Photo;
   name: string;
   local: boolean;
@@ -508,6 +564,7 @@ function PhotoInfo({
           </div>
         </div>
         <div className="mx-auto max-w-xl px-gutter">
+          <MatchInfo item={item} scope={scope} />
           <div className="flex items-center gap-3 border-b border-line py-4">
             <Source className="shrink-0" size={22} />
             <div>
@@ -739,7 +796,8 @@ function PhotoView({
   const [retry, setRetry] = useState(0);
   const devicePreview = useImage('', local?.device, true, undefined, 'device', retry);
   const deviceThumbnail = useDeviceImage(candidate?.device);
-  const remote = !local || (local.device && devicePreview === null) ? target : undefined;
+  const remote =
+    !local || (local.device && devicePreview === null) ? (target ?? (!visit ? photo : undefined)) : undefined;
   const [brokenThumbnail, setBrokenThumbnail] = useState<string>();
   const localThumbnail = candidate?.thumbnailPath === brokenThumbnail ? undefined : candidate?.thumbnailPath;
   const cloudThumbnail = useImage(
@@ -779,7 +837,7 @@ function PhotoView({
   const ready = previewState.ready || thumbnailState.ready || !!savedFrame;
   const missing =
     (previewState.failed && (openedWithSavedFrame || thumbnailState.failed)) ||
-    (!target && (!local || devicePreview === null) && (!thumbnail || thumbnailState.failed));
+    (!remote && (!local || devicePreview === null) && (!thumbnail || thumbnailState.failed));
   // Give fast metadata reads a chance to join the same paint as a cached
   // thumbnail. Never hold the photo for a slow or unavailable server.
   const [actionsReady, setActionsReady] = useState(false);
@@ -1055,7 +1113,7 @@ function PhotoView({
   useEffect(() => {
     if (waiting || (editorOpen && !choices) || conflict) return;
     function back(event: Event) {
-      if (dialog.current?.querySelector('dialog[open]')) return;
+      if (dialog.current?.querySelector('dialog[open]') || document.querySelector('dialog[data-match][open]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       dismiss();
@@ -1066,6 +1124,11 @@ function PhotoView({
   return (
     <dialog
       ref={dialog}
+      onPointerDown={(event) => {
+        // A disabled action bar is inert while the first image decodes.
+        // Its empty space is still part of the swipe surface.
+        if (event.target === event.currentTarget && (!ready || leaving)) handlers.onPointerDown(event);
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (editorOpen) window.dispatchEvent(new Event('mobile-back', { cancelable: true }));
@@ -1082,7 +1145,8 @@ function PhotoView({
             data-ready={previewState.ready}
             src={fallbackImage}
             alt={
-              savedFrame || (thumbnailState.ready && !previewState.ready && (previewState.failed || !local))
+              !waiting &&
+              (savedFrame || (thumbnailState.ready && !previewState.ready && (previewState.failed || !local)))
                 ? displayName
                 : ''
             }
@@ -1104,7 +1168,7 @@ function PhotoView({
             style={imageStyle}
             data-ready={previewState.ready}
             src={previewImage}
-            alt={previewState.ready ? displayName : ''}
+            alt={!waiting && previewState.ready ? displayName : ''}
             onLoad={({ currentTarget }) => {
               const aspect = setPreviewAspect(currentTarget);
               if (local?.editUrl && imageRatio.current && Math.abs(imageRatio.current - aspect) > 0.01) fit();
@@ -1394,10 +1458,11 @@ function PhotoView({
               albumId={albumId}
               scope={scope}
               photo={photo}
+              readOnly={!target}
               offline={offline}
               stack={!!stack}
               loadingStack={loadingStack || downloading || info}
-              edit={stack && !linked ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
+              edit={!target || (stack && !linked) ? undefined : () => void edit(linked?.sourceId, 'edit', linked)}
               pinStatus={pinStatus}
               changePin={(action) => void edit(undefined, action)}
               more={more}
@@ -1408,6 +1473,8 @@ function PhotoView({
       )}
       {info && (
         <PhotoInfo
+          item={item}
+          scope={scope}
           photo={photo}
           name={displayName}
           local={!!local && !remote}

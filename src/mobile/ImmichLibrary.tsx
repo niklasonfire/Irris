@@ -319,6 +319,7 @@ export function ImmichLibrary({
     };
   }, [scope, timeline, filtered, refresh, result, busy]);
 
+  const [pageItems, setPageItems] = useState<Photo[]>();
   const load = useCallback(
     async (month: string, page: number, throughPage = page) => {
       const current = ++generation.current;
@@ -329,6 +330,7 @@ export function ImmichLibrary({
         // page one would temporarily orphan selected IDs and the filmstrip.
         const fetchPage = (page: number) =>
           invoke<Page>('mobile_immich_page', { scope, month: month || null, page, albumId, search, collection });
+        const append = page > 1;
         const next = await fetchPage(page);
         while (current === generation.current && next.more && page < throughPage) {
           const batch = await fetchPage(++page);
@@ -340,6 +342,7 @@ export function ImmichLibrary({
         const items = Array.from(new Map([...previous, ...next.items].map((photo) => [photo.id, photo])).values());
         // A batch of new uploads can shift a whole page of known IDs into the next page.
         // Only Immich (or the offline index) knows whether older pages still exist.
+        if (append) setPageItems(next.items);
         setResult({ source: timeline, items, more: next.more, month, page });
         if (page === 1 && !previous.length && !result.items.length) {
           pendingMonth.current = month;
@@ -517,30 +520,17 @@ export function ImmichLibrary({
     return () => observer.disconnect();
   }, [viewport.rows, local?.images]);
 
-  useEffect(() => {
-    if (local?.selected) viewport.reveal(local.selected);
-  }, [local?.selected, viewport.reveal]);
-
-  function adjacent(id: string, step: number) {
-    const index = items.findIndex((item) => item.key === id || item.local?.path === id);
-    return index >= 0 ? items[index + step] : undefined;
-  }
-
-  function navigate(id: string, step: number, select: (photo?: Photo) => void) {
-    const next = adjacent(id, step);
-    if (!next) return;
-    const image = displayLocal(next);
-    viewport.reveal(next.key);
-    local?.open(image?.path ?? null);
-    select(image ? undefined : next.remote);
-  }
-
   return (
     <ArchiveView.Provider value={view}>
       <ImmichViewer
-        series={selection.available}
+        items={items}
+        grid={grid}
+        page={pageItems}
+        loadNext={() => {
+          if (!photos && result.more && !failed && !busy) void load(result.month, result.page + 1);
+        }}
+        openLocal={local?.open}
         reveal={viewport.reveal}
-        adjacent={adjacent}
         visit={local?.viewer}
         tools={local}
         albumId={albumId}
@@ -549,7 +539,6 @@ export function ImmichLibrary({
         editPreviews={local?.editPreviews}
         stacks={stacks}
         scope={scope}
-        navigate={navigate}
         onSaved={applySaved}
       >
         {(open, viewing) => (

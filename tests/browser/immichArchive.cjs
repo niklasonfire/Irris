@@ -424,9 +424,8 @@ test('Favorites reflects a pending removal of the last photo and restores it aft
   await tap('Favorites');
   await tap('a.jpg');
   await tap('Favorite');
-  await button('Undo').waitFor();
-  await tap('Close');
   await page.getByText('No photos to show.').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
   await tap('Back');
   await button('Favorites').getByText('0', { exact: true }).waitFor();
   await page.reload();
@@ -498,12 +497,29 @@ test('Favorites and offline photos stay scoped after restart, then replay into t
   await tap('a.jpg');
   await page.getByRole('button', { name: 'Favorite', pressed: true, exact: true }).waitFor();
   await tap('Favorite');
-  await tap('Close');
   await page.getByText('No photos to show.').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
   await tap('Back');
   await button('Favorites').getByText('0', { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.writes), [
     ['photos', 'a', true],
     ['photos', 'a', false],
   ]);
+});
+
+test('removing a favorite opens the next photo, falls back to the previous photo, then closes', async (t) => {
+  const { page, tap } = await library(t, { names: ['a', 'b', 'c'], favorites: ['a', 'b', 'c'], offline: true });
+  await tap('Library');
+  await tap('Favorites');
+  await page.locator('[data-remote]:visible').first().waitFor();
+  const order = await page.locator('[data-remote]:visible').evaluateAll((nodes) => nodes.map((n) => n.dataset.remote));
+  assert.equal(order.length, 3);
+  await tap(order[1] + '.jpg');
+  for (const id of [order[2], order[0]]) {
+    await tap('Favorite');
+    await page.getByRole('dialog', { name: id + '.jpg' }).waitFor();
+  }
+  await tap('Favorite');
+  await page.getByText('No photos to show.').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
 });

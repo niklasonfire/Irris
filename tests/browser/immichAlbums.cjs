@@ -240,7 +240,7 @@ test('More removes only the open album membership and refreshes the open grid an
   await button('lake.jpg').tap();
   await button('More').tap();
   await button('Remove from “Travel”').tap();
-  await page.getByText('Removed from “Travel”').waitFor();
+  await page.getByRole('dialog', { name: 'peak.jpg' }).waitFor();
   await button('Close').tap();
   await button('peak.jpg').waitFor();
   await button('lake.jpg').waitFor({ state: 'hidden' });

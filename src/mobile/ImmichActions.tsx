@@ -65,6 +65,7 @@ interface GroupActions {
 }
 
 interface ViewerActions {
+  readOnly?: boolean;
   info: () => void;
   review: Review;
   photo: Photo;
@@ -101,7 +102,7 @@ export function ImmichActions(props: Props) {
   const onReady = 'photo' in props && view === 'trash' ? props.onReady : undefined;
   useLayoutEffect(() => onReady?.(), [onReady]);
   if (view === 'trash') {
-    const photos = 'photos' in props ? props.photos : [props.photo];
+    const photos = 'photos' in props ? props.photos : props.readOnly ? [] : [props.photo];
     return (
       <>
         {!('photos' in props) && (
@@ -136,7 +137,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const selection = 'photos' in props ? props.photos : undefined;
   const viewer = 'photo' in props ? props : undefined;
   const photo = viewer?.photo;
-  const photos = useMemo(() => selection ?? [photo!], [selection, photo]);
+  const photos = useMemo(() => selection ?? (viewer?.readOnly ? [] : [photo!]), [selection, photo, viewer?.readOnly]);
   const localViewer = 'items' in props ? props.localViewer : undefined;
   const [selectionMore, setSelectionMore] = useState(false);
   const more = viewer?.more ?? localViewer?.more ?? selectionMore;
@@ -183,7 +184,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
   };
   const [confirm, setConfirm] = useState<'favorite' | 'reject' | 'archive' | 'trash' | 'album' | 'local'>();
   const group = 'items' in props ? props : undefined;
-  const remoteDisabled = viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy));
+  const remoteDisabled =
+    viewer?.readOnly || viewer?.loadingStack || (localViewer && (!props.scope || localViewer.busy));
   const items = group?.items;
   const tools = useSelectionTools(items, group?.local, group?.finish, !!localViewer);
   const uncertain = items?.filter((item) => item.uncertainMatch || (item.cloud && !item.remote)).length ?? 0;
@@ -251,7 +253,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       disabled: !eligible.length || archive.busy,
       run: () => (selection ? setConfirm('archive') : move()),
     });
-  if (viewer) {
+  if (viewer && !viewer.readOnly) {
     const { pinStatus, changePin } = viewer;
     const pinLoading = pinStatus === 'loading';
     const unavailable = pinStatus === 'unavailable';

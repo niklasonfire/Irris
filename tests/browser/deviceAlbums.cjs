@@ -12,12 +12,19 @@ function installBackend() {
   window.documents = [];
   window.closedDocuments = [];
   window.previews = [];
-  let callback = 0;
+  const callbacks = new Map();
+  let thumbnailGenerated;
+  let catalog;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
     plugins: { os: { platform: 'android' } },
-    transformCallback: () => ++callback,
+    transformCallback(handler) {
+      const id = callbacks.size + 1;
+      callbacks.set(id, handler);
+      return id;
+    },
     unregisterCallback() {},
+    convertFileSrc: (path) => (path === '/edit-preview' ? canvas.toDataURL() : path),
     async invoke(command, args) {
       if (
         /import|upload/.test(command) ||
@@ -30,8 +37,25 @@ function installBackend() {
       switch (command) {
         case 'mobile_immich_profile':
           return window.signedOut ? null : { serverUrl: 'https://immich.example.org' };
-        case 'mobile_immich_connect':
+        case 'plugin:event|listen':
+          if (args.event === 'thumbnail-generated') thumbnailGenerated = callbacks.get(args.handler);
+          return args.handler;
+        case 'update_thumbnail_queue':
+          if (window.catalog && args.paths.includes('/photos/edit.jpg'))
+            thumbnailGenerated?.({
+              payload: { path: '/photos/edit.jpg', thumbnailPath: '/edit-preview', previewPath: '/edit-preview' },
+            });
+          return;
+        case 'mobile_immich_matches':
           return {
+            complete: true,
+            copies: catalog.items
+              .filter((item) => args.checksums.includes(item.checksum) || args.names.includes(item.originalFileName))
+              .map((item) => ({ ...item, owned: true, state: 'timeline' })),
+          };
+        case 'mobile_immich_connect':
+          catalog = {
+            sessionId: window.catalog ? 'current' : undefined,
             scope: 'photos',
             more: false,
             offline: !window.online,
@@ -48,6 +72,7 @@ function installBackend() {
               },
             ],
           };
+          return catalog;
         case 'mobile_immich_stacks':
           if (window.stacked)
             await new Promise((resolve) => {
@@ -582,6 +607,8 @@ for (const original of [true, false]) {
     const page = await cameraPage(t);
     await page.addInitScript((original) => {
       localStorage.setItem('irris-device-albums', '["a"]');
+      window.catalog = true;
+      window.online = true;
       window.holdScan = true;
       window.cameraChecksum = 'c'.repeat(40);
       if (!original)
@@ -614,10 +641,17 @@ for (const original of [true, false]) {
     await page.getByAltText('cloud.jpg').evaluate((image) => image.decode());
     const edit = page.getByRole('button', { name: 'Edit Image' });
     assert.equal(await edit.isEnabled(), true);
-    assert.equal(await page.getByRole('button', { name: 'Review' }).count(), 0);
+    // Review keeps provisional device photos in the series without granting write access.
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    await button('Review').click();
+    assert.equal(await button('4 Stars').isDisabled(), true);
+    assert.equal(await button('Favorite').isDisabled(), true);
+    assert.equal(await edit.isEnabled(), true);
+    await button('Done').click();
+    assert.deepEqual(await page.evaluate(() => window.edits), []);
     await page.evaluate(() => window.finishScan());
     if (!original) {
-      await page.getByRole('button', { name: 'Review' }).waitFor();
+      await page.getByRole('button', { name: 'Favorite', pressed: false }).waitFor();
       await edit.click();
       assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'exact']]);
       return;
@@ -625,6 +659,9 @@ for (const original of [true, false]) {
     await page.locator('[data-key="device:1:1"]').waitFor();
     await page.getByRole('dialog', { name: 'cloud.jpg' }).waitFor();
     assert.equal(await edit.isEnabled(), true);
+    await button('Review').click();
+    assert.equal(await button('4 Stars').isDisabled(), true);
+    assert.equal(await button('Favorite').isDisabled(), true);
     assert.deepEqual(await page.evaluate(() => window.edits), []);
   });
 }
@@ -637,6 +674,7 @@ test('favorites use the matched Immich asset, never a local path or a device id'
   await page.addInitScript(installBackend);
   await page.addInitScript(() => {
     window.online = true;
+    window.catalog = true;
     localStorage.setItem('irris-device-albums', '["a"]');
   });
   await page.goto(process.env.APP_URL ?? 'http://localhost:1420/');
@@ -644,7 +682,7 @@ test('favorites use the matched Immich asset, never a local path or a device id'
   await camera.waitFor();
   const favorite = page.getByRole('button', { name: 'Favorite', exact: true });
   await page.getByRole('button', { name: 'edit.jpg' }).click();
-  await page.getByRole('dialog').waitFor();
+  await page.getByAltText('edit.jpg', { exact: true }).evaluate((image) => image.decode());
   await favorite.click();
   await page.getByText(/This action needs an identified Immich photo/).waitFor();
   assert.equal(await page.evaluate(() => window.favorite), undefined);
@@ -653,7 +691,9 @@ test('favorites use the matched Immich asset, never a local path or a device id'
   await camera.click();
   await favorite.click();
   await page.getByRole('button', { name: 'Favorite', pressed: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.favorite), { scope: 'photos', assetId: 'one', favorite: true });
+  assert.deepEqual(await page.evaluate(() => window.favorite), {
+    scope: 'photos', assetId: 'one', favorite: true, previous: false, checksum: 'a'.repeat(40),
+  });
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });
 

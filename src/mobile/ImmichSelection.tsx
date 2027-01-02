@@ -14,6 +14,15 @@ function selectionKey(item: GalleryItem) {
   return displayLocal(item)?.path ?? item.key;
 }
 
+function identities(item: GalleryItem) {
+  return [
+    selectionKey(item),
+    item.key,
+    ...(item.remoteCopies ?? []),
+    ...(item.memberOnly ? [] : (item.copies ?? []).map((copy) => copy.path)),
+  ];
+}
+
 function remoteTarget(item: GalleryItem) {
   return actionTarget(item) ?? [];
 }
@@ -48,9 +57,13 @@ export function useImmichSelection(
   const selecting = !!picked;
   const items = useMemo(() => Array.from(days.values()).flat(), [days]);
   const available = useMemo(() => items.flatMap(remoteTarget), [items]);
-  const keys = useMemo(() => items.map(selectionKey), [items]);
-  const enteringSelection = useSelectionGesture(grid, keys, picked, setPicked);
-  const selectedItems = useMemo(() => items.filter((item) => picked?.has(selectionKey(item))), [items, picked]);
+  const aliases = useMemo(() => items.map(identities), [items]);
+  const keys = useMemo(() => aliases.map((group) => group[0]), [aliases]);
+  const enteringSelection = useSelectionGesture(grid, aliases, picked, setPicked);
+  const selectedItems = useMemo(
+    () => items.filter((_, i) => aliases[i].some((key) => picked?.has(key))),
+    [items, aliases, picked],
+  );
   const photos = useMemo(() => selectedItems.flatMap(remoteTarget), [selectedItems]);
   if (picked && (!items.length || (picked.size && !selectedItems.length))) setPicked(undefined);
 
@@ -100,14 +113,15 @@ export function useImmichSelection(
     tile(item: GalleryItem) {
       if (!picked) return null;
       const key = selectionKey(item);
-      const selected = picked.has(key);
+      const group = identities(item);
+      const selected = group.some((id) => picked.has(id));
       return (
         <SelectionTile
           name={selectionName(item, local)}
           selected={selected}
           toggle={() => {
             const next = new Set(picked);
-            if (selected) next.delete(key);
+            if (selected) for (const id of group) next.delete(id);
             else next.add(key);
             setPicked(next);
           }}

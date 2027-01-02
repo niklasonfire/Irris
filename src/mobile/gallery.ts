@@ -86,6 +86,7 @@ export interface GalleryItem {
   fileCreatedAt: string | null;
   local?: ImageFile;
   copies?: ImageFile[];
+  remoteCopies?: string[];
   remote?: Photo;
   memberOnly?: boolean;
   uncertainMatch?: boolean;
@@ -170,7 +171,11 @@ export function mergeGallery(
     // Keep the first matching asset in timeline or search order. Stacks have independent edits.
     if (!stack && photo.checksum) {
       if (originals.has(photo.checksum)) {
-        if (byChecksum.get(photo.checksum)?.key !== photo.id) ambiguous.add(photo.checksum);
+        const first = byChecksum.get(photo.checksum);
+        if (first && first.key !== photo.id) {
+          ambiguous.add(photo.checksum);
+          (first.remoteCopies ??= []).push(photo.id);
+        }
         continue;
       }
       originals.add(photo.checksum);

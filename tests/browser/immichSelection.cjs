@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { longPress, center } = require('./selectionGesture.cjs');
 
-function installBackend({ local, paged, many, language = 'en' }) {
+function installBackend({ local, paged, many, late, language = 'en' }) {
   const items = ['a', 'b', 'c'].map((id) => ({
     id,
     originalFileName: id + '.jpg',
@@ -24,6 +24,7 @@ function installBackend({ local, paged, many, language = 'en' }) {
     items[1].checksum = 'b'.repeat(40);
     items.push({ ...items[1], id: 'duplicate' });
   }
+  if (late) items[1].checksum = 'b'.repeat(40);
   const favorites = new Set(JSON.parse(localStorage.getItem('server') ?? '["a"]'));
   window.writes = [];
   window.ratingWrites = [];
@@ -44,10 +45,12 @@ function installBackend({ local, paged, many, language = 'en' }) {
         case 'mobile_immich_connect':
           return { items: paged ? items.slice(0, 2) : items, scope: 'photos', more: !!paged, offline: false };
         case 'list_images_recursive':
+          if (late) return [{path:'/photos/late.jpg',modified:100}];
           return local
             ? ['local', 'merged'].map((name) => ({ path: '/photos/' + name + '.jpg', modified: 1760000000 }))
             : [];
         case 'mobile_gallery_checksums':
+          if (late) return new Promise(resolve=>{window.finishMatch=()=>resolve({'/photos/late.jpg':'b'.repeat(40)});});
           return { '/photos/local.jpg': 'd'.repeat(40), '/photos/merged.jpg': 'b'.repeat(40) };
         case 'mobile_immich_stacks':
           return local
@@ -630,4 +633,22 @@ test('gallery skips foreign ratings, retries only a failed write and undoes the 
     ['photos', 'b', 0],
     ['photos', 'c', 0],
   ]);
+});
+
+test('a late import match preserves the second tile as range anchor when reversing from eight to five', async (t) => {
+  const { page, button }=await openLibrary(t,{many:true,late:true});
+  await page.waitForFunction(()=>window.finishMatch);
+  await longPress(page,button('b.jpg'),async(move)=>{
+    await move(await center(button('8.jpg',false)));
+    await button('8.jpg',true).waitFor();
+    await page.evaluate(()=>window.finishMatch());
+    await button('late.jpg',true).waitFor();
+    await move(await center(button('5.jpg',true)));
+    await button('6.jpg',false).waitFor();
+  });
+  await button('Favorite',false).tap();
+  await button('Favorite',true).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.writes.map(row=>row[1]).sort()),['4','5','b','c']);
+  await page.evaluate(()=>window.__handleAndroidBack());
+  await button('late.jpg').waitFor();
 });

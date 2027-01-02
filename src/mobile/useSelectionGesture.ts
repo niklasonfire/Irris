@@ -12,12 +12,16 @@ function selectableTile(target: EventTarget | null) {
 
 export function useSelectionGesture(
   grid: RefObject<HTMLDivElement | null>,
-  keys: string[],
+  aliases: string[][],
   picked: Set<string> | undefined,
   setPicked: (next?: Set<string>) => void,
 ) {
   const [entering, setEntering] = useState(false);
-  const positions = useMemo(() => new Map(keys.map((key, index) => [key, index])), [keys]);
+  const positions = useMemo(() => {
+    const map = new Map<string, number>();
+    aliases.forEach((group, i) => group.forEach((key) => map.set(key, i)));
+    return map;
+  }, [aliases]);
   const currentPicks = useEffectEvent(() => picked);
   const begin = useEffectEvent((start: string) => {
     if (!positions.has(start)) return;
@@ -31,9 +35,12 @@ export function useSelectionGesture(
     if (a === undefined || b === undefined) return;
     // Always reconstruct from the original picks, including when reversing past the start.
     const next = new Set(before);
+    const subtract = aliases[a].some((key) => before?.has(key));
     for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-      if (before?.has(start)) next.delete(keys[i]);
-      else next.add(keys[i]);
+      const group = aliases[i];
+      if (subtract) for (const key of group) next.delete(key);
+      // Preserve the copy under the finger when a tentative tile later splits.
+      else if (!group.some((key) => before?.has(key))) next.add(i === a ? start : group[0]);
     }
     setPicked(next);
   });

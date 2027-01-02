@@ -40,11 +40,13 @@ export function matchOriginal(
   catalog: CatalogEvidence,
   capture = false,
 ): PhotoMatch {
-  const owned = candidates.filter((copy) => copy.owned && copy.state !== 'trash');
+  const owned = candidates.filter(
+    (copy) => copy.owned && (copy.state === 'timeline' || copy.state === 'archive') && !copy.edited,
+  );
   const preferred = checksum && catalog.preferences?.[checksum];
   const target = capture
     ? undefined
-    : preferred
+    : preferred !== undefined
       ? owned.find((copy) => copy.id === preferred)
       : catalog.complete && owned.length === 1
         ? owned[0]
@@ -53,7 +55,7 @@ export function matchOriginal(
     ? 'tentative'
     : target
       ? 'confirmed'
-      : owned.length > 1
+      : owned.length > 1 || (owned.length && preferred !== undefined)
         ? 'ambiguous'
         : candidates.length
           ? catalog.complete

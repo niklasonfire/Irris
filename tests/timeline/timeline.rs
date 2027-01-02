@@ -198,3 +198,39 @@ fn lookup_returns_every_exact_copy_and_capture_candidate_for_only_the_current_ac
     assert_eq!(evidence.copies[0]["owned"], true);
     assert!(!evidence.complete);
 }
+
+#[test]
+fn chosen_copy_is_scoped_and_invalidated_without_silent_retargeting() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || {
+        let db = Connection::open(dir.path().join("prefs.sqlite")).unwrap();
+        initialize(&db).unwrap();
+        db
+    };
+    let get = |scope| {
+        matches(&open(), scope, "s", "me", &["hash".into()], &[])
+            .unwrap()
+            .preferences
+    };
+    for id in ["a", "b"] {
+        let data = serde_json::json!({"id":id,"originalFileName":"sun.jpg","type":"IMAGE","ownerId":"me","checksum":"hash","visibility":"timeline"});
+        apply_batch(
+            &mut open(),
+            "acct",
+            "s",
+            "me",
+            &[serde_json::json!({"type":"AssetV2","ack":format!("AssetV2|{id}"),"data":data})],
+        )
+        .unwrap();
+    }
+    let candidates = ["a".into(), "b".into()];
+    assert!(prefer(&mut open(), "acct", "me", "hash", "a", &candidates[..1]).is_err());
+    prefer(&mut open(), "acct", "me", "hash", "b", &candidates).unwrap();
+    assert_eq!(get("acct")["hash"], "b");
+    assert!(get("another").is_empty());
+    let deleted =
+        serde_json::json!({"type":"AssetDeleteV1","ack":"AssetDeleteV1|c","data":{"assetId":"b"}});
+    apply_batch(&mut open(), "acct", "s", "me", &[deleted]).unwrap();
+    assert_eq!(get("acct")["hash"], "");
+    assert!(prefer(&mut open(), "acct", "me", "hash", "b", &candidates).is_err());
+}

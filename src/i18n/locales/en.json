@@ -105,7 +105,12 @@
       "backed": "Your copy · Backed up in Immich",
       "noBackup": "No backup in this account",
       "unknownBackup": "Backup not yet verified",
-      "syncHint": "You can keep browsing. Unchecked photos may already have a backup."
+      "syncHint": "You can keep browsing. Unchecked photos may already have a backup.",
+      "choiceHint": "This choice applies to this account. Change it in Photo info.",
+      "chooseHint": "Which copy should Irris use for this photo?",
+      "useCopy": "Use this copy",
+      "ratingTarget": "Rating target",
+      "recheck": "The target changed. Review the selection again."
     },
     "removable": {
       "detected": "SD card detected",

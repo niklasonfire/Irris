@@ -191,6 +191,7 @@ pub fn apply_batch(
 pub struct Evidence {
     pub complete: bool,
     pub copies: Vec<Value>,
+    pub preferences: BTreeMap<String, String>,
 }
 
 pub fn matches(
@@ -221,8 +222,37 @@ pub fn matches(
         photo["edited"] = Value::Bool(row.get(3).map_err(|_| STORAGE)?);
         copies.push(photo);
     }
+    let preferences=db.prepare("SELECT checksum,asset FROM catalog_preference WHERE scope=? AND checksum IN (SELECT value FROM json_each(?))")
+        .map_err(|_| STORAGE)?.query_map(params![scope,hashes], |r| Ok((r.get(0)?,r.get(1)?)))
+        .map_err(|_| STORAGE)?.collect::<rusqlite::Result<_>>().map_err(|_| STORAGE)?;
     Ok(Evidence {
+        preferences,
         complete: progress(db, scope, session)?.complete,
         copies,
     })
+}
+
+// An invalidated preference retains only a marker. A remaining identical copy
+// must not silently inherit permission to receive subsequent changes.
+pub fn prefer(
+    db: &mut Connection,
+    scope: &str,
+    user: &str,
+    checksum: &str,
+    asset: &str,
+    expected: &[String],
+) -> Result<()> {
+    let tx = db.transaction().map_err(|_| STORAGE)?;
+    let eligible=tx.prepare("SELECT id FROM catalog_assets WHERE scope=? AND owner=? AND checksum=? AND edited=0 AND state IN ('timeline','archive') ORDER BY id")
+        .map_err(|_| STORAGE)?.query_map(params![scope,user,checksum],|r|r.get(0))
+        .map_err(|_| STORAGE)?.collect::<rusqlite::Result<Vec<String>>>().map_err(|_| STORAGE)?;
+    if eligible != expected || !eligible.iter().any(|id| id == asset) {
+        return Err("changed");
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO catalog_preference VALUES(?,?,?)",
+        params![scope, checksum, asset],
+    )
+    .map_err(|_| STORAGE)?;
+    tx.commit().map_err(|_| STORAGE)
 }

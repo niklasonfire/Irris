@@ -454,16 +454,7 @@ pub async fn mobile_immich_matches(
 ) -> Result<catalog::Evidence, &'static str> {
     let session = super::session_id(&scope)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let user = match connection(&scope)? {
-            Some(client) => client.user_id.to_string(),
-            None => {
-                super::Credentials::load()?
-                    .and_then(|c| c.account)
-                    .filter(|a| a.scope == scope)
-                    .ok_or("unauthorized")?
-                    .user_id
-            }
-        };
+        let user = catalog_user(&scope)?;
         let mut db = index(&app_handle)?;
         let tx = db.transaction().map_err(|_| STORAGE)?;
         let evidence = catalog::matches(&tx, &scope, &session, &user, &checksums, &names)?;
@@ -474,4 +465,37 @@ pub async fn mobile_immich_matches(
     })
     .await
     .map_err(|_| STORAGE)?
+}
+
+fn catalog_user(scope: &str) -> Result<String, &'static str> {
+    Ok(match connection(scope)? {
+        Some(client) => client.user_id.to_string(),
+        None => {
+            super::Credentials::load()?
+                .and_then(|c| c.account)
+                .filter(|a| a.scope == scope)
+                .ok_or("unauthorized")?
+                .user_id
+        }
+    })
+}
+
+#[tauri::command]
+pub async fn mobile_immich_preference(
+    app_handle: AppHandle,
+    scope: String,
+    checksum: String,
+    asset_id: String,
+    candidates: Vec<String>,
+) -> Result<(), &'static str> {
+    let _guard = super::CONNECT.lock().await;
+    let user = catalog_user(&scope)?;
+    catalog::prefer(
+        &mut index(&app_handle)?,
+        &scope,
+        &user,
+        &checksum,
+        &asset_id,
+        &candidates,
+    )
 }

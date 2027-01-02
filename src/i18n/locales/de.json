@@ -105,7 +105,12 @@
       "backed": "Eigene Kopie · In Immich gesichert",
       "noBackup": "Keine Sicherung in diesem Konto",
       "unknownBackup": "Sicherung noch ungeprüft",
-      "syncHint": "Du kannst weiterblättern. Bei ungeprüften Fotos ist noch offen, ob eine Sicherung existiert."
+      "syncHint": "Du kannst weiterblättern. Bei ungeprüften Fotos ist noch offen, ob eine Sicherung existiert.",
+      "choiceHint": "Die Wahl gilt für dieses Konto und lässt sich in den Fotoinfos ändern.",
+      "chooseHint": "Welche Kopie soll Irris für dieses Foto bevorzugen?",
+      "useCopy": "Kopie übernehmen",
+      "ratingTarget": "Ziel für Bewertungen",
+      "recheck": "Das Ziel hat sich geändert. Prüfe die Auswahl erneut."
     },
     "removable": {
       "detected": "SD-Karte erkannt",

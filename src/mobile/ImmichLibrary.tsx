@@ -1,3 +1,4 @@
+import { usePhotoMatches } from './usePhotoMatches';
 import { EditPreviews, reconcileVersions } from './recentEdits';
 import { ActionNotices, ActionFeedback } from './ImmichActionUI';
 import { useFavoriteRejections } from './immichFavorites';
@@ -410,14 +411,14 @@ export function ImmichLibrary({
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const dayLabel = useMemo(() => dayLabels(i18n.language, today), [i18n.language, today]);
+  const hashes = useMemo(() => {
+    const keys = new Set(Object.values(local?.checksums ?? {}));
+    for (const photo of photos ?? result.items) if (photo.checksum) keys.add(photo.checksum);
+    return [...keys];
+  }, [local?.checksums, photos, result.items]);
+  const names = useMemo(() => Array.from(local?.devices?.values() ?? [], (device) => device.name), [local?.devices]);
+  const catalog = usePhotoMatches(timeline, hashes, names);
   const items = useMemo(() => {
-    if (photos && !local)
-      return photos.map((remote): GalleryItem => ({
-        key: remote.id,
-        remote,
-        cloud: true,
-        fileCreatedAt: remote.fileCreatedAt,
-      }));
     const merged = mergeGallery(
       local?.images ?? [],
       local?.checksums ?? {},
@@ -426,9 +427,13 @@ export function ImmichLibrary({
       local?.cached,
       local?.unavailable,
       local?.devices,
+      catalog,
+      filtered,
     );
     return local?.select ? local.select(merged) : merged;
   }, [
+    catalog,
+    filtered,
     local?.select,
     local?.devices,
     local?.images,

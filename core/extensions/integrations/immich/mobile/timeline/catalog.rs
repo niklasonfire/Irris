@@ -186,3 +186,43 @@ pub fn apply_batch(
     tx.commit().map_err(|_| STORAGE)?;
     Ok(acks.into_values().collect())
 }
+
+#[derive(Serialize)]
+pub struct Evidence {
+    pub complete: bool,
+    pub copies: Vec<Value>,
+}
+
+pub fn matches(
+    db: &Connection,
+    scope: &str,
+    session: &str,
+    user: &str,
+    checksums: &[String],
+    names: &[String],
+) -> Result<Evidence> {
+    let hashes = serde_json::to_string(checksums).map_err(|_| STORAGE)?;
+    let names = serde_json::to_string(names).map_err(|_| STORAGE)?;
+    let mut statement=db.prepare(
+        "SELECT photo,owner,state,edited FROM catalog_assets WHERE scope=?1 AND checksum IN
+            (SELECT value FROM json_each(?2))
+         UNION SELECT photo,owner,state,edited FROM catalog_assets WHERE scope=?1
+            AND lower(json_extract(photo,'$.originalFileName')) IN (SELECT lower(value) FROM json_each(?3))
+         ORDER BY photo").map_err(|_| STORAGE)?;
+    let mut rows = statement
+        .query(params![scope, hashes, names])
+        .map_err(|_| STORAGE)?;
+    let mut copies = Vec::new();
+    while let Some(row) = rows.next().map_err(|_| STORAGE)? {
+        let mut photo: Value = serde_json::from_str(&row.get::<_, String>(0).map_err(|_| STORAGE)?)
+            .map_err(|_| STORAGE)?;
+        photo["owned"] = Value::Bool(row.get::<_, String>(1).map_err(|_| STORAGE)? == user);
+        photo["state"] = Value::String(row.get(2).map_err(|_| STORAGE)?);
+        photo["edited"] = Value::Bool(row.get(3).map_err(|_| STORAGE)?);
+        copies.push(photo);
+    }
+    Ok(Evidence {
+        complete: progress(db, scope, session)?.complete,
+        copies,
+    })
+}

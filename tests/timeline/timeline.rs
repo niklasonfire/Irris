@@ -170,3 +170,31 @@ fn sync_progress_and_assets_survive_a_lost_acknowledgement() {
     let page = read(&open(), "a", Some("2020-02-01"), 1, 1).unwrap();
     assert_eq!(page.items[0].original_file_name, "sun.jpg");
 }
+
+#[test]
+fn lookup_returns_every_exact_copy_and_capture_candidate_for_only_the_current_account() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    for scope in ["mine", "other"] {
+        for (i, id) in ["asset", "copy", "redacted"].iter().enumerate() {
+            let hash = if i < 2 { "abcd" } else { "dcba" };
+            let event = serde_json::json!({"type":"AssetV2","ack":format!("AssetV2|{i}"),"data":{
+                "id":id,"originalFileName":format!("{id}.jpg"),"checksum":hash,
+                "type":"IMAGE","ownerId":"owner","visibility":"timeline","isFavorite":false
+            }});
+            apply_batch(&mut db, scope, "s", "owner", &[event]).unwrap();
+        }
+    }
+    let evidence = matches(
+        &db,
+        "mine",
+        "s",
+        "owner",
+        &["abcd".into()],
+        &["REDACTED.jpg".into()],
+    )
+    .unwrap();
+    assert_eq!(evidence.copies.len(), 3);
+    assert_eq!(evidence.copies[0]["owned"], true);
+    assert!(!evidence.complete);
+}

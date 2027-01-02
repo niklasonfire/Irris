@@ -142,7 +142,7 @@ export function ImmichProfile({
                 {!timeline.offline && (
                   <progress className="h-2 w-full accent-marker" aria-label={t('mobile.connection.catalog')} />
                 )}
-                <p className="text-sm text-muted">{t('mobile.connection.unchecked')}</p>
+                <p className="text-sm text-muted">{t('mobile.connection.syncHint')}</p>
                 <button className="primary-button" onClick={browse}>
                   {t('mobile.connection.browse')}
                 </button>

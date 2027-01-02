@@ -1,7 +1,7 @@
 import { ArrowLeft, Circle, CircleCheck } from 'lucide-react';
 import { createContext, useContext, type RefObject, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { displayLocal, type GalleryItem } from './gallery';
+import { actionTarget, displayLocal, type GalleryItem } from './gallery';
 import { ImmichActions } from './ImmichActions';
 import { selectionName, type SelectionTools } from './SelectionTools';
 import { useSelectionGesture } from './useSelectionGesture';
@@ -15,7 +15,7 @@ function selectionKey(item: GalleryItem) {
 }
 
 function remoteTarget(item: GalleryItem) {
-  return item.uncertainMatch ? [] : (item.remote ?? []);
+  return actionTarget(item) ?? [];
 }
 
 export function SelectionTile({ name, selected, toggle }: { name?: string; selected: boolean; toggle: () => void }) {

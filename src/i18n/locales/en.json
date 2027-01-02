@@ -96,8 +96,16 @@
       "catalog": "Catalog sync",
       "current": "Catalog up to date",
       "checked": "{{number}} photos checked",
-      "unchecked": "You can keep browsing. Unchecked photos may already have a backup.",
-      "browse": "View photos"
+      "unchecked": "Unchecked",
+      "browse": "View photos",
+      "device-only": "Only on this device",
+      "tentative": "Tentative match",
+      "ambiguous": "Choose a copy",
+      "confirmed": "Confirmed match",
+      "backed": "Your copy · Backed up in Immich",
+      "noBackup": "No backup in this account",
+      "unknownBackup": "Backup not yet verified",
+      "syncHint": "You can keep browsing. Unchecked photos may already have a backup."
     },
     "removable": {
       "detected": "SD card detected",

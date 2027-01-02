@@ -96,8 +96,16 @@
       "catalog": "Katalogabgleich",
       "current": "Katalog aktuell",
       "checked": "{{number}} Fotos geprüft",
-      "unchecked": "Du kannst weiterblättern. Bei ungeprüften Fotos ist noch offen, ob eine Sicherung existiert.",
-      "browse": "Fotos ansehen"
+      "unchecked": "Ungeprüft",
+      "browse": "Fotos ansehen",
+      "device-only": "Nur auf dem Gerät",
+      "tentative": "Vorläufige Zuordnung",
+      "ambiguous": "Kopie wählen",
+      "confirmed": "Bestätigte Zuordnung",
+      "backed": "Eigene Kopie · In Immich gesichert",
+      "noBackup": "Keine Sicherung in diesem Konto",
+      "unknownBackup": "Sicherung noch ungeprüft",
+      "syncHint": "Du kannst weiterblättern. Bei ungeprüften Fotos ist noch offen, ob eine Sicherung existiert."
     },
     "removable": {
       "detected": "SD-Karte erkannt",

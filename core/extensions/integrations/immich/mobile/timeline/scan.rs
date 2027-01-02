@@ -38,6 +38,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), &'static str> {
             PRIMARY KEY(scope,id)
         );
         CREATE INDEX IF NOT EXISTS catalog_match ON catalog_assets(scope,checksum);
+        CREATE INDEX IF NOT EXISTS catalog_capture ON catalog_assets(scope,lower(json_extract(photo,'$.originalFileName')));
         CREATE INDEX IF NOT EXISTS catalog_progress ON catalog_assets(scope,session);
         CREATE TABLE IF NOT EXISTS timeline (
             scope TEXT NOT NULL, id TEXT NOT NULL, taken TEXT NOT NULL, photo TEXT NOT NULL,

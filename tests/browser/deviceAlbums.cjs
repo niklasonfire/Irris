@@ -82,7 +82,7 @@ function installBackend() {
           if (window.access === 'denied') throw Error('revoked');
           if (window.holdDocument) await new Promise((resolve) => (window.finishDocument = resolve));
           const path = '/data/external-edits/key/camera.jpg';
-          if (args.path !== path && (args.device !== 'device:1:1' || args.name !== 'camera.jpg'))
+          if (args.path !== path && (args.device !== 'device:1:1' || args.name !== 'camera.jpg') && (args.device !== 'device:2:1' || args.name !== 'redacted.jpg'))
             throw Error('unexpected document');
           return { path, token: 'working', linked: false, conflict: false };
         }
@@ -476,7 +476,7 @@ test('Edit opens the same Immich original with and without a checksum-matched ca
   }
 });
 
-test('swiping from an unmatched device JPEG to a unique redacted capture keeps Edit on the matching original', async (t) => {
+test('swiping to a redacted capture keeps Edit on the device until original bytes are verified', async (t) => {
   const page = await cameraPage(t);
   await page.addInitScript(() => {
     localStorage.setItem('irris-device-albums', '["a"]');
@@ -517,17 +517,18 @@ test('swiping from an unmatched device JPEG to a unique redacted capture keeps E
   const edit = page.getByRole('button', { name: 'Edit Image' });
   assert.equal(await edit.isEnabled(), true);
   const localEdit = await edit.boundingBox();
-  const localArea = await page.locator('.viewer-area').boundingBox();
+  const localArea = await page.locator('.viewer-area:visible').first().boundingBox();
   await page.mouse.move(240, 300);
   await page.mouse.down();
   await page.mouse.move(120, 300);
   await page.mouse.up();
   await page.getByAltText('redacted.jpg').evaluate((image) => image.decode());
   assert.deepEqual(await edit.boundingBox(), localEdit);
-  assert.deepEqual(await page.locator('.viewer-area').boundingBox(), localArea);
+  assert.deepEqual(await page.locator('.viewer-area:visible').first().boundingBox(), localArea);
   await edit.click();
   await page.getByRole('dialog', { name: 'Edit Image' }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.edits), [['photos', 'two']]);
+  assert.deepEqual(await page.evaluate(() => window.edits), []);
+  assert.deepEqual(await page.evaluate(() => window.documents), [{ device: 'device:2:1', name:'redacted.jpg' }]);
   assert.deepEqual(await page.evaluate(() => window.previews.sort()), ['1', '2', '3']);
   assert.deepEqual(await page.evaluate(() => window.unsafe), []);
 });

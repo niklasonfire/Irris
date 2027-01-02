@@ -443,3 +443,35 @@ pub async fn mobile_immich_months(
     months.dedup();
     Ok(months)
 }
+
+// Fingerprints and capture hints are compared locally, including offline.
+#[tauri::command]
+pub async fn mobile_immich_matches(
+    app_handle: AppHandle,
+    scope: String,
+    checksums: Vec<String>,
+    names: Vec<String>,
+) -> Result<catalog::Evidence, &'static str> {
+    let session = super::session_id(&scope)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let user = match connection(&scope)? {
+            Some(client) => client.user_id.to_string(),
+            None => {
+                super::Credentials::load()?
+                    .and_then(|c| c.account)
+                    .filter(|a| a.scope == scope)
+                    .ok_or("unauthorized")?
+                    .user_id
+            }
+        };
+        let mut db = index(&app_handle)?;
+        let tx = db.transaction().map_err(|_| STORAGE)?;
+        let evidence = catalog::matches(&tx, &scope, &session, &user, &checksums, &names)?;
+        if super::session_id(&scope)? != session {
+            return Err("unauthorized");
+        }
+        Ok(evidence)
+    })
+    .await
+    .map_err(|_| STORAGE)?
+}

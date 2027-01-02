@@ -202,5 +202,24 @@ test('Photos retains both folder identities and the import without collapsing th
   assert.equal(rows.length, 2);
   assert.deepEqual(rows.find((row) => row.local === first).copies, [first, second, imported]);
   assert.equal(mergeGallery([second], hashes, [])[0].local, second);
-  assert.equal(mergeGallery([first, second], { ...hashes, [second.path]:'new' }, []).length, 2);
+  assert.equal(mergeGallery([first, second], { ...hashes, [second.path]: 'new' }, []).length, 2);
+});
+
+test('catalog evidence outlives the displayed page and separates backup from the write target', () => {
+  const own = { ...sync, owned: true, state: 'timeline' };
+  const shared = { ...own, id: 'shared', owned: false };
+  const second = { ...own, id: 'second' };
+  const match = (copies, complete = false, page = []) =>
+    mergeGallery([local], checksums, page, undefined, undefined, undefined, undefined, { complete, copies })[0].match;
+  assert.equal(match([]).state, 'unchecked');
+  assert.equal(match([], true).state, 'device-only');
+  assert.equal(match([own]).state, 'tentative');
+  assert.equal(match([own]).backedUp, true);
+  assert.equal(match([own]).target, undefined);
+  assert.equal(match([shared], true).backedUp, false);
+  assert.equal(match([shared], true).blockedUpload, false);
+  assert.equal(match([shared, own], true, [shared]).target.id, 'two');
+  assert.equal(match([own, second], true).state, 'ambiguous');
+  assert.equal(match([second, own], true, [second]).target, undefined);
+  assert.equal(match([own], true).target.id, 'two');
 });

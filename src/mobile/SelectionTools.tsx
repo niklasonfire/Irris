@@ -55,7 +55,10 @@ export function useSelectionTools(
     const path = file.path;
     const device = local.devices?.get(path);
     const name = selectionName(item, local);
-    const original = !item.cloud && !item.uncertainMatch && !file.is_virtual_copy && !path.includes('?vc=');
+    const original =
+      (item.match ? !item.match.blockedUpload : !item.cloud && !item.uncertainMatch) &&
+      !file.is_virtual_copy &&
+      !path.includes('?vc=');
     return [
       { path, name: name ?? path, checksum: local.checksums?.[path], original, redacted: device?.original === false },
     ];

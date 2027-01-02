@@ -12,7 +12,73 @@ export function offlineMatches(session?: { offline: boolean; scope: string }, ca
   return session?.offline && session.scope === cached?.scope ? cached.matches : undefined;
 }
 
+export type CatalogCopy = Photo & {
+  owned: boolean;
+  state: 'timeline' | 'archive' | 'trash' | 'shared';
+  edited?: boolean;
+  albums?: string[];
+};
+
+export interface CatalogEvidence {
+  complete: boolean;
+  copies: CatalogCopy[];
+  preferences?: Record<string, string>;
+}
+
+export interface PhotoMatch {
+  state: 'unchecked' | 'device-only' | 'tentative' | 'ambiguous' | 'confirmed';
+  backedUp?: boolean;
+  blockedUpload: boolean;
+  target?: Photo;
+  candidates: CatalogCopy[];
+  checksum?: string;
+}
+
+export function matchOriginal(
+  checksum: string | undefined,
+  candidates: CatalogCopy[],
+  catalog: CatalogEvidence,
+  capture = false,
+): PhotoMatch {
+  const owned = candidates.filter((copy) => copy.owned && copy.state !== 'trash');
+  const preferred = checksum && catalog.preferences?.[checksum];
+  const target = capture
+    ? undefined
+    : preferred
+      ? owned.find((copy) => copy.id === preferred)
+      : catalog.complete && owned.length === 1
+        ? owned[0]
+        : undefined;
+  const state = capture
+    ? 'tentative'
+    : target
+      ? 'confirmed'
+      : owned.length > 1
+        ? 'ambiguous'
+        : candidates.length
+          ? catalog.complete
+            ? 'confirmed'
+            : 'tentative'
+          : catalog.complete && checksum
+            ? 'device-only'
+            : 'unchecked';
+  const backedUp = capture ? undefined : owned.length ? true : catalog.complete && checksum ? false : undefined;
+  return {
+    state,
+    backedUp,
+    target,
+    candidates,
+    checksum,
+    blockedUpload: capture || candidates.some((copy) => copy.owned),
+  };
+}
+
+export function actionTarget(item: GalleryItem) {
+  return item.match ? item.match.target : item.uncertainMatch ? undefined : item.remote;
+}
+
 export interface GalleryItem {
+  match?: PhotoMatch;
   key: string;
   cloud: boolean;
   fileCreatedAt: string | null;
@@ -72,8 +138,19 @@ export function mergeGallery(
   cached = new Set<string>(),
   unavailable = new Set<string>(),
   devices: ReadonlyMap<string, DevicePhoto> = new Map(),
+  catalog?: CatalogEvidence,
+  showHidden = false,
 ): GalleryItem[] {
   const items = new Map<string, GalleryItem>();
+  const allCopies = new Map<string, CatalogCopy[]>();
+  const byId = new Map<string, CatalogCopy>();
+  for (const copy of catalog?.copies ?? []) {
+    if (!copy.checksum || copy.edited) continue;
+    byId.set(copy.id, copy);
+    let list = allCopies.get(copy.checksum);
+    if (!list) allCopies.set(copy.checksum, (list = []));
+    list.push(copy);
+  }
   const byChecksum = new Map<string, GalleryItem>();
   const originals = new Set<string>();
   const ambiguous = new Set<string>();
@@ -107,7 +184,14 @@ export function mergeGallery(
     if (remote.checksum) match(remote.checksum, item);
   }
   // Keep independent sidecars and virtual edits addressable, even for byte-identical originals.
-  const captures = captureMatches(devices, items, stacks);
+  const potential = new Map(items);
+  if (catalog && devices.size) {
+    for (const copy of byId.values()) {
+      if (!potential.has(copy.id))
+        potential.set(copy.id, { key: copy.id, remote: copy, cloud: true, fileCreatedAt: copy.fileCreatedAt });
+    }
+  }
+  const captures = captureMatches(devices, potential, stacks);
   const reserved = new Set<GalleryItem>();
   if (captures.size)
     for (const local of locals) {
@@ -120,7 +204,16 @@ export function mergeGallery(
     const exact = checksum && byChecksum.get(checksum);
     const candidate =
       !local.is_virtual_copy && !(checksum && devices.get(local.path)?.original) && captures.get(local.path);
-    const hit = exact || (candidate && !reserved.has(candidate) && candidate);
+    const matching = checksum && allCopies.get(checksum);
+    const representative = matching && (matching.find((copy) => copy.state === 'timeline') ?? matching[0]);
+    const catalogItem = representative && {
+      key: representative.id,
+      remote: representative,
+      cloud: true,
+      fileCreatedAt: representative.fileCreatedAt,
+    };
+    const hit: GalleryItem | false | '' | undefined =
+      exact || catalogItem || (candidate && !reserved.has(candidate) && candidate);
     if (hit && (local.is_offline || unavailable.has(local.path)) && !local.is_edited) continue;
     const group = [local];
     if (checksum && !local.is_edited) {
@@ -137,7 +230,9 @@ export function mergeGallery(
         hit.copies = group;
         hit.memberOnly = !!exact && hit.remote?.checksum !== checksum;
         // A provisional camera match or duplicate original can identify a tile without identifying a write target.
-        hit.uncertainMatch = !hit.memberOnly && (!checksum || ambiguous.has(checksum));
+        hit.uncertainMatch =
+          !hit.memberOnly && (!checksum || hit.remote?.checksum !== checksum || ambiguous.has(checksum));
+        items.set(hit.key, hit);
       }
       continue;
     }
@@ -150,7 +245,31 @@ export function mergeGallery(
       local,
     });
   }
-  const result = Array.from(items.values());
+  const result = Array.from(items.values()).filter((item) => {
+    if (!catalog || item.memberOnly || item.local?.is_virtual_copy || item.local?.is_edited) return true;
+    const hash = item.local ? checksums[item.local.path] : (item.remote?.checksum ?? undefined);
+    if (!item.local && (!hash || stacks.has(item.key))) return true;
+    const capture = !!(item.local && item.remote && (!hash || item.remote.checksum !== hash));
+    const candidates =
+      capture && item.remote?.checksum ? allCopies.get(item.remote.checksum) : hash && allCopies.get(hash);
+    const matches = candidates || [];
+    const match = matchOriginal(hash, matches, catalog, capture);
+    if (item.remote && !capture && !matches.length) {
+      // A loaded page alone cannot establish catalog coverage.
+      match.state = 'tentative';
+      match.blockedUpload = true;
+      match.backedUp = undefined;
+    }
+    item.match = match;
+    item.uncertainMatch = !match.target && (match.blockedUpload || match.state === 'ambiguous');
+    item.cloud = !!item.remote || !!match.backedUp;
+    return (
+      showHidden ||
+      !matches.length ||
+      capture ||
+      matches.some((copy) => copy.state === 'timeline' || copy.state === 'shared')
+    );
+  });
   // Preserve Immich's relevance order in filtered views.
   if (locals.length) result.sort((a, b) => (b.fileCreatedAt ?? '').localeCompare(a.fileCreatedAt ?? ''));
   return result;

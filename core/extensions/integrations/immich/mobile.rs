@@ -24,6 +24,7 @@ pub mod idle;
 pub mod offline;
 pub mod save;
 pub mod timeline;
+pub mod transfers;
 
 pub(super) use gallery::library_file;
 
@@ -35,12 +36,15 @@ static UPLOAD: Mutex<()> = Mutex::const_new(());
 static DOWNLOADS: Semaphore = Semaphore::const_new(4);
 
 struct Session {
+    app: AppHandle,
+    id: String,
     scope: String,
     online: Option<Connection>,
 }
 
 #[derive(Clone)]
 struct Connection {
+    session_id: String,
     client: Arc<ImmichClient>,
     user_id: Arc<str>,
     patch_assets: bool,
@@ -79,9 +83,10 @@ impl Credentials {
 }
 
 #[tauri::command]
-pub async fn mobile_immich_logout() -> Result<(), &'static str> {
+pub async fn mobile_immich_logout(app_handle: AppHandle) -> Result<(), &'static str> {
     let _guard = CONNECT.lock().await;
     let credentials = Credentials::load()?;
+    transfers::transfer_session(&app_handle, None).await?;
     Credentials::store(None)?;
     *ACTIVE.write().unwrap() = None;
     if let Some(saved) = credentials {
@@ -153,6 +158,8 @@ pub async fn mobile_immich_profile(app_handle: AppHandle) -> Result<Option<Profi
     let cached = credentials.account.and_then(|account| {
         let page = timeline::cached_page(&app_handle, &account.scope, None, 1).ok()?;
         *ACTIVE.write().unwrap() = Some(Session {
+            app: app_handle.clone(),
+            id: account.session_id.clone(),
             scope: account.scope.clone(),
             online: None,
         });
@@ -222,6 +229,7 @@ pub struct Timeline {
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Account {
+    session_id: String,
     user_id: String,
     user_name: String,
     version: String,
@@ -248,6 +256,7 @@ fn request_error(error: String) -> &'static str {
 pub async fn mobile_immich_connect(
     app_handle: AppHandle,
     server_url: String,
+    expected_scope: Option<String>,
     email: Option<String>,
     password: Option<String>,
     restoring: bool,
@@ -290,35 +299,59 @@ pub async fn mobile_immich_connect(
     let client = Arc::new(
         ImmichClient::new(&credentials.server_url, &credentials.token).map_err(request_error)?,
     );
+    let session_id = credentials
+        .account
+        .as_ref()
+        .map(|a| a.session_id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let mut connection_error = None;
-    let (account, page, online) = match connect(&app_handle, &credentials.server_url, &client).await
-    {
-        Ok((account, page, connection)) => {
-            if credentials
-                .account
-                .as_ref()
-                .is_some_and(|old| old.scope != account.scope)
-            {
-                return Err("unauthorized");
+    let (account, page, online) =
+        match connect(&app_handle, &credentials.server_url, &client, &session_id).await {
+            Ok((account, page, connection)) => {
+                if expected_scope
+                    .as_ref()
+                    .is_some_and(|scope| scope != &account.scope)
+                    || credentials
+                        .account
+                        .as_ref()
+                        .is_some_and(|old| old.scope != account.scope)
+                {
+                    return Err("unauthorized");
+                }
+                transfers::transfer_session(
+                    &app_handle,
+                    Some((
+                        &credentials.server_url,
+                        &credentials.token,
+                        &account.user_id,
+                        &account.scope,
+                    )),
+                )
+                .await?;
+                if credentials.account.as_ref() != Some(&account) {
+                    credentials.account = Some(account.clone());
+                    if let Err(error) = credentials.save() {
+                        let _ = transfers::transfer_session(&app_handle, None).await;
+                        return Err(error);
+                    }
+                }
+                (account, page, Some(connection))
             }
-            if credentials.account.as_ref() != Some(&account) {
-                credentials.account = Some(account.clone());
-                credentials.save()?;
+            Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring => {
+                if error != "offline" {
+                    transfers::transfer_session(&app_handle, None).await?;
+                    connection_error = Some(error);
+                }
+                let account = credentials.account.ok_or(error)?;
+                let page = timeline::cached_page(&app_handle, &account.scope, None, 1)?;
+                (account, page, None)
             }
-            (account, page, Some(connection))
-        }
-        Err(error @ ("offline" | "unauthorized" | "forbidden")) if restoring => {
-            if error != "offline" {
-                connection_error = Some(error);
-            }
-            let account = credentials.account.ok_or(error)?;
-            let page = timeline::cached_page(&app_handle, &account.scope, None, 1)?;
-            (account, page, None)
-        }
-        Err(error) => return Err(error),
-    };
+            Err(error) => return Err(error),
+        };
     let offline = online.is_none();
     *ACTIVE.write().unwrap() = Some(Session {
+        app: app_handle.clone(),
+        id: account.session_id.clone(),
         scope: account.scope.clone(),
         online,
     });
@@ -335,6 +368,7 @@ async fn connect(
     app: &AppHandle,
     server_url: &str,
     client: &Arc<ImmichClient>,
+    session_id: &str,
 ) -> Result<(Account, timeline::Page, Connection), &'static str> {
     let version = client.version_numbers().await.map_err(request_error)?;
     if version < MIN_VERSION {
@@ -348,6 +382,7 @@ async fn connect(
         .to_hex()
         .to_string();
     let online = Connection {
+        session_id: session_id.to_owned(),
         client: client.clone(),
         user_id: user.id.clone().into(),
         // Immich added PATCH for asset updates in v3.
@@ -356,6 +391,7 @@ async fn connect(
     let page = timeline::first_page(app, &online, &scope).await?;
     Ok((
         Account {
+            session_id: session_id.to_owned(),
             user_id: user.id,
             scope,
             version: format!("{}.{}.{}", version.0, version.1, version.2),
@@ -374,6 +410,30 @@ pub async fn mobile_immich_cancel(request_id: String) {
     if let Some(cancel) = REQUESTS.lock().await.remove(&request_id) {
         let _ = cancel.send(());
     }
+}
+
+pub(super) async fn expire_session(client: &ImmichClient) {
+    use tauri::Emitter;
+    let matches = |session: &Session| {
+        session
+            .online
+            .as_ref()
+            .is_some_and(|active| std::ptr::eq(active.client.as_ref(), client))
+    };
+    if !ACTIVE.read().unwrap().as_ref().is_some_and(matches) {
+        return;
+    }
+    let _guard = CONNECT.lock().await;
+    let (app, id) = {
+        let mut active = ACTIVE.write().unwrap();
+        let Some(session) = active.as_mut().filter(|s| matches(s)) else {
+            return;
+        };
+        session.online = None;
+        (session.app.clone(), session.id.clone())
+    };
+    let _ = transfers::transfer_session(&app, None).await;
+    let _ = app.emit("immich-expired", id);
 }
 
 fn connection(scope: &str) -> Result<Option<Connection>, &'static str> {

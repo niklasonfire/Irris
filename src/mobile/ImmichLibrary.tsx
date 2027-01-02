@@ -44,6 +44,7 @@ interface Replay {
 }
 
 export interface Timeline extends Page {
+  sessionId?: string;
   serverUrl: string;
   userName: string;
   version: string;

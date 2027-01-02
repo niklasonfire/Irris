@@ -84,7 +84,10 @@
       "switchAccount": "Switch account",
       "connected": "Connected to Immich",
       "syncing": "Syncing photos",
-      "pending": "{{number}} pending"
+      "pending": "{{number}} pending",
+      "expired": "Session expired",
+      "expireHint": "Local photos, downloads and edits remain available. Sign in to this account again to sync.",
+      "again": "Sign in again"
     },
     "removable": {
       "detected": "SD card detected",

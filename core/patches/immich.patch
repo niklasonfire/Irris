@@ -110,6 +110,17 @@ index 2545f4e8..005587ab 100644
 +        } else { request.bearer_auth(&self.api_key) };
 +        request
      }
+@@ -196,6 +242,10 @@
+             .send()
+             .await
+             .map_err(|e| format!("Immich is not reachable ({what}): {}", with_cause(&e)))?;
++        #[cfg(target_os = "android")]
++        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
++            super::mobile::expire_session(self).await;
++        }
+         Self::accepted(response, what).await
+     }
+ 
 @@ -213,7 +255,7 @@ impl ImmichClient {
          ))
      }

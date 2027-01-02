@@ -9,6 +9,7 @@ import MobileDiagnostics from './MobileDiagnostics';
 import { MobileNavigation } from './MobileNavigation';
 
 export interface SignIn {
+  expectedScope?: string;
   email: string;
   password: string;
 }
@@ -31,6 +32,8 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
   const { t } = useTranslation();
   const { openPage } = useContext(MobileNavigation)!;
   const [address, setAddress] = useState(serverUrl);
+  const expired = !!timeline?.connectionError;
+  const [same, setSame] = useState(false);
   const [editing, setEditing] = useState(!timeline);
   const [methods, setMethods] = useState<Features>();
   const [failed, setFailed] = useState(false);
@@ -65,7 +68,13 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
           )}
           <div className="absolute inset-0 bg-linear-to-b from-transparent to-black/90" />
           <h2 className="relative text-2xl font-bold">
-            {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.connected')}
+            {t(
+              expired
+                ? 'mobile.connection.expired'
+                : timeline.offline
+                  ? 'immich.sync.offline'
+                  : 'mobile.connection.connected',
+            )}
           </h2>
           <p className="relative mt-2 text-sm [overflow-wrap:anywhere]">
             {timeline.userName} · {serverUrl.replace(/^https?:\/\//, '')}
@@ -75,10 +84,30 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
       <div className="flex flex-col gap-3 p-gutter">
         {timeline && !editing && (
           <>
-            <div className="flex items-center gap-3 rounded-lg bg-panel p-3">
-              {timeline.offline ? <CloudOff /> : <CloudCheck />}
-              {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.syncing')}
-            </div>
+            {expired ? (
+              <>
+                <div className="flex items-start gap-3 rounded-lg bg-marker/10 p-4 text-sm">
+                  <CloudOff className="shrink-0 text-marker" />
+                  <p>{t('mobile.connection.expireHint')}</p>
+                </div>
+                <button
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setSame(true);
+                    setEditing(true);
+                    void check();
+                  }}
+                >
+                  {t('mobile.connection.again')}
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center gap-3 rounded-lg bg-panel p-3">
+                {timeline.offline ? <CloudOff /> : <CloudCheck />}
+                {t(timeline.offline ? 'immich.sync.offline' : 'mobile.connection.syncing')}
+              </div>
+            )}
             <button className="flex min-h-touch items-center gap-3 text-start" onClick={() => openPage('transfers')}>
               <ArrowUpDown />
               <span>
@@ -116,6 +145,7 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
               const password = event.currentTarget.elements.namedItem('password') as HTMLInputElement;
               password.value = '';
               onConnect(address.trim(), {
+                expectedScope: same ? timeline?.scope : undefined,
                 email: String(data.get('email')).trim(),
                 password: String(data.get('password')),
               });
@@ -125,7 +155,7 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
               {t('immich.settings.serverUrl')}
               <input
                 required
-                disabled={busy}
+                disabled={busy || same}
                 type="url"
                 dir="ltr"
                 autoCapitalize="none"
@@ -180,7 +210,7 @@ export function ImmichProfile({ serverUrl, timeline, error, busy, onConnect, onL
             )}
           </form>
         )}
-        {(failed || error) && (
+        {(failed || (error && (!expired || editing))) && (
           <p role="alert" className="text-error">
             {t(error ?? 'immich.section.error')}
           </p>

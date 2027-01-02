@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { ImmichProfile, type SignIn } from './ImmichProfile';
 import { ImmichArchive } from './ImmichArchive';
 import { SelectionMode } from './ImmichSelection';
@@ -143,6 +144,8 @@ export default function MobileApp() {
     setBusy(true);
     try {
       await invoke('mobile_immich_logout');
+      setSelected(null);
+      setJobId(undefined);
       setTimeline(undefined);
       setLibrary([]);
       setSearch(undefined);
@@ -164,6 +167,8 @@ export default function MobileApp() {
       const result = await invoke<Timeline>('mobile_immich_connect', { serverUrl, ...signIn, restoring: false });
       setLibrary([]);
       setSearch(undefined);
+      setSelected(null);
+      setJobId(undefined);
       setTimeline(result);
       if (result.connectionError) setError(connectionError(result.connectionError));
       setServer(result.serverUrl ?? serverUrl);
@@ -199,6 +204,13 @@ export default function MobileApp() {
   const interruptedScan = useRef<string | undefined>(undefined);
   const connectedScope = timeline?.offline ? undefined : timeline?.scope;
   useImmichSync(timeline);
+  useEffect(() => {
+    const stop = listen<string>('immich-expired', ({ payload }) => {
+      setTimeline((current) => current && current.sessionId === payload
+        ? { ...current, offline: true, connectionError: 'unauthorized' } : current);
+    });
+    return () => { void stop.then((release) => release()).catch(() => {}); };
+  }, []);
   useEffect(() => {
     if (!connectedScope) return;
     let active = true;

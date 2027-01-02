@@ -56,7 +56,7 @@ function installBackend(mode) {
           return new Promise((resolve) => {
             window.finishConnect = () =>
               resolve(
-                !reachable
+                mode === 'expired' ? { ...cached, connectionError: 'unauthorized' } : !reachable
                   ? cached
                   : {
                       ...cached,
@@ -497,3 +497,17 @@ for (const bottom of [24, 48]) {
     assert.ok(nav.y + nav.height <= 640 - bottom);
   });
 }
+
+test('expiry keeps offline photos and offers sign-in for the same account', async (t) => {
+  const page = await start(t, 'expired');
+  await page.evaluate(() => window.finishConnect());
+  await buttons(page)('cached-0.jpg').waitFor();
+  await openMenuPage(page, 'Settings');
+  await page.getByLabel('Immich', { exact: true }).filter({ visible: true }).tap();
+  await buttons(page)('Sign in again').tap();
+  await page.getByLabel('Password').waitFor();
+  assert.ok(await page.locator('input[type=url]').isDisabled());
+  await page.evaluate(() => window.__handleAndroidBack());
+  await page.evaluate(() => window.__handleAndroidBack());
+  await buttons(page)('cached-0.jpg').waitFor();
+});

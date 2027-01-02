@@ -84,7 +84,10 @@
       "switchAccount": "Konto wechseln",
       "connected": "Mit Immich verbunden",
       "syncing": "Fotos werden abgeglichen",
-      "pending": "{{number}} offen"
+      "pending": "{{number}} offen",
+      "expired": "Sitzung abgelaufen",
+      "expireHint": "Lokale Fotos, Downloads und Bearbeitungen bleiben verfügbar. Zum Abgleichen erneut mit diesem Konto anmelden.",
+      "again": "Erneut anmelden"
     },
     "removable": {
       "detected": "SD-Karte erkannt",

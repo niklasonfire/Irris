@@ -13,11 +13,13 @@ function installBackend({
   failures = {},
   stack,
   archived = false,
+  catalog = false,
   language = 'en',
 }) {
   const photos = names.map((id) => ({
     id,
     originalFileName: id + '.jpg',
+    checksum: catalog ? id[0].repeat(40) : undefined,
     fileCreatedAt: '2026-01-01T10:00:00Z',
     version: '1',
     archived: id === denied ? null : archived,
@@ -39,10 +41,20 @@ function installBackend({
           return { serverUrl: 'https://immich.example.org' };
         case 'mobile_immich_connect':
           return {
+            sessionId: catalog ? 'client' : undefined,
             items: server.filter((p) => !p.archived && !p.trashed),
             scope: sessionStorage.getItem('scope') ?? 'photos',
             more: false,
             offline: !window.online,
+          };
+        case 'mobile_immich_matches':
+          return {
+            complete: true,
+            copies: server.map((photo) => ({
+              ...photo,
+              owned: photo.archived !== null,
+              state: photo.trashed ? 'trash' : photo.archived ? 'archive' : 'timeline',
+            })),
           };
         case 'mobile_immich_albums':
           return [{ id: 'travel', albumName: 'Travel', assetCount: server.length }];
@@ -314,7 +326,7 @@ test('offline trash is disabled and a denied archive replay restores the timelin
 
 for (const bottom of [24, 48]) {
   test('archive and restore at 320px with large German text and ' + bottom + 'px Android inset', async (t) => {
-    const { page, button, tap } = await library(t, { bottom, language: 'de', favorites: ['a'], pins: ['a'] });
+    const { page, button, tap } = await library(t, { bottom, language: 'de', catalog: true, favorites: ['a'], pins: ['a'] });
     await button('a.jpg').waitFor();
     assert.equal(await button('Archiv').count(), 0);
     assert.equal(await button('Papierkorb').count(), 0);
@@ -522,4 +534,21 @@ test('removing a favorite opens the next photo, falls back to the previous photo
   await tap('Favorite');
   await page.getByText('No photos to show.').waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
+});
+
+test('archive confirms only the currently open stack copy and cancellation leaves both untouched', async (t) => {
+  const { page, button, tap } = await library(t, { names: ['cover', 'original'], stack: true });
+  await tap('cover.jpg');
+  await tap('More');
+  await tap('Archive');
+  const dialog = page.getByRole('dialog', { name: 'Archive', exact: true });
+  await dialog.getByText('cover.jpg · Immich').waitFor();
+  await tap('Cancel');
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await tap('More');
+  await tap('Archive');
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).tap();
+  await button('Undo').waitFor();
+  await button('original.jpg').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), [['photos', 'cover', true]]);
 });

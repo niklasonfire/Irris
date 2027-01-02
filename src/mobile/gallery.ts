@@ -143,7 +143,17 @@ export function mergeGallery(
   devices: ReadonlyMap<string, DevicePhoto> = new Map(),
   catalog?: CatalogEvidence,
   showHidden = false,
+  collection?: 'archive' | 'trash',
 ): GalleryItem[] {
+  // Archive and trash are explicit, owned entries. Never redirect a restore
+  // or unarchive to another copy with the same original bytes.
+  if (collection)
+    return photos.map((photo) => ({
+      key: photo.id,
+      cloud: true,
+      remote: photo,
+      fileCreatedAt: photo.fileCreatedAt,
+    }));
   const items = new Map<string, GalleryItem>();
   const allCopies = new Map<string, CatalogCopy[]>();
   const byId = new Map<string, CatalogCopy>();

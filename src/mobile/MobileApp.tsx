@@ -267,7 +267,7 @@ export default function MobileApp() {
           if (!active || typeof more !== 'boolean') return;
           interruptedScan.current = undefined;
           if (!more || performance.now() - refreshed > 1500) {
-            window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: !more } }));
+            window.dispatchEvent(new CustomEvent('immich-indexed', { detail: { complete: !more, synced: !more } }));
             refreshed = performance.now();
           }
           if (!more) break;

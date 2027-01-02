@@ -70,6 +70,7 @@ interface GroupActions {
 }
 
 interface ViewerActions {
+  edited?: boolean;
   readOnly?: boolean;
   info: () => void;
   review: Review;
@@ -264,7 +265,7 @@ function ActionBar(props: Props & { rating: Ratings }) {
       detail: selection && inImmich(eligible.length),
       icon: archived ? ArchiveRestore : Archive,
       disabled: !eligible.length || archive.busy,
-      run: () => (selection ? setConfirm('archive') : move()),
+      run: () => (selection || viewer?.edited || viewer?.stack ? setConfirm('archive') : move()),
     });
   if (viewer && !viewer.readOnly) {
     const { pinStatus, changePin } = viewer;
@@ -476,13 +477,13 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {proposal && (
         <ActionMenu
           name={
-            confirm === 'trash'
+            confirm === 'trash' || (confirm === 'archive' && !selection)
               ? proposal.targets.length === 1
                 ? proposal.targets[0].originalFileName
                 : t('mobile.selection.count', { number: proposal.targets.length })
               : inImmich(proposal.targets.length)
           }
-          remote={confirm === 'trash'}
+          remote={confirm === 'trash' || (confirm === 'archive' && !selection)}
           title={proposal.label}
           close={closeConfirm}
         >

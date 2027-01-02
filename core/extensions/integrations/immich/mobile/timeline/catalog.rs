@@ -123,6 +123,66 @@ fn clear_display(db: &Connection, scope: &str, id: &str) -> Result<()> {
     Ok(())
 }
 
+// A confirmed move or an explicit collection page is already positive
+// evidence, even before its sync event. Update every projection in the
+// caller's transaction without losing stack and edit associations.
+pub fn record_location(
+    db: &Connection,
+    scope: &str,
+    session: &str,
+    user: &str,
+    state: &str,
+    photos: &[Photo],
+) -> Result<()> {
+    for photo in photos {
+        let encoded = serde_json::to_string(photo).map_err(|_| STORAGE)?;
+        db.execute(
+            "INSERT OR REPLACE INTO catalog_assets
+                (scope,session,id,owner,checksum,photo,state,edited,stack)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,
+               COALESCE((SELECT edited FROM catalog_assets WHERE scope=?1 AND id=?3),0),
+               (SELECT stack FROM catalog_assets WHERE scope=?1 AND id=?3))",
+            params![
+                scope,
+                session,
+                photo.id,
+                user,
+                photo.checksum,
+                encoded,
+                state
+            ],
+        )
+        .map_err(|_| STORAGE)?;
+        clear_display(db, scope, &photo.id)?;
+        if state != "timeline" {
+            db.execute(
+                "DELETE FROM mobile_stacks WHERE scope=? AND cover=?",
+                params![scope, photo.id],
+            )
+            .map_err(|_| STORAGE)?;
+            db.execute(
+                "INSERT INTO mobile_hidden(scope,id,collection,taken,photo)
+                 VALUES (?,?,?,?,?)",
+                params![
+                    scope,
+                    photo.id,
+                    state,
+                    photo.file_created_at.as_deref().unwrap_or_default(),
+                    encoded
+                ],
+            )
+            .map_err(|_| STORAGE)?;
+        }
+    }
+    if state != "trash" {
+        scan::update_favorites(db, scope, photos)?;
+    }
+    if state == "timeline" {
+        scan::store(db, scope, photos)?;
+    }
+    Ok(())
+}
+
 pub fn checkpoints(
     db: &Connection,
     scope: &str,

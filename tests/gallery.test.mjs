@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { displayLocal, localOriginals, mergeGallery, offlineMatches } from '../src/mobile/gallery.ts';
+import { actionTarget, displayLocal, localOriginals, mergeGallery, offlineMatches } from '../src/mobile/gallery.ts';
 
 const local = { path: '/device/IMG.jpg', modified: 1704067200 };
 const remote = {
@@ -222,4 +222,46 @@ test('catalog evidence outlives the displayed page and separates backup from the
   assert.equal(match([own, second], true).state, 'ambiguous');
   assert.equal(match([second, own], true, [second]).target, undefined);
   assert.equal(match([own], true).target.id, 'two');
+});
+
+test('archive and trash hide the device original until the last confirmed Immich deletion', () => {
+  const archived = { ...sync, state: 'archive', owned: true, archived: true };
+  const trashed = { ...archived, id: 'other', state: 'trash' };
+  const merge = (copies, album = false) =>
+    mergeGallery([local], checksums, [], undefined, undefined, undefined, undefined, { complete: true, copies }, album);
+  for (const copies of [[archived, trashed], [trashed], [archived]]) {
+    assert.equal(merge(copies).length, 0);
+    const [item] = merge(copies, true);
+    assert.equal(item.match.backedUp, copies.includes(archived));
+    assert.equal(item.match.blockedUpload, true);
+    assert.equal(item.local, local);
+  }
+  assert.equal(merge([])[0].match.state, 'device-only');
+  assert.equal(merge([])[0].match.blockedUpload, false);
+  assert.equal(
+    mergeGallery([], {}, [], undefined, undefined, undefined, undefined, { complete: true, copies: [] }).length,
+    0,
+  );
+});
+
+test('each explicit archive or trash entry retains its own target despite identical checksums', () => {
+  for (const state of ['archive', 'trash']) {
+    const copies = ['a', 'b'].map((id) => ({ ...sync, state, id, owned: true }));
+    const rows = mergeGallery(
+      [],
+      {},
+      copies,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { complete: true, copies, preferences: { [sync.checksum]: 'b' } },
+      true,
+      state,
+    );
+    assert.deepEqual(
+      rows.map((row) => actionTarget(row)?.id),
+      ['a', 'b'],
+    );
+  }
 });

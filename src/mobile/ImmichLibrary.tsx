@@ -435,12 +435,14 @@ export function ImmichLibrary({
       local?.cached,
       local?.unavailable,
       local?.devices,
-      catalog,
+      archive.project(catalog),
       filtered,
+      collection,
     );
     return local?.select ? local.select(merged) : merged;
   }, [
     catalog,
+    collection,
     filtered,
     local?.select,
     local?.devices,

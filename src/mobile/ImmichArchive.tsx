@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionFeedback } from './ImmichActionUI';
+import type { CatalogEvidence } from './gallery';
 import type { Saved } from './ImmichViewer';
 import type { Timeline } from './ImmichLibrary';
 import type { Photo } from './ImmichThumbnail';
@@ -28,7 +29,8 @@ const archive = createImmichMutation<boolean>({
       );
   },
   valid: (value): value is boolean => typeof value === 'boolean',
-  request: (scope, assetId, archived) => invoke<boolean>('mobile_immich_archive', { scope, assetId, archived }),
+  request: (scope, assetId, archived, _target, _previous, checksum) =>
+    invoke<boolean>('mobile_immich_archive', { scope, assetId, archived, checksum }),
 });
 
 interface Update {
@@ -80,8 +82,17 @@ function useArchiveState(timeline?: Timeline) {
           failed: [photo],
         });
     }
+    function synced(event: Event) {
+      // A completed server delta supersedes earlier moves in this session.
+      if (!(event as CustomEvent).detail?.synced) return;
+      setUpdates((current) => new Map([...current].filter(([, update]) => update.pending)));
+    }
+    window.addEventListener('immich-indexed', synced);
     window.addEventListener('immich-archive-sync', replay);
-    return () => window.removeEventListener('immich-archive-sync', replay);
+    return () => {
+      window.removeEventListener('immich-indexed', synced);
+      window.removeEventListener('immich-archive-sync', replay);
+    };
   }, [scope, t]);
 
   useEffect(() => {
@@ -142,6 +153,24 @@ function useArchiveState(timeline?: Timeline) {
     return Array.from(items.values());
   }
 
+  // Keep the device original hidden while an offline archive waits for replay.
+  // Never synthesize a remote asset that is absent from the local catalog.
+  function project(catalog?: CatalogEvidence): CatalogEvidence | undefined {
+    if (!catalog || !updates.size) return catalog;
+    return {
+      ...catalog,
+      copies: catalog.copies.map((copy) => {
+        const update = updates.get(copy.id);
+        if (!update) return copy;
+        return {
+          ...copy,
+          archived: update.archived,
+          state: update.trashed ? 'trash' : update.archived ? 'archive' : 'timeline',
+        };
+      }),
+    };
+  }
+
   function visibleStacks(stacks: Map<string, Saved>, view: View) {
     // Inside a collection each version is an independent action target. Never
     // replace a visible stack member with a cover that just left this view.
@@ -175,6 +204,7 @@ function useArchiveState(timeline?: Timeline) {
             scope,
             assetId: photo.id,
             restore: move === 'restore',
+            checksum: photo.checksum,
           });
           if (typeof value !== 'boolean') throw 'unsupported';
           changed.push({ photo, archived: value, trashed: move === 'trash' });
@@ -233,7 +263,7 @@ function useArchiveState(timeline?: Timeline) {
     });
     setBusy(false);
   }
-  return { busy, feedback, status, count, visible, visibleStacks, apply };
+  return { busy, feedback, status, count, visible, visibleStacks, project, apply };
 }
 
 const State = createContext<ReturnType<typeof useArchiveState> | null>(null);

@@ -297,3 +297,38 @@ fn reset_and_late_deltas_preserve_known_evidence_until_the_new_catalog_is_comple
     assert_eq!(get(&db).copies.len(), 1);
     assert_eq!(get(&db).copies[0]["owned"], false);
 }
+
+#[test]
+fn moving_an_owned_photo_updates_evidence_immediately_and_only_final_deletion_removes_it() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    let get = |db: &Connection| {
+        matches(db, "mine", "s", "owner", &["abcd".into()], &[])
+            .unwrap()
+            .copies
+    };
+    let mut first = photo("first", 2025);
+    first.archived = Some(true);
+    first.favorite = Some(true);
+    let second = photo("second", 2025);
+    let remember = |db: &Connection, state: &str, item: &Photo| {
+        record_location(db, "mine", "s", "owner", state, std::slice::from_ref(item)).unwrap()
+    };
+    remember(&db, "archive", &first);
+    assert_eq!(get(&db)[0]["state"], "archive");
+    assert_eq!(favorites(&db, "mine").unwrap().len(), 1);
+    remember(&db, "trash", &first);
+    assert!(favorites(&db, "mine").unwrap().is_empty());
+    assert_eq!(get(&db)[0]["state"], "trash");
+    remember(&db, "archive", &first);
+    assert_eq!(get(&db)[0]["state"], "archive");
+    assert!(read(&db, "mine", None, 1, 1).unwrap().items.is_empty());
+    remember(&db, "timeline", &second);
+    assert_eq!(get(&db).len(), 2);
+    for (id, left) in [("first", 1), ("second", 0)] {
+        let deleted = serde_json::json!({"type":"AssetDeleteV1","ack":format!("AssetDeleteV1|{id}"),"data":{"assetId":id}});
+        apply_batch(&mut db, "mine", "s", "owner", &[deleted]).unwrap();
+        assert_eq!(get(&db).len(), left);
+    }
+    assert!(read(&db, "mine", None, 1, 1).unwrap().items.is_empty());
+}

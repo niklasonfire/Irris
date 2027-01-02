@@ -2,7 +2,6 @@ use super::{
     Asset, Connection, STORAGE, action_error, connection, edits, is_asset_id, request_error, save,
     timeline::{self, Page, Photo, scan},
 };
-use rusqlite::params;
 use serde::Deserialize;
 use serde_json::json;
 use tauri::AppHandle;
@@ -42,48 +41,20 @@ impl Collection {
 fn remember(
     app: &AppHandle,
     scope: &str,
+    online: &Connection,
     collection: Option<Collection>,
     photos: &[Photo],
 ) -> Result<()> {
     let mut db = timeline::index(app)?;
     let tx = db.transaction().map_err(|_| STORAGE)?;
-    for photo in photos {
-        if let Some(collection) = collection {
-            tx.execute(
-                "DELETE FROM timeline WHERE scope=? AND id=?",
-                params![scope, photo.id],
-            )
-            .map_err(|_| STORAGE)?;
-            // A cached stack must not turn a remaining member back into its hidden cover.
-            tx.execute(
-                "DELETE FROM mobile_stacks WHERE scope=? AND cover=?",
-                params![scope, photo.id],
-            )
-            .map_err(|_| STORAGE)?;
-            tx.execute(
-                "INSERT OR REPLACE INTO mobile_hidden(scope,id,collection,taken,photo)
-                 VALUES (?,?,?,?,?)",
-                params![
-                    scope,
-                    photo.id,
-                    collection.name(),
-                    photo.file_created_at.as_deref().unwrap_or_default(),
-                    serde_json::to_string(photo).map_err(|_| STORAGE)?
-                ],
-            )
-            .map_err(|_| STORAGE)?;
-        } else {
-            tx.execute(
-                "DELETE FROM mobile_hidden WHERE scope=? AND id=?",
-                params![scope, photo.id],
-            )
-            .map_err(|_| STORAGE)?;
-        }
-    }
-    scan::update_favorites(&tx, scope, photos)?;
-    if collection.is_none() {
-        scan::store(&tx, scope, photos)?;
-    }
+    timeline::catalog::record_location(
+        &tx,
+        scope,
+        &online.session_id,
+        &online.user_id,
+        collection.map(Collection::name).unwrap_or("timeline"),
+        photos,
+    )?;
     tx.commit().map_err(|_| STORAGE)
 }
 
@@ -130,7 +101,7 @@ pub(super) async fn page(
         .map(|asset| online.photo(asset))
         .collect::<Vec<_>>();
     online.ensure_current(scope)?;
-    remember(app, scope, Some(collection), &items)?;
+    remember(app, scope, &online, Some(collection), &items)?;
     Ok(Page { items, more })
 }
 
@@ -140,6 +111,7 @@ pub async fn mobile_immich_archive(
     scope: String,
     asset_id: String,
     archived: Option<bool>,
+    checksum: Option<String>,
 ) -> Result<bool> {
     if !is_asset_id(&asset_id) {
         return Err("changed");
@@ -147,7 +119,7 @@ pub async fn mobile_immich_archive(
     let online = connection(&scope)?.ok_or("offline")?;
     let mut asset = online.client.asset(&asset_id).await.map_err(action_error)?;
     let mut value = status(&online, &asset_id, &asset)?;
-    if asset.is_trashed {
+    if asset.is_trashed || (checksum.is_some() && super::gallery::checksum(&asset) != checksum) {
         return Err("changed");
     }
     let Some(desired) = archived else {
@@ -175,6 +147,7 @@ pub async fn mobile_immich_archive(
     remember(
         &app_handle,
         &scope,
+        &online,
         value.then_some(Collection::Archive),
         &[online.photo(asset)],
     )?;
@@ -187,6 +160,7 @@ pub async fn mobile_immich_trash(
     scope: String,
     asset_id: String,
     restore: bool,
+    checksum: Option<String>,
 ) -> Result<bool> {
     if !is_asset_id(&asset_id) {
         return Err("changed");
@@ -208,7 +182,9 @@ pub async fn mobile_immich_trash(
     };
     let asset = client.asset(&asset_id).await.map_err(action_error)?;
     let archived = status(&online, &asset_id, &asset)?;
-    if asset.is_trashed != restore {
+    if asset.is_trashed != restore
+        || (checksum.is_some() && super::gallery::checksum(&asset) != checksum)
+    {
         return Err("changed");
     }
     let destination = if restore {
@@ -243,6 +219,12 @@ pub async fn mobile_immich_trash(
     };
     let _scan = timeline::SCAN.lock().await;
     online.ensure_current(&scope)?;
-    remember(&app_handle, &scope, destination, &[online.photo(asset)])?;
+    remember(
+        &app_handle,
+        &scope,
+        &online,
+        destination,
+        &[online.photo(asset)],
+    )?;
     Ok(archived)
 }

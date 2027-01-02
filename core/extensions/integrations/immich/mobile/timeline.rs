@@ -199,18 +199,28 @@ pub async fn mobile_immich_scan(
             "PartnerStacksV1","AlbumsV3","AlbumAssetsV2","AlbumToAssetsV1","AssetEditsV1"]}),
     )
     .await?;
+    // Bound serialized input as well as row count. A single oversized
+    // metadata record must never multiply into a 256-record allocation.
+    const MAX_BYTES: usize = 4 * 1024 * 1024;
+    let mut batch_bytes = 0;
     let mut pending = Vec::new();
     let mut batch = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "offline")? {
         online.ensure_current(&scope)?;
         for part in chunk.split_inclusive(|c| *c == b'\n') {
-            pending.extend_from_slice(part);
-            if pending.len() > 4 * 1024 * 1024 {
+            if pending.len() + part.len() > MAX_BYTES {
                 return Err("invalid");
             }
+            pending.extend_from_slice(part);
             if !pending.ends_with(b"\n") {
                 continue;
             }
+            if batch_bytes + pending.len() > MAX_BYTES {
+                commit_events(&app_handle, &scope, &online, &batch).await?;
+                batch.clear();
+                batch_bytes = 0;
+            }
+            batch_bytes += pending.len();
             let mut event: serde_json::Value =
                 serde_json::from_slice(&pending).map_err(|_| "invalid")?;
             pending.clear();
@@ -220,10 +230,15 @@ pub async fn mobile_immich_scan(
             }
             let complete = event["type"] == "SyncCompleteV1";
             let reset = event["type"] == "SyncResetV1";
+            if reset {
+                // A reset invalidates all preceding uncommitted deltas.
+                batch.clear();
+            }
             batch.push(event);
             if batch.len() >= 256 || complete || reset {
                 commit_events(&app_handle, &scope, &online, &batch).await?;
                 batch.clear();
+                batch_bytes = 0;
             }
             if complete || reset {
                 return Ok(reset);

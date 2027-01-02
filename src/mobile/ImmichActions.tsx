@@ -1,9 +1,9 @@
 import { MixedRating } from './MixedRating';
-import { eligibleCopies } from './MatchInfo';
+import { CopyChoice, eligibleCopies } from './MatchInfo';
 import { useSelectionPins } from './OfflineAlbum';
-import { overlap, type AlbumTarget } from './uploadQueue';
-import { OverlapSummary, TransferNote, TransferSummary, useTransfers } from './OriginalUploads';
-import { AlbumTargetPicker, useAlbumActions } from './AlbumPicker';
+import { type AlbumTarget } from './uploadQueue';
+import { MixedAlbum } from './MixedAlbum';
+import { useAlbumActions } from './AlbumPicker';
 import { ActionFeedback, ActionMenu, ActionNotices } from './ImmichActionUI';
 import { RatingControls, RatingFeedback, Stars, type Review } from './ImmichRating';
 import { useRatings, type Rating, type Ratings } from './useRatings';
@@ -17,7 +17,6 @@ import {
   CloudCheck,
   CloudDownload,
   CloudOff,
-  CloudUpload,
   Download,
   Ellipsis,
   Flag,
@@ -33,13 +32,7 @@ import {
 } from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  originalFiles,
-  type SelectionOriginal,
-  selectionName,
-  useSelectionTools,
-  type SelectionTools,
-} from './SelectionTools';
+import { selectionName, useSelectionTools, type SelectionTools } from './SelectionTools';
 import { displayLocal, type GalleryItem } from './gallery';
 import { Thumbnail, type Photo } from './ImmichThumbnail';
 
@@ -200,7 +193,9 @@ function ActionBar(props: Props & { rating: Ratings }) {
   const needsChoice = !!items?.some((item) => !item.match?.target && eligibleCopies(item.match).length);
   const [compareRating, setCompareRating] = useState(false);
   const [albumTarget, setAlbumTarget] = useState<AlbumTarget | 'pick'>();
-  const mixed = tools.originals.length > 0 && tools.originals.length + photos.length === total;
+  const mixed = tools.originals.length > 0;
+  const [albumChoice, setAlbumChoice] = useState(false);
+  const ambiguous = items?.find((item) => !item.match?.target && eligibleCopies(item.match).length);
   const single = items?.length === 1 ? items[0] : undefined;
   const localFile = single && displayLocal(single);
   const [info, setInfo] = useState(false);
@@ -224,7 +219,8 @@ function ActionBar(props: Props & { rating: Ratings }) {
       slot: 4,
       disabled: remoteDisabled,
       ...albums.picker,
-      run: () => (mixed ? setAlbumTarget('pick') : remote(photos, 'album', albums.picker.run)),
+      run: () =>
+        mixed ? setAlbumTarget('pick') : ambiguous ? setAlbumChoice(true) : remote(photos, 'album', albums.picker.run),
     },
     {
       slot: 1,
@@ -404,11 +400,16 @@ function ActionBar(props: Props & { rating: Ratings }) {
       {pins.dialog}
       {tools.dialog}
       {albums.dialog}
+      {albumChoice && ambiguous?.match && (
+        <CopyChoice match={ambiguous.match} scope={props.scope} close={() => setAlbumChoice(false)} />
+      )}
       {albumTarget && group && mixed && (
         <MixedAlbum
           scope={props.scope}
           offline={!!props.offline}
-          assets={photos.map((photo) => photo.id)}
+          photos={photos}
+          items={group.items}
+          local={group.local}
           originals={tools.originals}
           target={albumTarget}
           choose={setAlbumTarget}
@@ -560,80 +561,6 @@ function ActionBar(props: Props & { rating: Ratings }) {
         </ActionMenu>
       )}
     </>
-  );
-}
-
-function MixedAlbum({
-  scope,
-  offline,
-  assets,
-  originals,
-  target,
-  choose,
-  finish,
-}: {
-  scope: string;
-  offline: boolean;
-  assets: string[];
-  originals: SelectionOriginal[];
-  target: AlbumTarget | 'pick';
-  choose: (target?: AlbumTarget) => void;
-  finish: () => void;
-}) {
-  const { t } = useTranslation();
-  const { uploads, enqueue } = useTransfers();
-  const close = () => choose();
-  const paths = originals.map((file) => file.path);
-  const plan = overlap(uploads?.jobs() ?? [], originals);
-  const number = plan.added;
-  const total = new Set(assets).size + plan.added + plan.queued;
-  const start = (album: AlbumTarget) => {
-    if (uploads?.scope !== scope) return;
-    void enqueue(paths, { album: { ...album, assets }, files: originalFiles(originals) }).then((accepted) => {
-      if (accepted) {
-        close();
-        finish();
-      }
-    });
-  };
-  if (target === 'pick') return <AlbumTargetPicker scope={scope} offline={offline} choose={choose} close={close} />;
-  return (
-    <ActionMenu
-      remote={false}
-      title={t(plan.queued ? 'mobile.transfers.destination' : 'mobile.albumTarget.confirm')}
-      close={close}
-      full={!!plan.queued}
-    >
-      <div className="mt-2 flex flex-col gap-3 text-[0.9375rem] [overflow-wrap:anywhere]">
-        {plan.queued ? (
-          <>
-            <TransferSummary paths={paths} options={{ source: target.name, cover: plan.owners[0].cover }} />
-            <OverlapSummary plan={plan} name={target.name} />
-          </>
-        ) : (
-          <TransferNote
-            Icon={CloudUpload}
-            title={t('mobile.albumTarget.local', { number, total })}
-            detail={t(number === 1 ? 'mobile.albumTarget.original' : 'mobile.albumTarget.originals')}
-          />
-        )}
-        <p className="mb-2 text-muted">
-          {t(total === 1 ? 'mobile.albumTarget.one' : 'mobile.albumTarget.all', { total, name: target.name })}
-        </p>
-        <button
-          className="primary-button bg-marker font-semibold text-canvas"
-          disabled={uploads?.scope !== scope}
-          onClick={() => start(target)}
-        >
-          {plan.queued
-            ? t('mobile.transfers.addToAlbum', { number, total })
-            : t('mobile.albumTarget.upload', { number })}
-        </button>
-        <button className="primary-button" onClick={close}>
-          {t('library.header.cancel')}
-        </button>
-      </div>
-    </ActionMenu>
   );
 }
 

@@ -15,12 +15,17 @@ function installBackend(mixed) {
   if (mixed) {
     for (let i = 3; i <= 7; i++) items.push({ ...items[0], id: String(i), originalFileName: i + '.jpg' });
   }
+  const ambiguous = mixed === 'ambiguous';
+  if (ambiguous) items[0].checksum = 'd'.repeat(40);
   window.albumWrites = [];
   const albums = JSON.parse(localStorage.getItem('testServer')) ?? [
     { id: 'travel', albumName: 'Travel', editable: true, ids: ['lake', 'peak'] },
     { id: 'prints', albumName: 'Prints', editable: true, ids: ['peak'] },
     { id: 'archive', albumName: 'Archive', editable: false, ids: ['lake'] },
   ];
+  window.revokeAlbum = (id) => {
+    albums.find((album) => album.id === id).editable = false;
+  };
   const offline = () => localStorage.getItem('testOffline') === 'true';
   const image = new Promise((resolve) => {
     document.createElement('canvas').toBlob((blob) => resolve(blob.arrayBuffer()));
@@ -37,7 +42,26 @@ function installBackend(mixed) {
         case 'mobile_immich_profile':
           return { serverUrl: 'https://immich.example.org', cached: null };
         case 'mobile_immich_connect':
-          return { items, scope: 'photos', more: false, userName: 'test', version: '1', offline: offline() };
+          return {
+            items,
+            scope: 'photos',
+            sessionId: ambiguous ? 'client' : undefined,
+            more: false,
+            userName: 'test',
+            version: '1',
+            offline: offline(),
+          };
+        case 'mobile_immich_matches': {
+          const first = { ...items[0], owned: true, state: 'timeline' };
+          return {
+            complete: true,
+            preferences: window.preferred,
+            copies: [first, { ...first, id: 'copy', originalFileName: 'copy.jpg', albums: ['Travel'] }],
+          };
+        }
+        case 'mobile_immich_preference':
+          window.preferred = { [args.checksum]: args.assetId };
+          return;
         case 'list_images_recursive':
           return mixed ? [8, 9, 10].map((id) => ({ path: '/photos/' + id + '.jpg', modified: 1760000000 })) : [];
         case 'mobile_gallery_checksums':
@@ -545,18 +569,29 @@ test('mixed album confirmation names the three uploads, then assigns all ten onc
     window.denied = 'peak';
   });
   if (process.env.ALBUM_SCREENSHOTS) await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/mixed.png' });
-  await button('3 hochladen und hinzufügen').tap();
+  await button('3 hochladen · alle 10 zuordnen').tap();
+  await page.getByText('3 neu · 0 bereits eingeplant').waitFor();
+  await page.getByRole('button', { name: /Übertragung.*Küste/ }).tap();
   await button('Erneut versuchen').waitFor();
   const first = await page.evaluate(() => window.albumWrites);
   assert.deepEqual(first.slice(0, 3).sort(), ['upload 10', 'upload 8', 'upload 9']);
   assert.equal(first[3], 'create Küste');
   assert.equal(first.length, 13);
-  await page.evaluate(() => {
-    window.denied = undefined;
-  });
+  await page.reload();
+  await button('Menü').tap();
+  await button('Übertragungen').tap();
+  await page.getByRole('button', { name: /Album konnte nicht aktualisiert werden/ }).tap();
   await button('Erneut versuchen').tap();
   await button('In Fotos ansehen').waitFor();
-  assert.deepEqual(await page.evaluate(() => window.albumWrites.slice(13)), [['new', 'peak']]);
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), [['new', 'peak']]);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('testServer'))
+        .find((a) => a.id === 'new')
+        .ids.sort(),
+    ),
+    ['10', '3', '4', '5', '6', '7', '8', '9', 'lake', 'peak'],
+  );
   await button('In Fotos ansehen').tap();
   await button('Bibliothek').tap();
   await button('Küste').getByText('10 Fotos', { exact: true }).waitFor();
@@ -615,4 +650,51 @@ test('library view starts in Hybrid and survives restart independently of Fokus'
     assert.equal(await button('Travel').getAttribute('aria-description'), '2 Fotos');
     await settings();
   }
+});
+
+test('mixed album consent does not survive a revoked role and preserves the original selection', async (t) => {
+  const { page, button } = await start(t, 18, true);
+  await button('8.jpg').waitFor();
+  await longPress(page, button('lake.jpg'));
+  await button('Alle auswählen').tap();
+  await page.getByText('10 ausgewählt').waitFor();
+  await button('Album').tap();
+  await button('Prints').tap();
+  await page.evaluate(() => window.revokeAlbum('prints'));
+  await button('3 hochladen · alle 10 zuordnen').tap();
+  await page.getByText(/Das Ziel hat sich geändert/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
+  await button('Abbrechen').tap();
+  await page.getByText('10 ausgewählt').waitFor();
+});
+
+test('ambiguous album target is chosen explicitly and stays separate from the three new originals', async (t) => {
+  const { page, button } = await start(t, 48, 'ambiguous');
+  await button('8.jpg').waitFor();
+  await longPress(page, button('lake.jpg'));
+  await button('Alle auswählen').tap();
+  await button('Album').tap();
+  await button('Neues Album erstellen').tap();
+  await page.getByRole('textbox', { name: 'Albumname' }).fill('Grün');
+  await button('Weiter').tap();
+  await button('Kopie wählen').waitFor();
+  assert.equal(await button('3 hochladen · alle 9 zuordnen').isDisabled(), true);
+  if (process.env.ALBUM_SCREENSHOTS)
+    await page.screenshot({ path: process.env.ALBUM_SCREENSHOTS + '/mixed-choice.png' });
+  await button('Kopie wählen').tap();
+  await page.getByRole('button', { name: /Travel.*copy.jpg/ }).tap();
+  await button('Kopie übernehmen').tap();
+  await button('3 hochladen · alle 10 zuordnen').tap();
+  await page.getByText(/Das Ziel hat sich geändert/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.albumWrites), []);
+  await button('3 hochladen · alle 10 zuordnen').tap();
+  await page.waitForFunction(() => window.albumWrites.length === 14);
+  const writes = await page.evaluate(() => window.albumWrites);
+  assert.deepEqual(
+    writes
+      .slice(4)
+      .map(([, id]) => id)
+      .sort(),
+    ['10', '3', '4', '5', '6', '7', '8', '9', 'copy', 'peak'],
+  );
 });

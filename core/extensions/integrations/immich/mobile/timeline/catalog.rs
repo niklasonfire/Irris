@@ -30,6 +30,33 @@ pub fn progress(db: &Connection, scope: &str, session: &str) -> Result<Progress>
     .map_err(|_| STORAGE)
 }
 
+// The presentation cache may still name an asset after it was removed. Use
+// the current stack link and each member's own catalog row for offline actions.
+pub fn stack_members(
+    db: &Connection,
+    scope: &str,
+    user: &str,
+    requested: &str,
+) -> Result<Vec<Photo>> {
+    db.prepare(
+        "SELECT a.photo FROM catalog_assets r
+         JOIN catalog_links s ON s.scope=r.scope AND s.kind='stack' AND s.id=r.stack
+         JOIN catalog_assets c ON c.scope=s.scope AND c.id=s.other AND c.stack=s.id
+         JOIN catalog_assets a ON a.scope=s.scope AND a.stack=s.id
+         WHERE r.scope=?1 AND r.id=?3 AND r.owner=?2 AND c.owner=?2 AND a.owner=?2
+           AND r.state IN ('timeline','archive') AND c.state IN ('timeline','archive')
+           AND a.state IN ('timeline','archive') AND json_extract(a.photo,'$.id')=a.id
+         ORDER BY json_extract(a.photo,'$.fileCreatedAt') DESC,a.id DESC",
+    )
+    .map_err(|_| STORAGE)?
+    .query_map(params![scope, user, requested], |row| {
+        row.get::<_, String>(0)
+    })
+    .map_err(|_| STORAGE)?
+    .map(|row| serde_json::from_str(&row.map_err(|_| STORAGE)?).map_err(|_| STORAGE))
+    .collect()
+}
+
 fn field<'a>(data: &'a Value, key: &str) -> Result<&'a str> {
     data[key].as_str().filter(|s| !s.is_empty()).ok_or(INVALID)
 }

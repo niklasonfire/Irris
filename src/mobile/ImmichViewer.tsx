@@ -1059,7 +1059,7 @@ function PhotoView({
     try {
       const result =
         remoteStack && !stack
-          ? await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id })
+          ? await invoke<Stack>('mobile_immich_stack', { scope, assetId: photo.id, offline })
           : { photos: [], snapshots: [] };
       if (request.current !== requestId) return;
       if (versions && (stack || result.photos.length || !remoteStack)) setPicker(versions(result));

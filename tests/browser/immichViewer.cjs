@@ -99,8 +99,10 @@ function installBackend(offline = false) {
           return window.favorites.has(assetId);
         }
         case 'mobile_immich_stacks':
+          window.stackSummary = args;
           return window.stacked ? [{ cover: items[1], members: ['x', 'b', 'y', 'z'] }] : [];
         case 'mobile_immich_stack':
+          window.stackQuery = args;
           return {
             photos: ['x', 'b', 'y', 'z'].map((id) => ({ ...items[1], id, originalFileName: id + '.jpg' })),
             snapshots: [],
@@ -766,7 +768,7 @@ test('retry after a download or first-frame error can open a cached original dir
 });
 
 test('offline thumbnail keeps a readable status above the image on a narrow stacked photo', async (t) => {
-  const { dialog } = await openNarrowViewer(t, true, () => {
+  const { page, dialog } = await openNarrowViewer(t, true, () => {
     window.stacked = true;
     window.missingPreview = true;
   });
@@ -781,6 +783,8 @@ test('offline thumbnail keeps a readable status above the image on a narrow stac
   await dialog.getByRole('button', { name: 'Reset Zoom' }).click();
   await dialog.getByRole('button', { name: /stack/i }).click();
   await dialog.getByRole('button', { name: 'y.jpg' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.stackSummary), { scope: 'photos', offline: true });
+  assert.deepEqual(await page.evaluate(() => window.stackQuery), { scope: 'photos', assetId: 'b', offline: true });
 });
 
 test('corrupt preview falls back to a named thumbnail, but a ThumbHash alone leaves a visible error', async (t) => {

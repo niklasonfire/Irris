@@ -12,8 +12,12 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 #[tauri::command]
-pub async fn mobile_immich_stacks(app_handle: AppHandle, scope: String) -> Result<Vec<Saved>> {
-    let Some(online) = super::super::connection(&scope)? else {
+pub async fn mobile_immich_stacks(
+    app_handle: AppHandle,
+    scope: String,
+    offline: Option<bool>,
+) -> Result<Vec<Saved>> {
+    let Some(online) = super::super::connection(&scope)?.filter(|_| offline != Some(true)) else {
         return timeline::cached_stacks(&app_handle, &scope);
     };
     let stacks = online.client.stacks().await.map_err(request_error)?;
@@ -135,11 +139,39 @@ pub(super) fn origin<'a>(choices: &'a [Choice], cover: &str) -> Option<&'a str> 
 }
 
 #[tauri::command]
-pub async fn mobile_immich_stack(scope: String, asset_id: String) -> Result<Stack> {
+pub async fn mobile_immich_stack(
+    app_handle: AppHandle,
+    scope: String,
+    asset_id: String,
+    offline: Option<bool>,
+) -> Result<Stack> {
     if !is_asset_id(&asset_id) {
         return Err("invalid");
     }
-    let online = super::super::connection(&scope)?.ok_or("offline")?;
+    let Some(online) = super::super::connection(&scope)?.filter(|_| offline != Some(true)) else {
+        let session = super::super::session_id(&scope)?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            let user = timeline::catalog_user(&scope)?;
+            let db = timeline::index(&app_handle)?;
+            let mut photos = timeline::catalog::stack_members(&db, &scope, &user, &asset_id)?;
+            photos.retain(|p| {
+                is_asset_id(&p.id) && super::is_supported_image_file(&p.original_file_name)
+            });
+            if super::super::session_id(&scope)? != session {
+                return Err("unauthorized");
+            }
+            if !photos.iter().any(|photo| photo.id == asset_id) {
+                return Err("offline");
+            }
+            // Only verified metadata from Immich can link an export to a snapshot.
+            Ok(Stack {
+                photos,
+                snapshots: Vec::new(),
+            })
+        })
+        .await
+        .map_err(|_| STORAGE)?;
+    };
     let client = &online.client;
     let mut assets = members(client, &asset_id).await?;
     assets.sort_by(|a, b| b.created_at.cmp(&a.created_at));

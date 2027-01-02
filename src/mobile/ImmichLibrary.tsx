@@ -105,7 +105,7 @@ export function ImmichStacks({ timeline, children }: { timeline?: Timeline; chil
   useEffect(() => {
     let active = true;
     if (!timeline) return;
-    void invoke<Saved[]>('mobile_immich_stacks', { scope: timeline.scope })
+    void invoke<Saved[]>('mobile_immich_stacks', { scope: timeline.scope, offline: timeline.offline })
       .then((results) => {
         if (!active) return;
         setStacks((current) => {

@@ -17,6 +17,61 @@ fn photo(id: &str, year: i32) -> Photo {
 #[path = "../../core/extensions/integrations/immich/mobile/timeline/catalog.rs"]
 mod catalog;
 use catalog::*;
+
+#[test]
+fn offline_stack_uses_the_current_accounts_known_owned_members_only() {
+    use serde_json::json;
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    for scope in ["mine", "other"] {
+        let mut batch = Vec::new();
+        for (i, id) in ["cover", "older", "trash", "shared", "gone"]
+            .iter()
+            .enumerate()
+        {
+            batch.push(
+                json!({"type":"AssetV2","ack":format!("AssetV2|{i}"), "data":{
+                    "id":id, "ownerId":if *id=="shared" {"partner"} else {"owner"},
+                    "type":"IMAGE", "stackId":"same-stack", "visibility":"timeline",
+                    "originalFileName":format!("{scope}-{id}.jpg"),
+                    "fileCreatedAt":format!("202{}-01-03T08:00:00Z", 5-i),
+                    "deletedAt": (*id=="trash").then_some("2026-03-28"),
+                }}),
+            );
+        }
+        batch.push(json!({"type":"StackV1","ack":"StackV1|1",
+            "data":{"id":"same-stack","primaryAssetId":"cover"}}));
+        batch.push(json!({"type":"SyncCompleteV1","ack":"SyncCompleteV1|1","data":{}}));
+        apply_batch(&mut db, scope, "s", "owner", &batch).unwrap();
+    }
+    // A cached stack summary can still name a member after its deletion.
+    let deleted = json!({"type":"AssetDeleteV1","ack":"AssetDeleteV1|1","data":{"assetId":"gone"}});
+    apply_batch(&mut db, "mine", "s", "owner", &[deleted]).unwrap();
+    let members = |db: &Connection, scope, id| {
+        stack_members(db, scope, "owner", id)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.original_file_name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        members(&db, "mine", "older"),
+        ["mine-cover.jpg", "mine-older.jpg"]
+    );
+    assert_eq!(
+        members(&db, "other", "cover"),
+        ["other-cover.jpg", "other-older.jpg", "other-gone.jpg"]
+    );
+    for id in ["gone", "trash", "shared", "unknown"] {
+        assert!(members(&db, "mine", id).is_empty());
+    }
+    let removed =
+        json!({"type":"StackDeleteV1","ack":"StackDeleteV1|1","data":{"stackId":"same-stack"}});
+    apply_batch(&mut db, "mine", "s", "owner", &[removed]).unwrap();
+    assert!(members(&db, "mine", "cover").is_empty());
+    assert_eq!(members(&db, "other", "cover").len(), 3);
+}
+
 #[test]
 fn pinned_album_pages_counts_and_cover_ignore_only_trashed_members() {
     let db = Connection::open_in_memory().unwrap();
